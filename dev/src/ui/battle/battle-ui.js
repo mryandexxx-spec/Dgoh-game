@@ -40,7 +40,9 @@ import { aiPlan, hasPrescience } from '../../logic/battle/ai.js';
 import { act, endTurn, glMeter, startTurn } from '../../logic/battle/turns.js';
 import { abilityReady, createBattle, advanceWave, foe, living, nextActor, previewOrder, validTargets } from '../../logic/battle/engine.js';
 import { MOVES, PHASES } from '../../data/boss.js';
-import { skLv } from '../../logic/battle/skills.js';
+import { abFor, skLv, skMult } from '../../logic/battle/skills.js';
+import { atreidesCommandOptions, atreidesPreviewChoice, atreidesResolved } from '../../logic/battle/atreides-preview.js';
+import { applyFx, hit, resist } from '../../logic/battle/engine.js';
 import { CH, MENTAT } from '../../data/chars.js';
 import { FACTIONS, FX, ROLES } from '../../data/fx.js';
 import { accXP, fragLines } from '../rewards.js';
@@ -112,7 +114,7 @@ function launch(cfg) {
   const squadData = (cfg.mode === 'story_unlock' || cfg.mode === 'baron_legend') ? [] : cfg.squad.map(id => ({ id, ...prog(id) }));
   if (cfg.scriptedMuaddib && cfg.mode === 'journey' && cfg.i >= 3) squadData.push({ id: 'muaddib', lvl: 85, stars: 7, gear: 13, relic: cfg.i === 3 ? 5 : 6, gl: false });
   const waves = Array.isArray(cfg.waves) && cfg.waves.length ? cfg.waves : null;
-  const B = (cfg.mode === 'story_unlock' || cfg.mode === 'baron_legend') ? cfg.prepared.battle : createBattle(squadData, waves ? waves[0] : cfg.enemy || [], { desert: cfg.desert, seed: Date.now() & 0xffffff, boss: cfg.boss, waves: waves ? waves.slice(1) : null });
+  const B = (cfg.mode === 'story_unlock' || cfg.mode === 'baron_legend') ? cfg.prepared.battle : createBattle(squadData, waves ? waves[0] : cfg.enemy || [], { desert: cfg.desert, seed: Date.now() & 0xffffff, boss: cfg.boss, waves: waves ? waves.slice(1) : null, atreidesR3: cfg.atreidesR3 === true });
   if (cfg.mode === 'conq' && typeof cqApply === 'function') cqApply(B, cfg);
   set_BT({ B, cfg, i: cfg.i, auto: BT?.autoPref ?? false, autoPref: BT?.autoPref ?? false, speed: Math.min(4, BT?.speedPref ?? 1), speedPref: Math.min(4, BT?.speedPref ?? 1), timer: null, waiting: null, sel: 'basic', autoTargetUid: null, autoTaunts: [], done: false });
   $('#overlay').innerHTML = `<div class="battle ${B.desert ? 'desert' : ''}" id="battle"><canvas class="bgc" id="bgc"></canvas><div class="bwrap" id="bwrap"></div><canvas class="fxc" id="fxc"></canvas><div class="flash" id="flash"></div></div>`;
@@ -183,7 +185,7 @@ function bPop(html) {
   el.innerHTML = `<div class="bpopbox" role="dialog" aria-modal="true">${html}<button class="btn bpopx" data-bpopx="1" aria-label="Закрыть">×</button></div>`;
   $('#battle').appendChild(el);
 }
-function bPopClose() { const el = $('#bpop'); if (el) el.remove(); if (!BT) return; BT.pop = false; if (BT.resume) { const f = BT.resume; BT.resume = null; f(); } }
+function bPopClose() { const el = $('#bpop'); if (el) el.remove(); if (!BT) return; BT.pop = false; BT.atrCommand=null; if (BT.resume) { const f = BT.resume; BT.resume = null; f(); } }
 const fxListHtml = u => Object.keys(u.fx).length ? `<div class="bfxl">${Object.keys(u.fx).map(k => `<div class="bfx ${FX[k].bad ? 'bad' : 'good'}">${fxIcon(k, u.fx[k], true)}<div><b>${FX[k].n}</b> <span class="mono">${fxTurns(k, u.fx[k])}</span><p>${FX[k].d || ''}</p></div></div>`).join('')}</div>` : '<p class="sub" style="margin:0">Действующих эффектов нет.</p>';
 function openFxPop(uid) {
   const u = BT.B.units.find(x => x.uid === uid); if (!u) return;
@@ -202,7 +204,7 @@ function openUnitPop(uid) {
   else {
     const skRow = k => { const a = d[k]; if (!a) return ''; const cd = u.cd[k] || 0, sp = a.spice && B.spice[u.side] < a.spice;
       const st = k === 'basic' ? 'всегда готова' : cd > 0 ? `откат: ${cd} ${cd === 1 ? 'ход' : cd < 5 ? 'хода' : 'ходов'}` : sp ? `нужно ${a.spice} Пряности` : 'готова';
-      return `<div class="bsk ${k !== 'basic' && (cd > 0 || sp) ? 'cd' : 'ready'}"><span class="bski">${skillSvg(d, k)}</span><div><b>${a.n}</b> <span class="mono">ур. ${skLv(u, k)}${a.cd ? ` · перезарядка ${a.cd}` : ''}</span><p>${fxText(abDescLv(d, k, skLv(u, k)))}</p></div><span class="bskst mono">${st}</span></div>`; };
+      return `<div class="bsk ${k !== 'basic' && (cd > 0 || sp) ? 'cd' : 'ready'}"><span class="bski">${skillSvg(d, k)}</span><div><b>${a.n}</b> <span class="mono">ур. ${skLv(u, k)}${a.cd ? ` · перезарядка ${a.cd}` : ''}</span><p>${fxText(atrBattleDesc(B,u,k))}</p></div><span class="bskst mono">${st}</span></div>`; };
     html += `<p class="chap">Способности</p>${['basic', 'special', 'ult'].map(skRow).join('')}`;
     if (u.glOn) html += `<div class="bsk gl ${u.glUsed ? 'cd' : glMeter(B, u) >= 100 ? 'ready' : 'cd'}"><span class="bski">${skillSvg(d, 'gl')}</span><div><b>${d.gl.n}</b> <span class="mono">ультимативная</span></div><span class="bskst mono">${u.glUsed ? 'использована' : `заряд ${u.ultM}%`}</span></div>`;
     const pas = [];
@@ -245,8 +247,43 @@ function step() {
 // target cursor: one enemy under the cursor; under taunt only the taunting enemies can hold it
 function curTargets(B, u) { const b = u.def.basic && u.def.basic.tgt === 'enemy' ? u.def.basic : { tgt: 'enemy' }; return validTargets(B, u, b); }
 function ensureCur(B, u) { const vt = curTargets(B, u); if (!vt.length) { BT.cur = null; return vt; } if (!vt.some(t => t.uid === BT.cur)) BT.cur = vt[0].uid; return vt; }
+// ABIL-01D/E: staged interface using the existing battle popup and action keys.
+const atrUiOps=()=>({validTargets,applyFx,hit,resist,abFor,skLv,skMult});
+const ATR_COMMAND_NAMES={cover:'Усиленное прикрытие',duncanAttack:'Совместная атака',vision:'Двойное предвидение',voice:'Подчинение',gurneyAttack:'Удар в брешь',protocol:'Ускоренный протокол',shield:'Щиты Дома',order:'Приказ Дома',legendVision:'Тропа видений',legendAttack:'Атака Квисац Хадераха',jessicaOrder:'Приказ ордена'};
+function atrUiChoices(B,u,k,ab){
+ const targets=validTargets(B,u,ab.tgt==='enemy'?ab:{tgt:'enemy'}), selected=targets.find(x=>x.uid===BT.cur)||targets[0], target=selected?.uid||null;
+ const options=atreidesCommandOptions(B,u,k,ab,target,atrUiOps());
+ const normal={title:u.def.id==='duncan'&&k==='special'?'Провокация':'Обычная способность',choice:{manual:true,enhanced:false,cover:false},targetUid:target};
+ const rows=[normal];
+ for(const o of options){
+  const ally=B.units.find(x=>x.uid===o.allyUid);
+  if(o.cover&&ally)rows.push({title:'Прикрыть: '+ally.def.sn,choice:{manual:true,enhanced:false,cover:true,allyUid:ally.uid},targetUid:o.targetUid});
+  rows.push({title:(ATR_COMMAND_NAMES[o.kind]||'Усиленный приказ')+(ally?' · '+ally.def.sn:''),cost:o.cost,disabled:!o.affordable,choice:{manual:true,enhanced:true,cover:o.cover,allyUid:o.allyUid||undefined},targetUid:o.targetUid});
+ }
+ if(ab.atrMarkedBypass)for(const t of targets.filter(x=>x.uid!==target))rows.push({title:'Ударить: '+t.def.sn,choice:{manual:true,enhanced:false},targetUid:t.uid});
+ return rows;
+}
+function openAtreidesCommand(u,k,ab){
+ const B=BT.B, rows=atrUiChoices(B,u,k,ab);
+ if(rows.length<=1)return false;
+ const s=B.atreides.sides[u.side];BT.atrCommand={actor:u.uid,key:k,root:B.atreides.root?.id,rows};
+ bPop('<div class="atr-command-head"><b>'+ab.n+'</b><span>Верность '+s.points+'/'+s.cap+'</span></div><div class="atr-command-grid">'+rows.map((x,i)=>'<button class="btn atr-command-choice" data-atr-choice="'+i+'" '+(x.disabled?'disabled':'')+'><span>'+x.title+'</span><small>'+(x.cost?'Верность −'+x.cost:'Без расхода')+'</small></button>').join('')+'</div>');
+ return true;
+}
+function chooseAtreidesCommand(index){
+ const B=BT?.B,u=BT?.waiting,pending=BT?.atrCommand,row=pending?.rows[index];
+ if(!B?.atreides||!u||!pending||!row||row.disabled||pending.actor!==u.uid||pending.root!==B.atreides.root?.id||!abilityReady(B,u,pending.key))return false;
+ const ab=atreidesResolved(B,u,pending.key,abFor(u,pending.key));
+ if(row.choice.enhanced){const fresh=atreidesCommandOptions(B,u,pending.key,ab,row.targetUid,atrUiOps());if(!fresh.some(x=>x.affordable&&x.allyUid===(row.choice.allyUid||null)&&x.cover===row.choice.cover))return false;}
+ if(ab.tgt==='enemy'&&!validTargets(B,u,ab).some(x=>x.uid===row.targetUid))return false;
+ BT.atrCommand=null;bPopClose();doAct(u,pending.key,row.targetUid,row.choice);return true;
+}
+function atrGauge(B){const s=B.atreides?.sides.A;return s?.cap?'<span class="atr-loyalty" aria-label="Верность '+s.points+' из '+s.cap+'">Верность <b>'+s.points+'/'+s.cap+'</b></span>':'';}
+function atrBattleDesc(B,u,k){const a=atreidesResolved(B,u,k,abFor(u,k));if(!B.atreides||!a?.flatM)return abDescLv(u.def,k,skLv(u,k));const v=[];if(a.dt)v.push('Урон '+Math.round(a.m*1000)/10+'%'+(a.hits>1?' ×'+a.hits:''));if(a.wormCall)v.push('Червь: '+Math.round(a.wormCall*10000)/100+'% макс. здоровья, по боссу '+Math.round(a.atrBossM*100)+'%');if(a.heal)v.push('Лечение '+Math.round(a.heal*100)+'%');if(a.cleanse)v.push('Снимает Яд, Страх и Голос');if(a.tm?.allies)v.push('Шкала хода союзников +'+a.tm.allies/10+'%');if(a.tm?.enemies)v.push('Шкала хода врагов '+a.tm.enemies/10+'%');for(const f of a.fx||[])v.push((FX[f[0]]?.n||f[0])+' · '+f[1]+' х.');const opts=atreidesCommandOptions(B,u,k,a,BT.cur,atrUiOps());if(opts.length)v.push('Усиление: '+(ATR_COMMAND_NAMES[opts[0].kind]||'приказ')+' за '+opts[0].cost+' Верности');return v.join('. ')+(v.length?'.':'');}
+
 function useAbil(u, k) {
-  const B = BT.B, ab = u.def[k];
+  const B = BT.B, ab = B.atreides?atreidesResolved(B,u,k,abFor(u,k)):u.def[k];
+  if(B.atreides&&k!=='gl'&&openAtreidesCommand(u,k,ab))return;
   if (ab.tgt === 'enemy') { const vt = validTargets(B, u, ab); if (!vt.length) return; const t = vt.find(x => x.uid === BT.cur) || vt[0]; return doAct(u, k, t.uid); }
   const grp = ab.tgt === 'allies' ? living(B, u.side) : ab.tgt === 'self' ? [u] : ab.tgt === 'enemies' ? living(B, foe(u.side)) : [];
   if (grp.length) BT.curFlash = { uids: grp.map(x => x.uid), until: performance.now() + 1100 };
@@ -257,13 +294,13 @@ function abilPop(u, k) {
   const kind = k === 'gl' ? 'ультимативная' : ({ basic: 'базовая', special: 'особая', ult: 'мощная' }[k] || '') + ' · ур. ' + lv;
   const tt = { enemy: 'Цель: враг под курсором', enemies: 'Цель: все враги', allies: 'Цель: все союзники', self: 'Цель: на себя' }[a.tgt] || '';
   bPop(`<div class="abpop"><div class="abpi">${skillSvg(u.def, k)}</div><div><b>${a.n}</b><span class="mono">${kind}${a.spice ? ` · меланж ${a.spice}` : ''}${cd ? ` · перезарядка ${cd}` : ''}</span></div></div>
-    <p style="margin:0 0 8px">${k === 'gl' ? a.d : abDescLv(u.def, k, lv)}</p>${tt ? `<p class="sub" style="margin:0">${tt}</p>` : ''}`);
+    <p style="margin:0 0 8px">${k === 'gl' ? a.d : atrBattleDesc(BT.B,u,k)}</p>${tt ? `<p class="sub" style="margin:0">${tt}</p>` : ''}`);
 }
-function doAct(u, key, tuid) {
+function doAct(u, key, tuid, choice) {
   if (u.side === 'A' && key === 'ult') quest('ult');
   if (u.side === 'A' && BT.auto) BT.usedAuto = true;
   const B = BT.B; BT.waiting = null; B.events = [];
-  act(B, u, key, tuid); endTurn(B, u);
+  act(B, u, key, tuid, choice??(B.atreides&&(BT.auto||u.side==='B'||u.charmed)?atreidesPreviewChoice(B,u,key,tuid):undefined)); endTurn(B, u);
   if (key === 'gl' && u.side === 'A') { statInc('gl'); const tg = B.glTarget && B.units.find(x => x.uid === B.glTarget); if ((B.glKind === 'devour' || B.glKind === 'prophecy') && tg && !tg.alive) statInc('devour'); }
   if (B.flash === 'gl') {                       // 1) the hero's cinematic, 2) after it ends — the strike on the field
     BT.hold = true; const ab = $('#bwrap .abils'); if (ab) { ab.style.visibility = 'hidden'; if (BT._hc) BT._hc.bot = null; }
@@ -535,11 +572,12 @@ function renderBattle() {
     h3: `<h3>${BT.cfg.title}${B.wave ? ` · Волна ${B.wave.current + 1}/${B.wave.total}` : ''}${B.raid ? (bb => bb ? ` · фаза ${bb.phase}: ${PHASES[bb.phase]}` : '')(B.units.find(x => x.def.boss)) : ''}</h3>`,
     order: order.map(u => glyph(u.def, u.side === 'B' ? 'e' : '')),
     blog: `<button class="blog ${BT.showLog ? 'on' : ''}" data-log="1" aria-pressed="${!!BT.showLog}" aria-label="Журнал боя" title="Журнал">${LOG_SVG}</button>`,
-    gauges: `<div class="bgauges">${B.desert ? g(B.raid ? 'БЕШЕНСТВО' : 'РИТМ', Math.min(100, B.rhythm), 'worm', 'rhythm') : ''}${B.raid ? `<button class="bgz" data-gz="dmg"><span>УРОН</span><b>${fmt(B.bossStartHp - Math.max(0, B.units.find(x => x.def.boss).hp))}</b></button>` : ''}${ctx.presc ? '<button class="bgz presc" data-gz="presc">ПРОЗРЕНИЕ</button>' : ''}</div>`,
+    gauges: `<div class="bgauges">${B.desert ? g(B.raid ? 'БЕШЕНСТВО' : 'РИТМ', Math.min(100, B.rhythm), 'worm', 'rhythm') : ''}${B.raid ? `<button class="bgz" data-gz="dmg"><span>УРОН</span><b>${fmt(B.bossStartHp - Math.max(0, B.units.find(x => x.def.boss).hp))}</b></button>` : ''}${ctx.presc ? '<button class="bgz presc" data-gz="presc">ПРОЗРЕНИЕ</button>' : ''}${atrGauge(B)}</div>`,
     ctl: `<div class="bctl"><button class="btn bcb ${BT.auto ? 'on' : ''}" data-auto="1" aria-pressed="${BT.auto}">Авто</button><button class="btn bcb" data-speed="1" aria-label="Скорость">×${BT.speed}</button><button class="btn bci" data-bset="1" aria-label="Настройки боя" title="Настройки">${GEAR_SVG}</button></div>` };
   if (p9) {
     const enemy = B.units.find(u => u.side === 'B' && u.alive && u.idx === 0) || B.units.find(u => u.side === 'B' && u.alive);
     T.gauges = '<div class="bgauges pkg9-enemy">' + (enemy ? '<span class="pkg9-enemy-pt">' + portrait(enemy.def, 35) + '</span><span class="pkg9-enemy-info"><b>' + enemy.def.sn + '</b><span class="hb hp"><i style="width:' + Math.round(Math.max(0, enemy.hp) / enemy.maxHp * 100) + '%"></i></span></span>' : '') + '</div>';
+    T.gauges=T.gauges.slice(0,-6)+atrGauge(B)+'</div>';
     T.ctl = '<div class="bctl pkg9-controls"><button class="pkg9-control" data-bset="1" aria-label="Настройки боя">' + GEAR_SVG + '</button><button class="pkg9-control" data-hud="1" aria-pressed="' + BT.hudVisible + '" title="Показать/скрыть мировой HUD">▣</button><button class="pkg9-control ' + (BT.auto ? 'on' : '') + '" data-auto="1" aria-pressed="' + BT.auto + '">АВТО</button><button class="pkg9-control" data-speed="1" aria-label="Скорость боя">×' + BT.speed + '</button><button class="pkg9-dtoggle" data-bdrawer="1" aria-expanded="' + !!BT.drawerOpen + '" aria-label="Сведения о бое">❯</button></div>';
   }
   const top = `<div class="btop">
@@ -889,4 +927,4 @@ function launchStoryUnlock(prepared) {
   return true;
 }
 
-export { battleResultSoundEnabled, toggleBattleResultSound, startBattle, launch, launchBaronLegend, launchStoryUnlock, DLG, playDialog, renderDialog, dlgNext, dlgEnd, later, safeRun, FX_ICONS, fxTurns, fxIcon, LEAD_F, leaderFor, bPop, bPopClose, fxListHtml, openFxPop, openUnitPop, step, curTargets, ensureCur, useAbil, abilPop, doAct, actShow, ultCinematic, FORM, AB_ICONS, iconFor, unitHtml, renderBattle, playFX, finish, leaveBattle };
+export { battleResultSoundEnabled, toggleBattleResultSound, startBattle, launch, launchBaronLegend, launchStoryUnlock, DLG, playDialog, renderDialog, dlgNext, dlgEnd, later, safeRun, FX_ICONS, fxTurns, fxIcon, LEAD_F, leaderFor, bPop, bPopClose, fxListHtml, openFxPop, openUnitPop, step, curTargets, ensureCur, useAbil, chooseAtreidesCommand, abilPop, doAct, actShow, ultCinematic, FORM, AB_ICONS, iconFor, unitHtml, renderBattle, playFX, finish, leaveBattle };

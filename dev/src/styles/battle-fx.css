@@ -37,3 +37,7 @@
 .skb2[data-sksel$=":passive"] .skico { border-color: #6fbf6a; background: radial-gradient(circle at 50% 35%, #2e4a2a, #0e1a0c); color: #e0ffd8; }
 .skb2[data-sksel$=":leader"] .skico { border-color: #ffd27a; background: radial-gradient(circle at 50% 35%, #5e4a1a, #201808); color: #fff2c8; }
 .abil.special { color: #d8ecff; } .abil.ult { color: #ffe0d8; }
+
+/* ABIL-01D/E: compact controls in existing Dune battle popup; no screen scroll. */
+.atr-loyalty{display:inline-flex;align-items:center;gap:4px;padding:4px 7px;border:1px solid #9a7849;background:#241a13;color:#efd6a1;font-size:11px;white-space:nowrap;border-radius:4px}.atr-loyalty b{font-variant-numeric:tabular-nums;color:#ffdfa0}
+.atr-command-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 42px 12px 0;color:#f1ddba}.atr-command-head span{font-size:12px;color:#dab477;white-space:nowrap}.atr-command-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.atr-command-choice.btn{min-height:44px;display:flex;flex-direction:column;justify-content:center;align-items:center;white-space:normal;line-height:1.15;padding:6px 5px;text-align:center;font-size:12px}.atr-command-choice small{font-size:10px;color:#d9b880;margin-top:3px}.atr-command-choice:disabled{opacity:.42}
