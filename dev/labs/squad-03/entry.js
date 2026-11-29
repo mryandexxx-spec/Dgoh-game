@@ -109,7 +109,14 @@ class SquadLabStage extends Stage3D{
   this.look({bloomW:.04,bloomT:1.4,exposure:1.14,vig:.65,glow:0});if(this.glow){this.glow.addExcludedMesh(this.sky);this.glow.addExcludedMesh(this.ground);}
   this.camera.fov=.65;
   this.attach(host,true);
-  this.cv.addEventListener('click',e=>{if(!this.isCur())return;const r=this.cv.getBoundingClientRect();const hit=S.pick(e.clientX-r.left,e.clientY-r.top,m=>!!m.metadata?.labId&&m.isEnabled());if(hit?.hit)remove(hit.pickedMesh.metadata.labId);});
+  // Resolve the real visible mesh when the finger first touches it, not after
+  // an animated hero has moved during the gesture. Commit on a short tap only.
+  const cv=this.cv;let tap=null;
+  cv.addEventListener('pointerdown',e=>{if(!this.isCur()||!e.isPrimary||e.button!==0)return;const r=cv.getBoundingClientRect();const hit=S.pick(e.clientX-r.left,e.clientY-r.top,m=>!!m.metadata?.labId&&m.isEnabled());tap=hit?.hit?{pointer:e.pointerId,id:hit.pickedMesh.metadata.labId,x:e.clientX,y:e.clientY}:null;if(tap){try{cv.setPointerCapture(e.pointerId);}catch{}}});
+  cv.addEventListener('pointermove',e=>{if(tap?.pointer===e.pointerId&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>10)tap=null;});
+  cv.addEventListener('pointercancel',e=>{if(tap?.pointer===e.pointerId)tap=null;});
+  cv.addEventListener('lostpointercapture',e=>{if(tap?.pointer===e.pointerId)tap=null;});
+  cv.addEventListener('pointerup',e=>{if(tap?.pointer!==e.pointerId)return;const picked=tap;tap=null;if(this.isCur()&&Math.hypot(e.clientX-picked.x,e.clientY-picked.y)<=10)remove(picked.id);});
  }
  sync(){
   for(const a of this.actors.values()){a.root.setEnabled(false);a.contact?.setEnabled(false);}

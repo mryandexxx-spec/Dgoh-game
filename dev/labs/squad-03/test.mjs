@@ -31,8 +31,12 @@ try{
  const folded=await page.evaluate(()=>window.__squadLab.inspect());assert.ok(folded.layout.distance<info.layout.distance,'B camera closer');assert.ok(await checkLabels(),'B labels inside and separated');
  await page.screenshot({path:path.join(out,w+'-B.png')});
  await page.click('#lab-open');await page.waitForFunction(()=>{const s=window.__squadLab.stage;return Math.abs(s.w-s.cv.clientWidth)<2&&s.w<innerWidth*.85;});
- const removed=info.selected[0];const pt=await page.evaluate(id=>{const s=window.__squadLab.stage,cv=s.cv,r=cv.getBoundingClientRect();for(let y=Math.max(50,r.height*.3);y<r.height*.7;y+=5)for(let x=r.width*.35;x<r.width*.65;x+=5){const h=s.scene.pick(x,y,m=>!!m.metadata?.labId&&m.isEnabled());if(h?.hit&&h.pickedMesh.metadata.labId===id){const e=document.elementFromPoint(r.left+x,r.top+y);if(e===cv)return{x:r.left+x,y:r.top+y};}}return null;},removed);assert.ok(pt,'Leader mesh is directly clickable');await page.touchscreen.tap(pt.x,pt.y);
- await page.waitForFunction(()=>window.__squadLab.selected.length===4,{timeout:5000});assert.equal(await page.evaluate(()=>window.__squadLab.selected.length),4);assert.ok(await page.$('[data-lab-add="'+removed+'"]'));
+ const removed=info.selected[0];
+ // Select an interior point on the live mesh, not the first edge pixel of
+ // an animated outline. No mocked click, no retry and no label fallback.
+ const pt=await page.evaluate(id=>{const s=window.__squadLab.stage,cv=s.cv,r=cv.getBoundingClientRect();const match=(x,y)=>{const hit=s.scene.pick(x,y,m=>!!m.metadata?.labId&&m.isEnabled());return hit?.hit&&hit.pickedMesh.metadata.labId===id&&document.elementFromPoint(r.left+x,r.top+y)===cv;};let best=null;for(let y=Math.max(50,r.height*.3);y<r.height*.7;y+=5)for(let x=r.width*.35;x<r.width*.65;x+=5){if(!match(x,y))continue;let score=0;for(const dx of [-5,0,5])for(const dy of [-5,0,5])if(match(x+dx,y+dy))score++;if(!best||score>best.score)best={x:r.left+x,y:r.top+y,score};if(score===9)return best;}return best;},removed);
+ assert.ok(pt&&pt.score>=5,'Leader mesh has a tappable interior');await page.touchscreen.tap(pt.x,pt.y);
+ await page.waitForFunction(()=>window.__squadLab.selected.length===4,{timeout:5000});assert.equal(await page.evaluate(()=>window.__squadLab.selected.length),4);assert.equal(await page.evaluate(id=>window.__squadLab.selected.includes(id),removed),false,'the touched hero was removed');assert.ok(await page.$('[data-lab-add="'+removed+'"]'));
  assert.notEqual(await page.$eval('#lab-power',e=>e.textContent),fullPower);
  await page.screenshot({path:path.join(out,w+'-partial.png')});
  await page.click('[data-lab-add="'+removed+'"]');assert.equal(await page.evaluate(()=>window.__squadLab.selected.length),5);

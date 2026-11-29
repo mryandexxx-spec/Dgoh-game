@@ -26,3 +26,6 @@ R5.1 green; 844/667 screenshots reviewed, labels separated and B camera closer. 
 
 ## R7
 R6 CI green; 844/667 A/B visual review: full silhouettes visible, separate labels, real depth; canyon too saturated and low-poly, narrow A still small. R7 keeps R6 as fallback; reuses production desert vista instead of canyon, regrades terrain/sky toward approved warm sandstone tones, physical terrace with distant framing pylons, adjusts key/rim and formation depth/spacing, keeps wide-actor padding. Labels softened; no model edits. Check actual shots, existing tests and owner decision; no integration or deploy.
+
+## R7.1
+R7 build succeeded, browser CI failed on timeout waiting for the real mesh tap to remove the leader. A timing/edge-hit problem is suspected, not established conclusively. R7.1 resolves the actual Babylon pick at pointerdown and commits only a stationary pointerup; cancellation and movement invalidate the tap. The browser test chooses a mesh interior (at least five of nine nearby real picks), performs one real touchscreen tap, and asserts the exact hero is removed. No label fallback, no retry, no disabled checks. Art unchanged; no merge/deploy.
