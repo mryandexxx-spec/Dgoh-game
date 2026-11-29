@@ -19,6 +19,7 @@ try{
  await page.waitForFunction(()=>window.__squadLabError||window.__squadLab?.stage.host.frames>2,{timeout:90000});
  assert.equal(await page.evaluate(()=>window.__squadLabError||null),null,'3D initialization error');
  const info=await page.evaluate(()=>window.__squadLab.inspect());
+ const fullPower=await page.$eval('#lab-power',e=>e.textContent);assert.ok(/[0-9]/.test(fullPower));assert.ok(await page.$eval('#lab-enemy-power',e=>/[0-9]/.test(e.textContent)));
  assert.equal(await page.$eval('#squad-lab h1',e=>e.textContent),'Подготовка к бою');assert.equal(await page.$('#squad-lab .status'),null);
  assert.equal(info.actors.length,5);assert.equal(info.canvas,1);
  assert.ok(info.actors.every(a=>a.meshes>0));assert.equal(info.actors.filter(a=>a.authored).length,4,'authored model count');
@@ -29,10 +30,12 @@ try{
  await page.click('#lab-open');await page.waitForFunction(()=>{const s=window.__squadLab.stage;return Math.abs(s.w-s.cv.clientWidth)<2&&s.w<innerWidth*.85;});
  const removed=info.selected[0];const pt=await page.evaluate(id=>{const s=window.__squadLab.stage,cv=s.cv,r=cv.getBoundingClientRect();for(let y=Math.max(50,r.height*.3);y<r.height*.7;y+=5)for(let x=r.width*.35;x<r.width*.65;x+=5){const h=s.scene.pick(x,y,m=>!!m.metadata?.labId&&m.isEnabled());if(h?.hit&&h.pickedMesh.metadata.labId===id){const e=document.elementFromPoint(r.left+x,r.top+y);if(e===cv)return{x:r.left+x,y:r.top+y};}}return null;},removed);assert.ok(pt,'Leader mesh is directly clickable');await page.touchscreen.tap(pt.x,pt.y);
  await page.waitForFunction(()=>window.__squadLab.selected.length===4,{timeout:5000});assert.equal(await page.evaluate(()=>window.__squadLab.selected.length),4);assert.ok(await page.$('[data-lab-add="'+removed+'"]'));
+ assert.notEqual(await page.$eval('#lab-power',e=>e.textContent),fullPower);
  await page.screenshot({path:path.join(out,w+'-partial.png')});
  await page.click('[data-lab-add="'+removed+'"]');assert.equal(await page.evaluate(()=>window.__squadLab.selected.length),5);
  assert.equal(await page.$('[data-lab-add="'+removed+'"]'),null);
- await page.click('#lab-leader');await page.click('[data-lab-lead="'+removed+'"]');assert.equal(await page.evaluate(()=>window.__squadLab.selected[0]),removed);
+ await page.click('#lab-enemy');await page.screenshot({path:path.join(out,w+'-enemy.png')});await page.click('[data-lab-close]');
+ await page.click('#lab-leader');await page.screenshot({path:path.join(out,w+'-leader.png')});await page.click('[data-lab-lead="'+removed+'"]');assert.equal(await page.evaluate(()=>window.__squadLab.selected[0]),removed);
  assert.deepEqual(errors,[]);report.push({w,h,info,errors});
  }catch(e){await page.screenshot({path:path.join(out,w+'-failure.png')}).catch(()=>{});report.push({w,h,error:String(e),errors});throw e;}finally{await page.close();}
  }

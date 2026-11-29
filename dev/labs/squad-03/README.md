@@ -14,3 +14,6 @@ R0 is an engineering/art preview, not acceptance. Need review screenshot at 844Ã
 
 ## Owner clarification / R3
 Disparity in artistic quality of existing hero models is explicitly out of scope. Do not remake models. Evaluate composition, silhouette separation, framing, lighting, environment and UI only. R3 isolates lab globals from compiled app, fixes loading indicator removal, tightens staggered formation/camera, and preserves original UI materials. Direct mesh touch verification stays mandatory. No merge or deploy.
+
+## R4
+R3 green both viewports, real mesh touch PASS. Art rejected: rightmost actor clipped, flat bright floor, missing power hierarchy. R4 brings outer actors inward/deeper, adds shared contact shadow and warmer physical terrace; header shows actual unitPower from read-only level 85 fixture for both sides, leader and enemy dialogs use existing hero data. No real encounter or game save. No changes to character models. Verify new screenshots and functional regression; no deploy.
