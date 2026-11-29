@@ -111,8 +111,15 @@ try{
   await page.evaluateOnNewDocument(save=>{localStorage.setItem('dune-goh-v1',save);localStorage.setItem('dune-cine-off','true');const orig=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,...a){return /^webgl/.test(t)?null:orig.call(this,t,...a);};try{Object.defineProperty(navigator,'serviceWorker',{value:undefined,configurable:true});}catch{}},fixture);
   await page.goto(server.url(path.basename(html)),{waitUntil:'load',timeout:75000});await page.waitForFunction(()=>{try{return start.writerLifecycle().writer.status==='owned'}catch{return false}},{timeout:45000});
   await page.evaluate(()=>{closeInfo(true);closeOverlay();openSquadSel('camp',0);});await page.waitForSelector('#sq-art.sq-fallback');assert.equal(await page.$('#sq-art .scene canvas'),null);
-  const count=await page.evaluate(()=>sqArr().length);assert.ok(count);await page.click('#sq-art [data-sqrm="0"]');assert.equal(await page.evaluate(()=>sqArr().length),count-1);
+  const before=await page.evaluate(()=>sqArr().slice());assert.ok(before.length);
+  await page.screenshot({path:path.join(out,'667-fallback-before.png')});
+  const point=await page.$eval('#sq-art [data-sqrm="0"]',e=>{const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,hit=document.elementFromPoint(x,y);return{x,y,ok:r.width>0&&r.height>0&&e.contains(hit),hit:hit?.outerHTML.slice(0,300)};});
+  assert.ok(point.ok,'fallback native hit '+JSON.stringify(point));
+  await page.touchscreen.tap(point.x,point.y);
+  await page.waitForFunction(expected=>JSON.stringify(sqArr())===JSON.stringify(expected),{timeout:8000},before.slice(1));
+  assert.deepEqual(await page.evaluate(()=>sqArr().slice()),before.slice(1),'exact fallback removal');
+  assert.ok(await page.$('#sq-art [data-sqadd="'+before[0]+'"]'),'removed hero returns to roster');
   await page.screenshot({path:path.join(out,'667-fallback.png')});results.push({fallback:true});
- }finally{await page.close();}
+ }catch(e){await page.screenshot({path:path.join(out,'667-fallback-failure.png')}).catch(()=>{});const state=await page.evaluate(()=>({selected:typeof SQ!=='undefined'&&SQ?sqArr().slice():[],overlays:[...document.querySelectorAll('#overlay2 > *')].map(e=>e.className),label:document.querySelector('#sq-art [data-sqrm="0"]')?.outerHTML})).catch(()=>null);console.error('SQUAD fallback failure',JSON.stringify(state));results.push({fallback:false,error:String(e),state});throw e;}finally{await page.close();}
 }finally{fs.writeFileSync(path.join(out,'report.json'),JSON.stringify(results,null,2));await browser.close();server.close();}
 console.log('PASS SQUAD R7.1: live shared scene, mode constraints, direct mesh touch, lifecycle and degraded mode',html);
