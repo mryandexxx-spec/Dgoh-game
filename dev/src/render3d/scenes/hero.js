@@ -499,9 +499,9 @@ class SquadArtStage extends Stage3D{
  }catch(e){this.dispose();throw e;}
  }
  onDetach(){this.dispose();}
- contextLost(){const r=this.rootEl;this.dispose();if(r?.isConnected){r.classList.remove('has3d');r.classList.add('sq-fallback');}}
+ contextLost(){const r=this.rootEl;this.dispose();if(r?.isConnected){r.classList.remove('has3d');r.classList.add('sq-fallback');const msg=r.querySelector('.sq-placeholder');if(msg)msg.textContent='3D недоступно · выбор отряда сохранён';}}
  onDispose(){for(const [type,fn] of this.tapHandlers||[])this.cv.removeEventListener(type,fn);this.observer?.disconnect();if(SQUAD_ART_STAGE===this)SQUAD_ART_STAGE=null;}
- bind(root,ids,remove){this.rootEl=root;this.ids=[...ids];this.removeHero=remove;this.motionLast=null;if(!this.observer&&typeof MutationObserver!=='undefined'){this.observer=new MutationObserver(()=>{if(!this.rootEl?.isConnected)this.dispose();});this.observer.observe(root.parentNode,{childList:true});}this.sync();this.attach(root.querySelector('.scene'),true);root.classList.add('has3d');root.classList.remove('sq-fallback');}
+ bind(root,ids,remove){this.rootEl=root;this.ids=[...ids];this.removeHero=remove;this.motionLast=null;if(!this.observer&&typeof MutationObserver!=='undefined'){this.observer=new MutationObserver(()=>{if(!this.rootEl?.isConnected)this.dispose();});this.observer.observe(root.parentNode,{childList:true});}this.sync();this.attach(root.querySelector('.scene'),true);this.layout();root.classList.add('has3d');root.classList.remove('sq-fallback');}
  dropActor(id,a){const S=this.scene;for(const m of a.root.getChildMeshes())this.shadows?.removeShadowCaster(m,false);a.root.dispose(false,false);a.contact?.dispose(false,false);for(const m of a.own.mats)if(S.materials.includes(m))m.dispose(false,true);for(const s of a.own.sks)if(S.skeletons.includes(s))s.dispose();for(const t of a.own.tex)if(S.textures.includes(t))t.dispose();this.actors.delete(id);}
  sync(){
   for(const [id,a] of this.actors)if(!this.ids.includes(id))this.dropActor(id,a);
@@ -519,14 +519,14 @@ class SquadArtStage extends Stage3D{
  tick(now,t){if(!this.camera)return;
   const motion=!this.reduce?.matches&&gfx(this.small).heroCharacterMotion&&!document.hidden&&!this.rootEl?.querySelector('dialog[open]');const dt=this.motionLast===null?0:now-this.motionLast;this.motionLast=now;if(motion&&dt>=0&&dt<250)this.motionElapsed+=dt/1000;for(const id of this.ids){const a=this.actors.get(id);if(a&&(motion||!a.settled)){poseHuman(this,a,now,this.motionElapsed,1);a.settled=true;}}
  }
- post(){const E=this.engine,S=this.scene,vp=this.camera.viewport.toGlobal(E.getRenderWidth(),E.getRenderHeight());
+ post(){const E=this.engine,S=this.scene,vp=this.camera.viewport.toGlobal(E.getRenderWidth(),E.getRenderHeight());if(!this.rootEl?.isConnected)return;
   for(const node of this.rootEl.querySelector('.labels').children){const a=this.actors.get(node.dataset.sqActor);if(!a)continue;const p=B3.Vector3.Project(a.base.add(V3(0,-.055,0)),B3.Matrix.Identity(),S.getTransformMatrix(),vp);node.style.left=(100*a.labelX)+'%';node.style.width=a.labelWidth+'px';node.style.top=Math.min(.82,(p.y/E.getRenderHeight())+.012)*100+'%';}
  }
 }
 function mountSquadArt(root,ids,remove){
  const serial=++SQUAD_ART_REQUEST;
  if(!root?.isConnected)return;
- const fallback=()=>{if(root.isConnected){root.classList.remove('has3d');root.classList.add('sq-fallback');}};
+ const fallback=()=>{if(root.isConnected){root.classList.remove('has3d');root.classList.add('sq-fallback');const msg=root.querySelector('.sq-placeholder');if(msg)msg.textContent='3D недоступно · выбор отряда сохранён';}};
  const apply=()=>{if(serial!==SQUAD_ART_REQUEST||!root.isConnected)return;try{if(!SQUAD_ART_STAGE?.alive)SQUAD_ART_STAGE=new SquadArtStage();SQUAD_ART_STAGE.bind(root,ids,remove);}catch(e){console.warn('squad art stage',e);SQUAD_ART_STAGE?.dispose();fallback();}};
  if(HAS3D)apply();else if(HAS_GL)loadB3().then(ok=>{if(serial!==SQUAD_ART_REQUEST)return;if(ok)apply();else fallback();});else fallback();
 }

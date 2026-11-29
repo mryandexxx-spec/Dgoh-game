@@ -59,3 +59,7 @@
 #sq-art .sq-conditions{max-width:125px;min-height:32px!important}
 @media(max-width:740px){#sq-art .sq-title h3{font-size:17px}#sq-art .sq-title>span{font-size:9px}#sq-art .metrics{gap:5px}#sq-art .metric b{font-size:14px}#sq-art .rgrid{grid-auto-rows:96px}#sq-art .tag{font-size:9px}#sq-art .bottomline button{padding-inline:7px}}
 @media(prefers-reduced-motion:no-preference){#sq-art.has3d .scene canvas{animation:sq-art-reveal .23s ease-out both}@keyframes sq-art-reveal{from{opacity:.5}to{opacity:1}}}
+
+#sq-art .sq-fallback .sq-placeholder{font-size:12px}#sq-art.sq-fallback .sq-placeholder{top:24%}
+#sq-art .labels .tag:focus-visible{outline:2px solid #d7b57d;outline-offset:1px}
+#sq-art .catalog-head button{height:32px;min-height:32px}

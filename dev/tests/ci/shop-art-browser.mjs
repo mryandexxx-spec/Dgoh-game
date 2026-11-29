@@ -869,16 +869,17 @@ try{
     };
     await run("closeInfo(true);closeOverlay();S.skipDlg=true;set_view('camp');render();toast('GLOBAL-06 previous screen receipt');openSquadSel('camp',0)");
     assert.ok(await page.$eval('.toast',e=>getComputedStyle(e).visibility==='hidden'&&getComputedStyle(e).pointerEvents==='none'),'previous screen receipt must not obscure squad');
+    await page.waitForFunction(()=>!!document.querySelector('#sq-art.has3d')&&SQUAD_ART_STAGE?.scene.isReady(),{timeout:45000});
     await combatShot('squad-ready','.sqsel');
     const chosen=await run('sqArr().slice()');
     assert.ok(chosen.length,'late fixture has selected allies');
     const squadBounds=await page.evaluate(()=>{
       const r=s=>document.querySelector(s).getBoundingClientRect();
-      const f=r('.sqfoot'),b=r('.sqbody'),l=r('.sqlist'),s=r('.sqslots');
-      return {fit:b.bottom<=f.top+1&&f.bottom<=innerHeight+1&&l.height>0&&s.height>0,count:document.querySelectorAll('.sqslot').length};
+      const f=r('#sq-art .bottomline'),b=r('#sq-art .scene'),l=r('.sqlist');
+      return {fit:f.top>=b.top&&f.bottom<=b.bottom+1&&f.bottom<=innerHeight+1&&l.height>0,count:document.querySelectorAll('#sq-art [data-sqrm]').length};
     });
-    assert.ok(squadBounds.fit&&squadBounds.count===5,JSON.stringify(squadBounds));
-    await click('[data-sqclear]');
+    assert.ok(squadBounds.fit&&squadBounds.count===chosen.length,JSON.stringify(squadBounds));
+    await click('[data-sq-art-dialog="clear"]');await click('[data-sqclear]');
     assert.equal(await page.$eval('[data-sqgo]',e=>e.disabled),true);
     await combatShot('squad-empty','.sqsel');
     for(const id of chosen){
