@@ -793,8 +793,23 @@ function battleResultArt(el, html, btns, cfg, won, xpG, raidResult) {
   if(cfg.mode==='camp') {
     for(const key of ['tocamp','toroster','again','cnext']) { const b=actions.querySelector('[data-'+key+']');if(b)actions.appendChild(b); }
   }
+  // Do not turn a cinematic skip gesture into an underlying settlement action.
+  let cinemaPointer=false, revealedAt=-Infinity, actionPointerAt=-Infinity;
+  el.addEventListener('pointerdown',e=>{
+    if(el.dataset.phase==='cinema'){cinemaPointer=true;return;}
+    if(e.target.closest('.br-actions button')){actionPointerAt=performance.now();cinemaPointer=false;}
+  },true);
+  el.addEventListener('pointercancel',()=>{cinemaPointer=false;},true);
+  el.addEventListener('click',e=>{
+    if(el.dataset.phase!=='result'||!e.target.closest('.br-actions button'))return;
+    if(Number.isFinite(revealedAt)&&(cinemaPointer||((e.detail>0||e.pointerType)&&actionPointerAt<revealedAt)||performance.now()-revealedAt<300)){
+      e.preventDefault();e.stopImmediatePropagation();
+    }
+    cinemaPointer=false;
+  },true);
   const reveal=()=>{
     if(!el.isConnected||el.dataset.phase!=='cinema')return;
+    revealedAt=performance.now();
     clearTimeout(el.brTimer);el.brTimer=0;stopBattleResultAudio();
     cinema.hidden=true;box.hidden=false;el.dataset.phase='result';
   };
