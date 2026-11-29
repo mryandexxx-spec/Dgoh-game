@@ -67,6 +67,7 @@ export function commandsFor(plan) {
       add('tests/ci/'+test+'.mjs',[artifact]);
     if(system==='content')for(const file of CONTENT_CASES)for(const artifact of ARTIFACTS)add(file,[artifact]);
   }
+  if(plan.paths.some(p=>['dev/src/logic/battle/atreides.js','dev/src/logic/battle/atreides-preview.js','dev/tests/atreides-core.mjs','dev/tests/atreides-preview.mjs'].includes(p))){add('tests/atreides-core.mjs');add('tests/atreides-preview.mjs');}
   // Tiny source-level VFX contract: only run for shield-related changes,
   // not for every unrelated graphics refactor or model update.
   const shieldPaths = new Set([

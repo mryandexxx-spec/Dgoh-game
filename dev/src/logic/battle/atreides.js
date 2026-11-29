@@ -32,7 +32,7 @@ function interceptAtreides(B,attacker,target,{direct=false,single=false,dt='',un
 
 function placeAtreidesBreach(B,source,target,applied){const a=B.atreides,s=a?.sides[source?.side];if(!a?.root||!s||!source?.alive||!target?.alive||source.side===target.side||applied!==true||unitFor(B,source.uid)!==source||unitFor(B,target.uid)!==target)return false;const flag='atrBreach'+source.side;const old=s.breach;const paid=old?.target===target.uid&&target.fx[flag]&&old.credited; if(old){const t=unitFor(B,old.target);if(t)delete t.fx[flag];}s.breach={source:source.uid,target:target.uid,credited:!!paid,turns:2,created:a.root.id};target.fx[flag]=1;return true;}
 
-function breachFor(B,source,target){const m=B.atreides?.sides[source?.side]?.breach;return m?.target===target?.uid&&target?.alive&&target.side!==source.side&&target.fx?.['atrBreach'+source.side]?m:null;}
+function breachFor(B,source,target){if(!source||!target)return null;const m=B.atreides?.sides[source?.side]?.breach;return m?.target===target?.uid&&target?.alive&&target.side!==source.side&&target.fx?.['atrBreach'+source.side]?m:null;}
 
 function creditAtreidesBreachHit(B,actor,target,landed){const a=B.atreides,root=a?.root,m=breachFor(B,actor,target);if(!root||root.actor!==actor?.uid||root.spent||landed!==true||!m||m.credited||m.source===actor.uid||!eligible(B,actor))return false;const creator=unitFor(B,m.source);if(!eligible(B,creator)||creator.side!==actor.side)return false;if(!earnCandidate(B,actor.side,'breach'))return false;m.credited=true;return true;}
 

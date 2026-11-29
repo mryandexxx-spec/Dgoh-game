@@ -1,5 +1,6 @@
 // logic/battle/engine.js — строки 246–433 монолита (src/app.js прохода 1). Сгенерировано tools/modularize.mjs; дальше правится вручную.
 import { computeIntents } from './ai.js';
+import { initializeAtreides, resetAtreidesWave, clearInvalidAtreides, creditAtreidesAvoidance, creditAtreidesBreachHit, creditAtreidesStealth, recordAtreidesVoice } from './atreides.js';
 import { glMeter } from './turns.js';
 import { unitStats } from './stats.js';
 import { RAID_TIERS, WORM, phaseOf } from '../../data/boss.js';
@@ -37,7 +38,7 @@ function createBattle(squadA, squadB, opts = {}) {
       const u = { sk, uid: 'u' + (uid++), side, idx: i, def, ...s, hp: s.maxHp, shield: s.maxShield, glOn: !!(def.gl && p.gl), ultM: 0, glUsed: false, tm: 0, cd: { special: def.special?.cd0 ?? 0, ult: def.ult ? (def.ult.cd0 ?? 3) : 0 }, fx: {}, alive: true, intent: null, dmgBonus: 0, fearImmune: !!def.fearImm, counterChance: def.counter || 0, gear: p.gear || 1, relic: p.relic || 0 };
       if (def.armUp) u.arm += def.armUp; if (def.critUp) u.crit += def.critUp; if (def.potUp) u.pot += def.potUp;
       const L = B.leader[side];
-      if (L === 'leto' && has(u, 'atr')) { u.arm += .1; u.dmgBonus += .1; u.counterChance = Math.max(u.counterChance, .25); }
+      if (L === 'leto' && has(u, 'atr')) { u.arm += .1; u.dmgBonus += .1; if(!opts.atreidesR3) u.counterChance = Math.max(u.counterChance, .25); }
       if (L === 'stilgar' && has(u, 'frem')) { u.regen = .05; if (B.desert) u.spd = Math.round(u.spd * 1.2); }
       if (L === 'muaddib' && (has(u, 'atr') || has(u, 'frem'))) { u.spd = Math.round(u.spd * 1.15); u.dmgBonus += .1; u.regen = .05; u.wormImmune = true; u.noRhythm = true; }
       if (L === 'liet' && has(u, 'frem')) { u.dmgBonus += .1; u.ten += .15; u.regen = Math.max(u.regen || 0, .04); if (B.desert) u.spd = Math.round(u.spd * 1.1); }
@@ -91,6 +92,7 @@ function createBattle(squadA, squadB, opts = {}) {
     B.wave = { current: 0, total: opts.waves.length + 1, remaining: opts.waves, seq: 0 };
     B.wavePending = false;
   }
+  if(opts.atreidesR3===true) initializeAtreides(B);
   computeIntents(B);
   return B;
 }
@@ -135,7 +137,7 @@ const guardOf = (B, u) => B.units.find(d => d.alive && d !== u && d.side === u.s
 function kill(B, u, by) {
   const g = !B.over && u.alive && guardOf(B, u);
   if (g) { u.hp = 1; ev(B, u, '1 ОЗ', 'buff'); log(B, `${g.def.sn} не даёт ${u.def.sn} пасть: 1 здоровья.`, 'ctrl'); return; }
-  u.hp = 0; u.alive = false; u.fx = {}; u.shield = 0; ev(B, u, '', 'death');
+  u.hp = 0; u.alive = false; u.fx = {}; u.shield = 0; if(B.atreides)clearInvalidAtreides(B); ev(B, u, '', 'death');
   baronPreventRevival(B, u); // must run before scheduling any resurrection
   if (u.def.id === 'duncan' && !u.revived && mayRevive(u) && skLv(u, 'passive') >= 7) { u.revived = true; u.pendingRevive = true; log(B, `${u.def.sn} падает… но гхола не умирает дважды.`, 'death'); return; }
   if (u.side === 'A' && B.cqGhola && !u.revived && !u.charmed && mayRevive(u)) { B.cqGhola = 0; u.revived = true; u.pendingRevive = true; u.revHp = .5; log(B, `${u.def.sn} падает… но аксолотлевый чан вернёт его в бой.`, 'death'); return; }
@@ -162,13 +164,14 @@ function checkOver(B) {
 function advanceWave(B) {
   if (!B.wavePending || !B.wave || !B.wave.remaining.length || B.over) return false;
   const roster = B.wave.remaining.shift();
-  const next = createBattle([], roster, { desert: B.desert, seed: Math.floor(B.rng() * 0x7fffffff) });
+  const next = createBattle([], roster, { desert: B.desert, seed: Math.floor(B.rng() * 0x7fffffff), atreidesR3:!!B.atreides });
   const enemies = next.units.filter(u => u.side === 'B');
   const old = B.units.filter(u => u.side === 'B');
   const seq = ++B.wave.seq;
   for (const e of enemies) e.uid = 'w' + seq + '_' + e.uid;
   B.units = B.units.filter(u => u.side === 'A').concat(enemies);
   B.leader.B = next.leader.B;
+  if(B.atreides){resetAtreidesWave(B); const dst=B.atreides.sides.B, src=next.atreides.sides.B; dst.leader=src.leader;dst.cap=src.cap;dst.prophecyGranted=false;}
   B.active = null; B.actor = null; B.shots = []; B.flash = null;
   B.wave.current++; B.wavePending = false;
   log(B, 'Волна ' + (B.wave.current + 1) + '/' + B.wave.total, 'ctrl');
@@ -182,8 +185,8 @@ function hit(B, att, tgt, dt, m, opts = {}) {
   (B.shots ||= []).push({ a: att.uid, t: tgt.uid, dt });
   if (tgt.glOn && !tgt.glUsed) tgt.ultM = Math.min(100, tgt.ultM + 6);
   const eva = tgt.eva + (tgt.fx.evaUp ? .3 : 0) + (dt === 'blade' && tgt.def.evaBlade ? tgt.def.evaBlade : 0);
-  if (consumeForesight(tgt, dt)) { ev(B, tgt, 'Предвидение', 'miss'); log(B, `${tgt.def.sn} предвидит удар ${att.def.sn}.`, 'ctrl'); return false; }
-  if (dt !== 'voice' && dt !== 'poison' && B.rng() < eva) { ev(B, tgt, 'Уклон', 'miss'); log(B, `${tgt.def.sn} уклоняется от атаки ${att.def.sn}.`); return false; }
+  if (consumeForesight(tgt, dt)) { if(B.atreides&&opts.atrRootHit)creditAtreidesAvoidance(B,att,tgt,{foresight:true,direct:true}); ev(B, tgt, 'Предвидение', 'miss'); log(B, `${tgt.def.sn} предвидит удар ${att.def.sn}.`, 'ctrl'); return false; }
+  if (dt !== 'voice' && dt !== 'poison' && B.rng() < eva) { if(B.atreides&&opts.atrRootHit)creditAtreidesAvoidance(B,att,tgt,{dodge:true,direct:true}); ev(B, tgt, 'Уклон', 'miss'); log(B, `${tgt.def.sn} уклоняется от атаки ${att.def.sn}.`); return false; }
   let d = att.dmg * m * (0.9 + 0.2 * B.rng()) * (1 + att.dmgBonus) * horrorDamageFactor(att) * markedDamageFactor(tgt,att);
   if (att.fx.attackUp) d *= 1.2;
   if (att.fx.damageDown) d *= .8;
@@ -218,13 +221,14 @@ function hit(B, att, tgt, dt, m, opts = {}) {
   else if (dt === 'voice' || dt === 'poison') { toHp = d; }
   else { toShield = Math.min(tgt.shield, d); toHp = d - toShield; }
   if (tgt.cqLast && toHp >= tgt.hp) { toHp = Math.max(0, tgt.hp - 1); tgt.cqLast = 0; tgt.fx.evaUp = Math.max(tgt.fx.evaUp || 0, 2); ev(B, tgt, 'Предзнание', 'buff'); log(B, `${tgt.def.sn} предвидит смертельный удар и уходит от него (1 ОЗ, Уклонение↑).`, 'ctrl'); }
+  if(B.atreides&&opts.atrRootHit){if(opts.atrOutcome)opts.atrOutcome.landed=true;creditAtreidesBreachHit(B,att,tgt,true);creditAtreidesStealth(B,att,tgt,{fromStealth:opts.fromStealth,landed:true});}
   const previousFraction=tgt.hp/tgt.maxHp;
   tgt.shield -= toShield; tgt.hp -= toHp;
   if(toHp)supportEmergencyHeal(B,tgt,previousFraction,ev);
   const what = toHp ? `${toHp}${toShield ? ` (+${toShield} по щиту)` : ''}` : `${toShield} по щиту`;
   ev(B, tgt, (toHp ? '−' + toHp : '◇−' + toShield) + (crit ? '!' : ''), toHp ? (crit ? 'crit' : 'dmg') : 'shield');
   log(B, `${att.def.sn} → ${tgt.def.sn}: ${what}${crit ? ', крит' : ''}${dt === 'fast' && toShield && !toHp ? ' — щит остановил пулю' : ''}.`);
-  if (toHp && B.leader[tgt.side] === 'leto' && has(tgt, 'atr')) for (const a of living(B, tgt.side)) if (a !== tgt && has(a, 'atr')) a.tm = Math.min(999, a.tm + 50);
+  if (toHp && !B.atreides && B.leader[tgt.side] === 'leto' && has(tgt, 'atr')) for (const a of living(B, tgt.side)) if (a !== tgt && has(a, 'atr')) a.tm = Math.min(999, a.tm + 50);
   if (toHp && att.cqLeech && att.alive) { const h = Math.min(att.maxHp - att.hp, Math.round(toHp * att.cqLeech)); if (h > 0) { att.hp += h; ev(B, att, '+' + h, 'heal'); } }
   if (tgt.hp <= 0) { const nr = tgt.noRev; if (opts.noRev) tgt.noRev = true; kill(B, tgt, att); if (!tgt.alive) return false; tgt.noRev = nr; }
   dunGuard(B, tgt);
@@ -242,12 +246,14 @@ function resist(B, att, tgt, k) {
 function applyFx(B, att, tgt, k, n, chance = 1) {
   if (!tgt.alive || !FX[k]) return;
   if (!canApplyStatus(tgt, att, Boolean(FX[k].bad))) return;
+  if(B.atreides&&tgt.fx.atrBuffBlock&&!FX[k].bad)return;
   if (FX[k].bad) {
     if (B.rng() >= chance) return;
     if (resist(B, att, tgt, k)) { ev(B, tgt, 'Сопр.', 'miss'); log(B, `${tgt.def.sn} сопротивляется эффекту «${FX[k].n}».`); return; }
   }
   if (k === 'bleed') { tgt.bleedN = Math.min(5, (tgt.fx.bleed ? tgt.bleedN || 0 : 0) + 1); tgt.fx.bleed = n; }
   tgt.fx[k] = Math.max(tgt.fx[k] || 0, n);
+  if(B.atreides&&k==='voiced'&&att&&att.side!==tgt.side){for(const side of ['A','B'])delete B.atreides.sides[side].voice[tgt.uid];recordAtreidesVoice(B,att,tgt);}
   if(k==='isolation' && att && att.side!==tgt.side)supportOnIsolation(B,att,tgt,{living,ev});
   if (k === 'horror' && att && att.side !== tgt.side) {
     const team = living(B, att.side), barons = team.filter(x => x.def.passive?.harkonnenGreed);
