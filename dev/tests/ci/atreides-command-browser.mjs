@@ -30,7 +30,11 @@ try{for(const [w,h] of [[844,390],[667,375]]){
  await page.click('[data-atr-choice="'+idx+'"]');
  assert.equal(await run('BT.B.atreides.sides.A.points'),1);
  assert.equal(await run('BT.B.atreides.sides.A.cover.target'),await run("BT.B.units.find(x=>x.def.id==='paul').uid"));
- await run('clearTimeout(BT.timer);');assert.equal(errors.length,0,errors.join('; '));
+ await run('clearTimeout(BT.timer);hcSkill("leto:ult",true);skTab(1);');
+ assert.ok((await page.$eval('.swdesc',e=>e.textContent)).includes('20%'));
+ await page.click('[data-skt="7"]');
+ const desc=await page.$eval('.swdesc',e=>e.textContent);assert.ok(desc.includes('25%')&&desc.includes('Перезарядка: 4')&&desc.includes('3 Верности'),desc);
+ assert.equal(errors.length,0,errors.join('; '));
  }finally{await page.close();}
  console.log('ABIL-01D/E command UI PASS '+w+'x'+h);
 }}finally{await browser.close();await server.close();}

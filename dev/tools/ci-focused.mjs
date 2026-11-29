@@ -90,7 +90,7 @@ export function commandsFor(plan) {
   if (plan.paths.some(p=>reentryPaths.has(p)))
     for(const artifact of ARTIFACTS)
       add('tests/ci/battle-reentry-acceptance.mjs',[artifact]);
-  if(plan.paths.some(p=>['dev/src/ui/battle/battle-ui.js','dev/src/ui/events.js','dev/src/styles/battle-fx.css','dev/tests/ci/atreides-command-browser.mjs'].includes(p)))
+  if(plan.paths.some(p=>['dev/src/ui/battle/battle-ui.js','dev/src/ui/events.js','dev/src/styles/battle-fx.css','dev/src/ui/skill-window.js','dev/src/logic/skill-up.js','dev/tests/ci/atreides-command-browser.mjs'].includes(p)))
     for(const artifact of ARTIFACTS)add('tests/ci/atreides-command-browser.mjs',[artifact]);
   // BATTLE-RESULTS: scoped live settlement and all outcome layouts.
   if(plan.paths.some(p=>['dev/src/ui/battle/battle-ui.js','dev/src/ui/reward-tiles.js','dev/src/styles/battle-result-art.css','dev/tests/ci/battle-result-art-browser.mjs'].includes(p)))

@@ -15,7 +15,7 @@ import { raidPct, raidReward } from '../views/raid.js';
 import { SQ, openSquadSel, set_SQ } from '../overlays/squad-select.js';
 import { closeInfo, openInfo, wormIco } from '../overlays/info.js';
 import { closeOverlay } from '../overlays/detail.js';
-import { abDescLv } from '../../logic/skill-up.js';
+import { abDescLv, atrLevelDescription } from '../../logic/skill-up.js';
 import { render, registerStoryView, registerBaronView } from '../router.js';
 import { renderStoryEvents } from '../views/story-events.js';
 import { renderBaronJourney } from '../views/baron-journey.js';
@@ -208,10 +208,10 @@ function openUnitPop(uid) {
     html += `<p class="chap">Способности</p>${['basic', 'special', 'ult'].map(skRow).join('')}`;
     if (u.glOn) html += `<div class="bsk gl ${u.glUsed ? 'cd' : glMeter(B, u) >= 100 ? 'ready' : 'cd'}"><span class="bski">${skillSvg(d, 'gl')}</span><div><b>${d.gl.n}</b> <span class="mono">ультимативная</span></div><span class="bskst mono">${u.glUsed ? 'использована' : `заряд ${u.ultM}%`}</span></div>`;
     const pas = [];
-    if (d.passive) pas.push(`<div class="bps"><b>${d.passive.n}</b> <span class="mono">своя пассивка · ур. ${skLv(u, 'passive')}</span><p>${fxText(abDescLv(d, 'passive', skLv(u, 'passive')))}</p></div>`);
+    if (d.passive) pas.push(`<div class="bps"><b>${d.passive.n}</b> <span class="mono">своя пассивка · ур. ${skLv(u, 'passive')}</span><p>${fxText(atrBattleDesc(B,u,'passive'))}</p></div>`);
     const L = leaderFor(B, u);
-    if (L) pas.push(`<div class="bps ${L.on ? '' : 'off'}"><b>${L.def.leader.n}</b> <span class="mono">лидерка ${L.def.sn}${L.on ? '' : ' · не действует на этого бойца'}</span><p>${fxText(L.def.leader.d)}</p></div>`);
-    for (const a of B.units) if (a.side === u.side && a !== u && (a.def.teamShield || a.def.teamTen || a.def.teamStartTM) && a.def.passive) pas.push(`<div class="bps"><b>${a.def.passive.n}</b> <span class="mono">пассивка ${a.def.sn} на отряд</span><p>${a.def.passive.d}</p></div>`);
+    if (L) pas.push(`<div class="bps ${L.on ? '' : 'off'}"><b>${L.def.leader.n}</b> <span class="mono">лидерка ${L.def.sn}${L.on ? '' : ' · не действует на этого бойца'}</span><p>${fxText(B.atreides?(atrLevelDescription(L.def,'leader',skLv(B.units.find(x=>x.side===u.side&&x.idx===0)||u,'leader'))||[L.def.leader.d]).join(' '):L.def.leader.d)}</p></div>`);
+    for (const a of B.units) if (a.side === u.side && a !== u && (a.def.teamShield || a.def.teamTen || a.def.teamStartTM) && a.def.passive) pas.push(`<div class="bps"><b>${a.def.passive.n}</b> <span class="mono">пассивка ${a.def.sn} на отряд</span><p>${atrBattleDesc(B,a,'passive')}</p></div>`);
     html += `<p class="chap">Пассивки и лидерки</p>${pas.join('') || '<p class="sub" style="margin:0">Нет.</p>'}`;
   }
   bPop(html);
@@ -279,7 +279,7 @@ function chooseAtreidesCommand(index){
  BT.atrCommand=null;bPopClose();doAct(u,pending.key,row.targetUid,row.choice);return true;
 }
 function atrGauge(B){const s=B.atreides?.sides.A;return s?.cap?'<span class="atr-loyalty" aria-label="Верность '+s.points+' из '+s.cap+'">Верность <b>'+s.points+'/'+s.cap+'</b></span>':'';}
-function atrBattleDesc(B,u,k){const a=atreidesResolved(B,u,k,abFor(u,k));if(!B.atreides||!a?.flatM)return abDescLv(u.def,k,skLv(u,k));const v=[];if(a.dt)v.push('Урон '+Math.round(a.m*1000)/10+'%'+(a.hits>1?' ×'+a.hits:''));if(a.wormCall)v.push('Червь: '+Math.round(a.wormCall*10000)/100+'% макс. здоровья, по боссу '+Math.round(a.atrBossM*100)+'%');if(a.heal)v.push('Лечение '+Math.round(a.heal*100)+'%');if(a.cleanse)v.push('Снимает Яд, Страх и Голос');if(a.tm?.allies)v.push('Шкала хода союзников +'+a.tm.allies/10+'%');if(a.tm?.enemies)v.push('Шкала хода врагов '+a.tm.enemies/10+'%');for(const f of a.fx||[])v.push((FX[f[0]]?.n||f[0])+' · '+f[1]+' х.');const opts=atreidesCommandOptions(B,u,k,a,BT.cur,atrUiOps());if(opts.length)v.push('Усиление: '+(ATR_COMMAND_NAMES[opts[0].kind]||'приказ')+' за '+opts[0].cost+' Верности');return v.join('. ')+(v.length?'.':'');}
+function atrBattleDesc(B,u,k){const lines=B.atreides?atrLevelDescription(u.def,k,skLv(u,k)):null;return lines?lines.join(' '):abDescLv(u.def,k,skLv(u,k));}
 
 function useAbil(u, k) {
   const B = BT.B, ab = B.atreides?atreidesResolved(B,u,k,abFor(u,k)):u.def[k];

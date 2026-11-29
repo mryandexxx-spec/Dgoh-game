@@ -1,7 +1,8 @@
 // logic/skill-up.js — повышение умений (пакет 6, E2): стоимость, бонусы и тексты уровней, вид окна умения. Без DOM и HTML.
 import './roster.js'; // порядок исполнения
 import { S } from '../core/state.js';
-import { leadBonus, pasMult, skMax, skMult } from './battle/skills.js';
+import { abFor, leadBonus, pasMult, skMax, skMult } from './battle/skills.js';
+import { atreidesSkillLines } from './battle/atreides-preview.js';
 import { SK_MLV, SK_UPS } from '../data/skill-ups.js';
 
 function skCost(next) {
@@ -36,15 +37,20 @@ function abDescLv(def, k, lv) {
 const hasCost = c => S.solari >= c.sol && S.folio >= (c.folio || 0) && S.seal >= (c.seal || 0) && S.wol >= (c.wol || 0);
 const lackKey = c => S.wol < (c.wol || 0) ? 'wol' : S.seal < (c.seal || 0) ? 'seal' : S.folio < (c.folio || 0) ? 'folio' : S.solari < c.sol ? 'sol' : null;
 // вид окна умения (E2): уровни 1…макс. — got (изучен) / next (следующий) / lock; прирост и стоимость уровня; ups — тексты уровней-апгрейдов
-function skLevelView(def, k, p) {
+function atrLevelDescription(def,k,level){return atreidesSkillLines(def,k,level,abFor({def,sk:{[k]:level}},k));}
+function skLevelView(def, k, p, preview=false) {
   const max = skMax(def, k), lv = (p.sk && p.sk[k]) || 1, locked = !p.stars, lines = skLvLines(def, k, max);
   const rows = Array.from({ length: max }, (_, j) => {
     const l = j + 1;
     return { l, st: l <= lv ? 'got' : l === lv + 1 && !locked ? 'next' : 'lock', t: l === 1 ? 'база' : lines[j - 1].t || '—', cost: l > lv ? skCost(l) : null };
   });
+  if(preview){const descriptions=Array.from({length:max},(_,j)=>atrLevelDescription(def,k,j+1));if(descriptions[0]){
+    for(let i=0;i<rows.length;i++){const cur=descriptions[i],prev=descriptions[i-1]||[];rows[i].t=i===0?'Базовые эффекты':cur.filter(x=>!prev.includes(x)).join(' ')||'Эффекты предыдущего уровня сохраняются.';}
+    return {max,lv,locked,rows,ups:{},descriptions,preview:true};
+  }}
   return { max, lv, locked, rows, ups: SK_UPS[def.id + ':' + k] || {} };
 }
 // материал уровня (один на уровень) — ключ ресурса и количество
 const skMat = c => c.wol ? ['wol', c.wol] : c.seal ? ['seal', c.seal] : c.folio ? ['folio', c.folio] : null;
 
-export { skCost, skBonus, skLvLines, abDescLv, hasCost, lackKey, skLevelView, skMat };
+export { atrLevelDescription, skCost, skBonus, skLvLines, abDescLv, hasCost, lackKey, skLevelView, skMat };

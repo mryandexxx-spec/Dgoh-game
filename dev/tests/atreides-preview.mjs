@@ -5,7 +5,7 @@ import { createBattle,nextActor,advanceWave,hit,applyFx,validTargets,resist,kill
 import { startTurn,act,endTurn } from '../src/logic/battle/turns.js';
 import { aiPlan } from '../src/logic/battle/ai.js';
 import { CH } from '../src/data/chars.js';
-import { atreidesPreviewChoice, atreidesResolved, previewAtreidesAction, atreidesCommandOptions } from '../src/logic/battle/atreides-preview.js';
+import { atreidesPreviewChoice, atreidesResolved, previewAtreidesAction, atreidesCommandOptions, atreidesSkillLines } from '../src/logic/battle/atreides-preview.js';
 import { abFor,skLv,skMult } from '../src/logic/battle/skills.js';
 import { setAtreidesCover } from '../src/logic/battle/atreides.js';
 const squad=(ids,level)=>ids.map(id=>({id,lvl:50,stars:5,gear:8,sk:Object.fromEntries(['basic','special','ult','passive','leader'].map(k=>[k,Math.min(level,CH[id].z7?.includes(k)?7:6)]))}));
@@ -27,6 +27,21 @@ for(const id of ['leto','duncan','paul','jessica','gurney','thufir','muaddib']){
  }
 }
 console.log('Atreides resolver all active levels:',resolvedCount);
+let descriptionCount=0;
+for(const id of ['leto','duncan','paul','jessica','gurney','thufir','muaddib']){
+ const def=CH[id];
+ for(const key of ['basic','special','ult','passive','leader'].filter(k=>def[k]))for(let l=1;l<=(def.z7?.includes(key)?7:6);l++){
+  const u={def,sk:{[key]:l}},ab=abFor(u,key),lines=atreidesSkillLines(def,key,l,ab);
+  assert.ok(lines.length&&lines.every(x=>typeof x==='string'&&x.length>0&&!/NaN|undefined/.test(x)),id+':'+key+':'+l);
+  if(['basic','special','ult'].includes(key)){
+    const a=atreidesResolved({atreides:true},u,key,ab);
+    if(a.dt)assert.ok(lines[0].includes(String(Math.round(a.m*10000)/100).replace('.',',')+'%'));
+    if(a.cd)assert.ok(lines.includes('Перезарядка: '+(a.cd-(l>=7?1:0))+' х.'));
+  }
+  descriptionCount++;
+ }
+}
+assert.equal(descriptionCount,192);console.log('ABIL-01D/F resolved level descriptions:',descriptionCount);
 {
  const B=createBattle(squad(['leto','jessica','gurney'],7),squad(['baron'],7),{seed:31,atreidesR3:true});
  const j=B.units.find(u=>u.def.id==='jessica'),e=B.units.find(u=>u.side==='B');
