@@ -18,7 +18,7 @@ try{
  await page.goto('http://127.0.0.1:'+server.address().port+'/artifact.html');
  await page.waitForFunction(()=>window.__squadLab?.stage.host.frames>2,{timeout:120000});
  const info=await page.evaluate(()=>window.__squadLab.inspect());
- assert.equal(await page.$eval('#squad-lab h1',e=>e.textContent),'Подготовка к бою');assert.equal(await page.$eval('#squad-lab .status',e=>getComputedStyle(e).display),'none');
+ assert.equal(await page.$eval('#squad-lab h1',e=>e.textContent),'Подготовка к бою');assert.equal(await page.$('#squad-lab .status'),null);
  assert.equal(info.actors.length,5);assert.equal(info.canvas,1);
  assert.ok(info.actors.every(a=>a.meshes>0));assert.equal(info.actors.filter(a=>a.authored).length,4,'authored model count');
  assert.ok(info.actors[0].position[2]>info.actors[1].position[2]);
@@ -26,7 +26,7 @@ try{
  await page.click('#lab-fold');await new Promise(r=>setTimeout(r,1000));assert.equal(await page.evaluate(()=>window.__squadLab.inspect().fold),true);
  await page.screenshot({path:path.join(out,w+'-B.png')});
  await page.click('#lab-open');
- const removed=info.selected[0];const pt=await page.evaluate(id=>{const s=window.__squadLab.stage,cv=s.cv,r=cv.getBoundingClientRect();for(let y=60;y<r.height-60;y+=5)for(let x=15;x<r.width-15;x+=5){const h=s.scene.pick(x,y,m=>!!m.metadata?.labId&&m.isEnabled());if(h?.hit&&h.pickedMesh.metadata.labId===id){const e=document.elementFromPoint(r.left+x,r.top+y);if(e===cv)return{x:r.left+x,y:r.top+y};}}return null;},removed);assert.ok(pt,'Leader mesh is directly clickable');await page.mouse.click(pt.x,pt.y);
+ const removed=info.selected[0];const pt=await page.evaluate(id=>{const s=window.__squadLab.stage,cv=s.cv,r=cv.getBoundingClientRect();for(let y=Math.max(50,r.height*.3);y<r.height*.7;y+=5)for(let x=r.width*.35;x<r.width*.65;x+=5){const h=s.scene.pick(x,y,m=>!!m.metadata?.labId&&m.isEnabled());if(h?.hit&&h.pickedMesh.metadata.labId===id){const e=document.elementFromPoint(r.left+x,r.top+y);if(e===cv)return{x:r.left+x,y:r.top+y};}}return null;},removed);assert.ok(pt,'Leader mesh is directly clickable');await page.touchscreen.tap(pt.x,pt.y);
  assert.equal(await page.evaluate(()=>window.__squadLab.selected.length),4);assert.ok(await page.$('[data-lab-add="'+removed+'"]'));
  await page.screenshot({path:path.join(out,w+'-partial.png')});
  await page.click('[data-lab-add="'+removed+'"]');assert.equal(await page.evaluate(()=>window.__squadLab.selected.length),5);

@@ -14,7 +14,7 @@ import { ptRound } from './ui/portrait.js';
 const initial=['muaddib','duncan','baron','jessica','baron_legend'];
 const pool=[...initial,'leto','paul','stilgar','chani','gurney','mohiam','feyd'].filter(id=>CH[id]);
 const selected=initial.filter(id=>CH[id]);
-const positions=[[0,.70],[-1.48,.10],[1.48,.10],[-3.05,-1.50],[3.48,-1.60]];
+const positions=[[0,.80],[-1.50,-.25],[1.48,-.25],[-3.02,-1.50],[3.04,-2.05]];
 const css=`
 #squad-lab{position:fixed;inset:0;z-index:99999;background:#201e19;color:#f7f1e8;font:400 12px 'Dune Inter',Arial,sans-serif;display:grid;grid-template-rows:44px minmax(0,1fr);overflow:hidden;padding:0;box-sizing:border-box}
 #squad-lab *{box-sizing:border-box}#squad-lab button{font:inherit;color:#f3e4ca;cursor:pointer;touch-action:manipulation;min-width:0;background:linear-gradient(180deg,#454035,#28241d);border:1px solid #806a47;border-radius:3px}
@@ -43,6 +43,7 @@ const css=`
 @media(max-width:740px){#squad-lab h1{font-size:21px}#squad-lab .rgrid{grid-template-columns:repeat(2,minmax(0,1fr))}#squad-lab .pow b{font-size:19px}}
 `;
 const root=document.createElement('main');root.id='squad-lab';
+root.style.setProperty('--r5-s','55px');root.style.setProperty('--r5-frame','url("'+assetUrl('ui/roster/frame-H.svg')+'")');root.style.setProperty('--r5-legend','url("'+assetUrl('ui/roster/frame-legend.svg')+'")');
 root.style.setProperty('--lab-niche','url("'+assetUrl('ui/roster/r5-niche.png')+'")');
 root.style.setProperty('--lab-primary','url("'+assetUrl('ui/shop/button-primary.png')+'")');
 root.innerHTML='<style>'+css+'</style><header><h1>Подготовка к бою</h1><span class="stamp">SQUAD-03 · 3D LAB</span></header><div class="body"><aside class="roster-art"><div class="catalog-head">Герои <button id="lab-fold" aria-label="Свернуть ростер">‹</button></div><input class="search" placeholder="Поиск героя" aria-label="Поиск героя"><div class="rgrid"></div></aside><div class="scene"><div class="shade"></div><div class="topline"><button class="open" id="lab-open">Герои ›</button><div class="pow">Состав отряда <b id="lab-count"></b></div><div class="spacer"></div><button id="lab-enemy">Противник ⓘ</button></div><div class="labels"></div><div class="bottomline"><button id="lab-clear">Распустить</button><button id="lab-leader">Лидер</button><div class="spacer"></div><button class="go" disabled title="Лабораторный экран не запускает бой">В бой</button></div><div class="status">Загрузка игровых моделей…</div></div></div><dialog></dialog>';
@@ -75,7 +76,7 @@ root.addEventListener('click',e=>{
 q('.search').addEventListener('input',e=>{search=e.target.value.toLowerCase();render();});
 class SquadLabStage extends Stage3D{
  constructor(){
-  super({cls:'lab-canvas',kind:'hero'});this.actors=new Map();const S=this.scene;
+  super({cls:'lab-canvas',kind:'hero'});this.actors=new Map();this.showcase=true;this.motionClip='Long_Breathe_and_Look_Around';this.labStart=performance.now();const S=this.scene;
   S.clearColor=new B3.Color4(.48,.40,.31,1);S._maxL=4;
   if(ENV_HDR){try{S.environmentTexture=B3.CubeTexture.CreateFromPrefilteredData(ENV_HDR,S);S.environmentIntensity=.45;}catch(e){console.warn(e);}}
   const hemi=new B3.HemisphericLight('fill',V3(0,1,0),S);hemi.intensity=.85;hemi.diffuse=col3('#d5c4aa');hemi.groundColor=col3('#40332a');
@@ -84,7 +85,7 @@ class SquadLabStage extends Stage3D{
   const rim=new B3.DirectionalLight('rim',V3(.35,-.3,1),S);rim.intensity=1.2;rim.diffuse=col3('#b9c9e5');
   this.shadows=new B3.ShadowGenerator(1024,key);this.shadows.bias=.0007;this.shadows.normalBias=.018;this.shadows.usePercentageCloserFiltering=this.engine.webGLVersion>=2;
   withCtx({scene:S,shadows:null,pbr:true},()=>{
-   const stone=mat3('#a38c70',{roughness:.88});stone.albedoTexture=dynTex(groundCanvas('tile'),3,false);
+   const stone=mat3('#a38c70',{roughness:.88});stone.albedoTexture=dynTex(groundCanvas('rock'),4,false);
    const floor=mk(bBox(20,.14,18),stone,0,-.08,-1,false);floor.receiveShadows=true;floor.isPickable=false;
    const walls=mat3('#77634b',{roughness:.9});
    mk(bBox(18,.44,.55),walls,0,.18,-4.7,false).isPickable=false;
@@ -108,14 +109,14 @@ class SquadLabStage extends Stage3D{
  }
  paused(){return document.hidden;}
  idleMode(){return 'idle';}
- onResize(){const ar=this.engine.getRenderWidth()/Math.max(1,this.engine.getRenderHeight());const dist=Math.max(5.25,3.8/(Math.tan(this.camera.fov/2)*ar));this.camera.position.set(.03,1.40,dist);this.camera.setTarget(V3(0,1.04,0));this.fitPlate();}
+ onResize(){const ar=this.engine.getRenderWidth()/Math.max(1,this.engine.getRenderHeight());const dist=Math.max(5.65,4.03/(Math.tan(this.camera.fov/2)*ar));this.camera.position.set(.03,1.40,dist);this.camera.setTarget(V3(0,1.04,0));this.fitPlate();}
  fitPlate(){if(!this.plate)return;const ar=this.engine.getRenderWidth()/Math.max(1,this.engine.getRenderHeight()), h=2*(this.camera.position.z+6)*Math.tan(this.camera.fov/2)*1.13, size=this.plateTex.getSize(), texAr=size.width/Math.max(1,size.height)||1;const height=Math.max(h,h*ar/texAr);this.plate.scaling.set(height*texAr,height,1);this.plate.position.y=1.7;}
  tick(now,t){if(!this.camera)return;this.fitPlate();
-  selected.forEach(id=>{const a=this.actors.get(id);if(a)poseHuman(this,a,now,t,1);});
+  selected.forEach(id=>{const a=this.actors.get(id);if(a)poseHuman(this,a,now,(now-this.labStart)/1000,1);});
  }
  post(){const E=this.engine,S=this.scene,vp=this.camera.viewport.toGlobal(E.getRenderWidth(),E.getRenderHeight());
   for(const node of q('.labels').children){const a=this.actors.get(node.dataset.labRemove);if(!a)continue;const p=B3.Vector3.Project(a.base.add(V3(0,.1,0)),B3.Matrix.Identity(),S.getTransformMatrix(),vp);node.style.left=(100*p.x/E.getRenderWidth())+'%';node.style.top=(100*p.y/E.getRenderHeight())+'%';}
  }
 }
 render();
-(async()=>{if(!await loadB3())throw Error('WebGL/Babylon unavailable');for(let i=0;i<80&&!MODEL_DATA.muaddib;i++)await new Promise(r=>setTimeout(r,150));stage=new SquadLabStage();render();await stage.scene.whenReadyAsync();status.hidden=true;window.__squadLab={selected,stage,initial,positions,add,remove,inspect:()=>({selected:[...selected],actors:selected.map(id=>({id,authored:!!stage.actors.get(id)?.root._authored,meshes:stage.actors.get(id)?.root.getChildMeshes().length,position:stage.actors.get(id)?.base.asArray()})),frames:stage.host.frames,canvas:root.querySelectorAll('canvas').length,fold:root.classList.contains('fold')})};})().catch(e=>{status.textContent='Ошибка 3D: '+e.message;console.error(e);});
+(async()=>{if(!await loadB3())throw Error('WebGL/Babylon unavailable');for(let i=0;i<80&&!MODEL_DATA.muaddib;i++)await new Promise(r=>setTimeout(r,150));stage=new SquadLabStage();render();await stage.scene.whenReadyAsync();status.remove();window.__squadLab={selected,stage,initial,positions,add,remove,inspect:()=>({selected:[...selected],actors:selected.map(id=>({id,authored:!!stage.actors.get(id)?.root._authored,meshes:stage.actors.get(id)?.root.getChildMeshes().length,position:stage.actors.get(id)?.base.asArray()})),frames:stage.host.frames,canvas:root.querySelectorAll('canvas').length,fold:root.classList.contains('fold')})};})().catch(e=>{status.textContent='Ошибка 3D: '+e.message;console.error(e);});
