@@ -6,9 +6,10 @@ import { HC_REFRESH, set_detailSk, skKeys } from './hero-card.js';
 import { SK_NAME, skIcon } from './overlays/detail.js';
 import { openInfo, set_INFO_BACK } from './overlays/info.js';
 import { fxText } from './fx-text.js';
-import { skBonus, skLevelView, skMat } from '../logic/skill-up.js';
+import { atrLevelDescription, skBonus, skLevelView, skMat } from '../logic/skill-up.js';
 import { prog } from '../logic/progress.js';
 import { S } from '../core/state.js';
+import { ATREIDES_R3_LIVE } from '../logic/battle/atreides-preview.js';
 import { SK_MLV } from '../data/skill-ups.js';
 import { CH } from '../data/chars.js';
 import { DT } from '../data/fx.js';
@@ -34,7 +35,7 @@ function matCell(k, need) {
 }
 
 function descHtml(d, k, v, sel) {
-  if(v.preview)return '<span class="swcap">Описание на ур. '+sel+' · реворк</span>'+v.descriptions[sel-1].map(x=>'<p>'+fxText(x)+'</p>').join('');
+  if(v.preview)return '<span class="swcap">Описание на ур. '+sel+'</span>'+v.descriptions[sel-1].map(x=>'<p>'+fxText(x)+'</p>').join('');
   const ab = d[k], ml = SK_MLV[d.id + ':' + k], ups = v.ups;
   const base = ml ? ab.d.replace(/\d+%/, Math.round(ml[Math.min(ml.length, sel) - 1] * 100) + '%') : ab.d;   // как abDescLv, без текстов уровней
   const L = Object.keys(ups).map(Number).sort((a, b) => a - b);
@@ -58,7 +59,7 @@ function glHtml(id, d, p) {
     : !p.stars ? `<span class="swnote">Откройте героя, чтобы открыть способность.</span><button class="btn go swok" data-iclose="1">ОК</button>`
     : `<div class="swmats"><span class="swcap">Нужно</span>${matCell('wol', 1)}</div><button class="btn ghost" data-iclose="1">Закрыть</button><button class="btn swup ${ok ? 'buy' : 'lack'}" data-glopen="${id}">Открыть</button>`;
   return `<div class="swhd"><span class="skico gl">${skIcon(d, 'gl')}</span><div class="swt"><h3 id="sw-name">${g.n}</h3><span>ультимативная · ${d.n}</span></div><b class="swlv">${p.gl ? 'открыта' : 'закрыта'}</b><button class="hcib" data-iclose="1" aria-label="Закрыть">${XI}</button></div>
-    <div class="swbd one"><div class="swdesc"><p>${fxText(g.d)}</p><p class="fut">Открывается Водой жизни — как ультимативные способности легенд. Заряжается в бою, раз за бой.</p></div></div>
+    <div class="swbd one"><div class="swdesc"><p>${fxText(id==='muaddib'&&ATREIDES_R3_LIVE?(atrLevelDescription(d,'gl',1)||[g.d]).join(' '):g.d)}</p><p class="fut">Открывается Водой жизни — как ультимативные способности легенд. Заряжается в бою, раз за бой.</p></div></div>
     <div class="swft">${foot}</div>`;
 }
 function winHtml(id, k, sel) {
@@ -79,7 +80,7 @@ function render() {
 }
 function defSel(id, k) { const p = prog(id), v = k === 'gl' ? null : skLevelView(CH[id], k, p); return !v ? 0 : !v.locked && v.lv < v.max ? v.lv + 1 : v.lv; }
 // вход из строки умения карточки (data-hcsk="id:k")
-function hcSkill(val, preview=false) {
+function hcSkill(val, preview=ATREIDES_R3_LIVE) {
   const [id, k] = val.split(':'); set_detailSk(k);
   SKW = { id, k, preview:preview===true, sel: defSel(id, k), lv: k === 'gl' ? 0 : (prog(id).sk[k] || 1) };
   WIN = { label: 'К умению', open: () => { if (SKW) render(); } };

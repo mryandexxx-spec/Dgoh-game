@@ -41,7 +41,7 @@ import { act, endTurn, glMeter, startTurn } from '../../logic/battle/turns.js';
 import { abilityReady, createBattle, advanceWave, foe, living, nextActor, previewOrder, validTargets } from '../../logic/battle/engine.js';
 import { MOVES, PHASES } from '../../data/boss.js';
 import { abFor, skLv, skMult } from '../../logic/battle/skills.js';
-import { atreidesCommandOptions, atreidesPreviewChoice, atreidesResolved } from '../../logic/battle/atreides-preview.js';
+import { atreidesLiveEnabled, atreidesCommandOptions, atreidesPreviewChoice, atreidesResolved } from '../../logic/battle/atreides-preview.js';
 import { applyFx, hit, resist } from '../../logic/battle/engine.js';
 import { CH, MENTAT } from '../../data/chars.js';
 import { FACTIONS, FX, ROLES } from '../../data/fx.js';
@@ -114,7 +114,7 @@ function launch(cfg) {
   const squadData = (cfg.mode === 'story_unlock' || cfg.mode === 'baron_legend') ? [] : cfg.squad.map(id => ({ id, ...prog(id) }));
   if (cfg.scriptedMuaddib && cfg.mode === 'journey' && cfg.i >= 3) squadData.push({ id: 'muaddib', lvl: 85, stars: 7, gear: 13, relic: cfg.i === 3 ? 5 : 6, gl: false });
   const waves = Array.isArray(cfg.waves) && cfg.waves.length ? cfg.waves : null;
-  const B = (cfg.mode === 'story_unlock' || cfg.mode === 'baron_legend') ? cfg.prepared.battle : createBattle(squadData, waves ? waves[0] : cfg.enemy || [], { desert: cfg.desert, seed: Date.now() & 0xffffff, boss: cfg.boss, waves: waves ? waves.slice(1) : null, atreidesR3: cfg.atreidesR3 === true });
+  const B = (cfg.mode === 'story_unlock' || cfg.mode === 'baron_legend') ? cfg.prepared.battle : createBattle(squadData, waves ? waves[0] : cfg.enemy || [], { desert: cfg.desert, seed: Date.now() & 0xffffff, boss: cfg.boss, waves: waves ? waves.slice(1) : null, atreidesR3: atreidesLiveEnabled(cfg,squadData,waves?waves[0]:cfg.enemy||[]) });
   if (cfg.mode === 'conq' && typeof cqApply === 'function') cqApply(B, cfg);
   set_BT({ B, cfg, i: cfg.i, auto: BT?.autoPref ?? false, autoPref: BT?.autoPref ?? false, speed: Math.min(4, BT?.speedPref ?? 1), speedPref: Math.min(4, BT?.speedPref ?? 1), timer: null, waiting: null, sel: 'basic', autoTargetUid: null, autoTaunts: [], done: false });
   $('#overlay').innerHTML = `<div class="battle ${B.desert ? 'desert' : ''}" id="battle"><canvas class="bgc" id="bgc"></canvas><div class="bwrap" id="bwrap"></div><canvas class="fxc" id="fxc"></canvas><div class="flash" id="flash"></div></div>`;

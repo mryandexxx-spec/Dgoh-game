@@ -1,7 +1,7 @@
 // logic/battle/turns.js — строки 434–583 монолита (src/app.js прохода 1). Сгенерировано tools/modularize.mjs; дальше правится вручную.
 import { computeIntents } from './ai.js';
 import { beginAtreidesRoot, finishAtreidesRoot, interceptAtreides, creditAtreidesAid, creditAtreidesVoiceDenial, grantProphecy } from './atreides.js';
-import { previewAtreidesAction, finishPreviewAtreides, atrBreachBonus, atreidesOnCover } from './atreides-preview.js';
+import { atreidesResolved, previewAtreidesAction, finishPreviewAtreides, atrBreachBonus, atreidesOnCover } from './atreides-preview.js';
 import { bossTurn, wormFrenzy } from './raid.js';
 import { applyFx, checkOver, damageRaw, ev, foe, has, hit, kill, living, log, resist, stunFx, validTargets } from './engine.js';
 import { abFor, dunBuff, dunGuard, skLv, skMult } from './skills.js';
@@ -14,7 +14,7 @@ import { strongestAlly, orderedAssist } from './baron-mechanics.js';
 // returns {skip} ; handles ticks & forced actions
 function startTurn(B, u) {
   if(B.atreides)beginAtreidesRoot(B,u);
-  if(B.atreides){const s=B.atreides.sides[u.side];if(s.prep&&s.prep.owner!==u.uid){if(s.prep.improved){applyFx(B,u,u,'attackUp',1);}else u.atrPrep=1.05;s.prep=null;}if(!u.fx.foresight)delete u.atrPaulVision;}
+  if(B.atreides){const s=B.atreides.sides[u.side];if(s.prep&&s.prep.owner!==u.uid&&u.def.f.includes('atr')&&!u.fx.stun&&!u.fx.fear&&!u.fx.voiced){if(s.prep.improved){applyFx(B,u,u,'attackUp',1);}else u.atrPrep=1.05;s.prep=null;}if(!u.fx.foresight)delete u.atrPaulVision;}
   B.active = u; B.events = []; B.flash = null; B.shots = []; B.actor = null;
   if (u.fx.poison) { const d = Math.round(u.maxHp * .08); u.hp -= d; ev(B, u, '−' + d, 'poison'); log(B, `Яд терзает ${u.def.sn}: −${d}.`); if (u.hp <= 0) { kill(B, u, null); if (!u.alive) return { skip: true }; } dunGuard(B, u); }
   if (u.fx.bleed) { const n = u.bleedN || 1, d = Math.round(u.maxHp * .04 * n); u.hp -= d; ev(B, u, '−' + d, 'poison'); log(B, `Кровотечение${n > 1 ? ' ×' + n : ''}: ${u.def.sn} −${d}.`); if (u.hp <= 0) { kill(B, u, null); if (!u.alive) return { skip: true }; } dunGuard(B, u); }
@@ -207,7 +207,8 @@ function act(B, u, key, targetUid, choice) {
     if (ch && t.def.basic?.dt && Number.isFinite(t.def.basic.m) && t.def.basic.m > 0 && B.rng() < ch) {
       log(B, `${t.def.sn} контратакует!`);
       const bd = t.def.basic.dt === 'laser' ? 'fast' : t.def.basic.dt;
-      const ok = hit(B, t, u, bd, t.def.basic.m * .8);
+      const cb=B.atreides?atreidesResolved(B,t,'basic',abFor(t,'basic')):t.def.basic;
+      const ok = hit(B, t, u, bd, cb.m * .8);
       if (ok && t.def.counterFear) applyFx(B, t, u, 'fear', 1);
     }
   }

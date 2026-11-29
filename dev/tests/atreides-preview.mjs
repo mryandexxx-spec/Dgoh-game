@@ -5,13 +5,24 @@ import { createBattle,nextActor,advanceWave,hit,applyFx,validTargets,resist,kill
 import { startTurn,act,endTurn } from '../src/logic/battle/turns.js';
 import { aiPlan } from '../src/logic/battle/ai.js';
 import { CH } from '../src/data/chars.js';
-import { atreidesPreviewChoice, atreidesResolved, previewAtreidesAction, atreidesCommandOptions, atreidesCoverCandidate, atreidesSkillLines } from '../src/logic/battle/atreides-preview.js';
+import { atreidesLiveEnabled, atreidesPreviewChoice, atreidesResolved, previewAtreidesAction, atreidesCommandOptions, atreidesCoverCandidate, atreidesSkillLines } from '../src/logic/battle/atreides-preview.js';
 import { abFor,skLv,skMult } from '../src/logic/battle/skills.js';
 import { setAtreidesCover } from '../src/logic/battle/atreides.js';
 const squad=(ids,level)=>ids.map(id=>({id,lvl:50,stars:5,gear:8,sk:Object.fromEntries(['basic','special','ult','passive','leader'].map(k=>[k,Math.min(level,CH[id].z7?.includes(k)?7:6)]))}));
 const candidates=['duncan','paul','jessica','gurney','thufir'];
 // Use only verified roster IDs below (validated by createBattle).
 const H=['baron','feyd','rabban','piter','mohiam'];
+// Every ordinary mode shares the same release selection, including enemy-only
+// and future-wave participation. Pinned authored events are deliberately excluded.
+for(const mode of ['camp','trial','raid','conq','journey']){
+ assert.equal(atreidesLiveEnabled({mode},squad(['leto'],1),squad(['feyd'],1)),true);
+ assert.equal(atreidesLiveEnabled({mode},squad(['feyd'],1),squad(['leto'],1)),true);
+ assert.equal(atreidesLiveEnabled({mode},squad(['baron'],1),squad(['feyd'],1)),false);
+ assert.equal(atreidesLiveEnabled({mode,atreidesR3:false},squad(['leto'],1),[]),false);
+ assert.equal(atreidesLiveEnabled({mode,waves:[squad(['paul'],1)]},squad(['baron'],1),[]),true);
+}
+for(const mode of ['story_unlock','baron_legend'])assert.equal(atreidesLiveEnabled({mode},squad(['leto'],1),[]),false);
+console.log('ABIL-01D/H live mode selection: 27 checks');
 // Exhaustively exercise the pure ability resolver before any long battle cohort.
 let resolvedCount=0;
 for(const id of ['leto','duncan','paul','jessica','gurney','thufir','muaddib']){

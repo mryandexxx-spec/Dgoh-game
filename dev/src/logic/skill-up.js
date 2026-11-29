@@ -2,7 +2,7 @@
 import './roster.js'; // порядок исполнения
 import { S } from '../core/state.js';
 import { abFor, leadBonus, pasMult, skMax, skMult } from './battle/skills.js';
-import { atreidesSkillLines } from './battle/atreides-preview.js';
+import { ATREIDES_R3_LIVE, atreidesSkillLines } from './battle/atreides-preview.js';
 import { SK_MLV, SK_UPS } from '../data/skill-ups.js';
 
 function skCost(next) {
@@ -38,7 +38,7 @@ const hasCost = c => S.solari >= c.sol && S.folio >= (c.folio || 0) && S.seal >=
 const lackKey = c => S.wol < (c.wol || 0) ? 'wol' : S.seal < (c.seal || 0) ? 'seal' : S.folio < (c.folio || 0) ? 'folio' : S.solari < c.sol ? 'sol' : null;
 // вид окна умения (E2): уровни 1…макс. — got (изучен) / next (следующий) / lock; прирост и стоимость уровня; ups — тексты уровней-апгрейдов
 function atrLevelDescription(def,k,level){return atreidesSkillLines(def,k,level,abFor({def,sk:{[k]:level}},k));}
-function skLevelView(def, k, p, preview=false) {
+function skLevelView(def, k, p, preview=ATREIDES_R3_LIVE) {
   const max = skMax(def, k), lv = (p.sk && p.sk[k]) || 1, locked = !p.stars, lines = skLvLines(def, k, max);
   const rows = Array.from({ length: max }, (_, j) => {
     const l = j + 1;

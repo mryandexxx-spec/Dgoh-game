@@ -12,6 +12,14 @@ const ATR_DAMAGE = {
  thufir:{basic:[90,96,102,108,114,120]},
  muaddib:{basic:[130,138,146,154,162,170],ult:[25,26.5,28,29.5,31,32.5,37.75]}
 };
+// Normal playable modes use the revised kit; fixed event adapters keep their
+// previously accepted battle contract until a separate scenario rebalance.
+const ATREIDES_R3_LIVE=true;
+function atreidesLiveEnabled(cfg,team,enemies){
+ if(cfg.mode==='story_unlock'||cfg.mode==='baron_legend')return false;
+ if(cfg.atreidesR3===false)return false;
+ return ATREIDES_R3_LIVE&&[...team,...enemies,...(cfg.waves||[]).flat()].some(x=>Object.hasOwn(ATR_DAMAGE,x.id));
+}
 const atrLvl=(u,k)=>Math.max(1,Math.min(u.def.z7?.includes(k)?7:6,u.sk?.[k]||1));
 const atrVal=(u,k,arr)=>arr[Math.min(arr.length,atrLvl(u,k))-1];
 function atreidesResolved(B,u,key,ab){
@@ -94,7 +102,7 @@ function previewAtreidesAction(B,u,key,ab,targetUid,choice,ops){
  if(id==='duncan'&&key==='ult'){kind='duncanAttack';cost=3;can=!!priority&&atrHelpers(B,u).length>0;}
  if(id==='paul'&&key==='special'){kind='vision';cost=2;can=others.filter(x=>!x.fx.isolation&&!x.fx.atrBuffBlock).length>=2;}
  if(id==='jessica'&&key==='special'){kind='voice';cost=2;can=!!priority;}
- if(id==='gurney'&&key==='special'){kind='gurneyAttack';cost=3;const marked=legalEnemies.find(t=>breachFor(B,u,t));can=!!marked&&atrHelpers(B,u).length>0&&(!choice?.manual||priority===marked);if(choice?.enhanced===true&&can&&!choice?.manual)target=marked;}
+ if(id==='gurney'&&key==='special'){kind='gurneyAttack';cost=3;const marked=legalEnemies.find(t=>breachFor(B,u,t));can=!!marked&&atrHelpers(B,u).length>0&&(!choice?.manual||priority===marked);if(choice?.enhanced===true&&can&&!choice?.manual&&B.atreides.sides[u.side].points>=Math.max(1,cost-(B.atreides.sides[u.side].discount?1:0)))target=marked;}
  if(id==='thufir'&&key==='special'){target=atrByUid(enemies,targetUid)||enemies[0]||null;}
  if(id==='thufir'&&key==='ult'){kind='protocol';cost=2;{const eligible=others.filter(x=>x.cd.special>0||(ops.skLv(u,'ult')>=6&&x.cd.ult>0));ally=explicitAlly?atrByUid(eligible,choice.allyUid):eligible.sort((a,b)=>Math.max(b.cd.special||0,b.cd.ult||0)-Math.max(a.cd.special||0,a.cd.ult||0)||a.idx-b.idx)[0];}can=!!ally;}
  if(id==='leto'&&key==='special'){kind='shield';cost=2;can=others.some(x=>x.shield<x.maxShield)||others.some(x=>x.def.role==='tank');}
@@ -115,7 +123,7 @@ function finishPreviewAtreides(B,u,p,actual,landed,ops){
  if(!p||!u.alive||B.over)return;
  const {id,key,kind,enhanced,ally,target}=p;
  if(id==='duncan'&&key==='special'){if(kind==='cover')setAtreidesCover(B,u,ally,enhanced);atrShield(u,atrVal(u,key,[0,5,5,10,15,15])/100);}
- if(id==='paul'&&key==='special'||id==='muaddib'&&key==='special'){const a=atrTargetForIntent(B,u);atrForesight(B,u,a,ops);if(id==='paul'&&atrLvl(u,key)>=6)ops.applyFx(B,u,a,'defUp',2);if(enhanced){const b=atrOrder(atrOther(B,u).filter(x=>x!==a&&!x.fx.isolation&&!x.fx.atrBuffBlock))[0];atrForesight(B,u,b,ops);if(id==='paul'&&atrLvl(u,'passive')>=7&&b){ops.applyFx(B,u,b,'defUp',2);const tag={valid:true};if(a.fx.foresight)a.atrPaulVision=tag;if(b.fx.foresight)b.atrPaulVision=tag;}}if(id==='muaddib'&&atrLvl(u,key)>=6){const w=atrWeak(B,u);if(atrCleanseOne(w))creditAtreidesAid(B,u,w,{cleansed:1});}}
+ if(id==='paul'&&key==='special'||id==='muaddib'&&key==='special'){const a=atrTargetForIntent(B,u);atrForesight(B,u,a,ops);if(id==='paul'&&atrLvl(u,key)>=6)ops.applyFx(B,u,a,'defUp',2);if(enhanced){const b=atrOrder(atrOther(B,u).filter(x=>x!==a&&!x.fx.isolation&&!x.fx.atrBuffBlock))[0];atrForesight(B,u,b,ops);if(id==='paul'&&atrLvl(u,'passive')>=7&&b){ops.applyFx(B,u,b,'defUp',2);const tag={valid:true};if(a?.fx.foresight)a.atrPaulVision=tag;if(b.fx.foresight)b.atrPaulVision=tag;}}if(id==='muaddib'&&atrLvl(u,key)>=6){const w=atrWeak(B,u);if(atrCleanseOne(w))creditAtreidesAid(B,u,w,{cleansed:1});}}
  if(id==='paul'&&key==='ult'&&landed){if(atrLvl(u,key)>=6&&breachFor(B,u,actual)){const k=Object.keys(actual.fx).find(k=>['defUp','attackUp','counter','evaUp','foresight','debuffImmune','stealth','taunt','atrCover'].includes(k));if(k)delete actual.fx[k];}atrMark(B,u,actual,ops);}
  if(id==='jessica'&&key==='ult'&&target?.alive){atrMark(B,u,target,ops);if(atrLvl(u,key)>=6){const k=Object.keys(target.fx).find(k=>!['poison','fear','voiced','stun','horror','isolation','bleed','damageDown','armDown','critDown','atrBreachA','atrBreachB','atrBuffBlock'].includes(k));if(k)delete target.fx[k];}}
  if(id==='thufir'&&key==='special'){const ts=ops.validTargets(B,u,{tgt:'enemy'}),t=ts.includes(target)?target:ts[0];atrMark(B,u,t,ops);if(t&&!t.def.boss&&atrLvl(u,key)>=6)t.tm=Math.max(0,t.tm-150);}
@@ -228,4 +236,4 @@ function atreidesSkillLines(def,key,level,base){
  return lines;
 }
 
-export { atreidesCoverCandidate, atreidesSkillLines, atreidesCommandOptions, previewAtreidesAction, finishPreviewAtreides, atreidesPreviewChoice, atreidesResolved, atreidesPassiveStats, atreidesLeaderStats, atreidesTeamBonus, atrBreachBonus, atreidesOnCover, atreidesOnForesight };
+export { ATREIDES_R3_LIVE, atreidesLiveEnabled, atreidesCoverCandidate, atreidesSkillLines, atreidesCommandOptions, previewAtreidesAction, finishPreviewAtreides, atreidesPreviewChoice, atreidesResolved, atreidesPassiveStats, atreidesLeaderStats, atreidesTeamBonus, atrBreachBonus, atreidesOnCover, atreidesOnForesight };

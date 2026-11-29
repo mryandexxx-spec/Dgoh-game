@@ -17,6 +17,7 @@ try{for(const [w,h] of [[844,390],[667,375]]){
  const run=c=>page.evaluate(c=>(0,eval)(c),c);
  await run("closeInfo(true);closeOverlay();S.skipDlg=true;set_view('camp');render();startBattle(3);");
  await page.waitForFunction(()=>!!BT?.B&&!BT.done,{timeout:60000});
+ assert.ok(await run("!!BT.B.atreides && BT.B.atreides.sides.A.cap===6"),'actual campaign entry must activate revised faction');
  await run("clearTimeout(BT.timer);BT.auto=false;BT.B=createBattle(['leto','duncan','paul','jessica','gurney'].map(id=>({id,lvl:50,stars:5,gear:8})),[{id:'feyd',lvl:50,stars:5,gear:8}],{seed:12,atreidesR3:true});BT.waiting=BT.B.units.find(x=>x.def.id==='duncan');BT.B.atreides.sides.A.points=3;BT.B.atreides.sides.A.stats.initial=3;startTurn(BT.B,BT.waiting);BT.waiting.cd.special=0;BT.cur=BT.B.units.find(x=>x.side==='B').uid;BT._hc=null;renderBattle();");
  assert.equal(await page.$eval('.atr-loyalty',x=>x.textContent),'Верность 3/6');
  await page.click('[data-ab="special"]');
@@ -30,7 +31,7 @@ try{for(const [w,h] of [[844,390],[667,375]]){
  await page.click('[data-atr-choice="'+idx+'"]');
  assert.equal(await run('BT.B.atreides.sides.A.points'),1);
  assert.equal(await run('BT.B.atreides.sides.A.cover.target'),await run("BT.B.units.find(x=>x.def.id==='paul').uid"));
- await run('clearTimeout(BT.timer);hcSkill("leto:ult",true);skTab(1);');
+ await run('clearTimeout(BT.timer);hcSkill("leto:ult");skTab(1);');
  assert.ok((await page.$eval('.swdesc',e=>e.textContent)).includes('20%'));
  await page.click('[data-skt="7"]');
  const desc=await page.$eval('.swdesc',e=>e.textContent);assert.ok(desc.includes('25%')&&desc.includes('Перезарядка: 4')&&desc.includes('3 Верности'),desc);
