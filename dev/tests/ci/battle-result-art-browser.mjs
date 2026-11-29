@@ -11,6 +11,7 @@ const server=await serve(path.dirname(html)), browser=await puppeteer.launch({ex
 try {
  for(const [w,h,gfx] of [[844,390,'med'],[667,375,'low']]){
   const page=await browser.newPage(), errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const screenshot=async label=>{await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:path.join(out,w+'-'+label+'.png')});};
   try{
    await page.setViewport({width:w,height:h,deviceScaleFactor:1,isMobile:true,hasTouch:true,isLandscape:true});
    await page.evaluateOnNewDocument((save,gfx)=>{localStorage.setItem('dune-goh-v1',save);localStorage.setItem('dune-gfx',JSON.stringify({p:gfx,auto:0}));localStorage.setItem('dune-cine-off','true');try{Object.defineProperty(navigator,'serviceWorker',{value:undefined,configurable:true});}catch{};if(gfx==='low'){const g=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,...a){return /^webgl/.test(t)?null:g.call(this,t,...a);};}},save,gfx);
@@ -18,7 +19,6 @@ try {
    await page.goto(server.url(path.basename(html)),{waitUntil:'load',timeout:75000});
    await page.waitForFunction(()=>{try{const s=start.writerLifecycle();return s.armed&&!s.blocked&&s.writer.status==='owned'&&!document.getElementById('splash');}catch{return false;}},{timeout:60000});
    const run=c=>page.evaluate(c=>(0,eval)(c),c);
-   const screenshot=async label=>{await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:path.join(out,w+'-'+label+'.png')});};
    const layout=async()=>{
     const r=await page.evaluate(()=>{const e=document.querySelector('#battle .br-result'), box=e.querySelector('.br-settlement'),main=e.querySelector('.br-main'), footer=e.querySelector('.br-actions'), b=box.getBoundingClientRect(),m=main.getBoundingClientRect(),f=footer.getBoundingClientRect();return{phase:e.dataset.phase, main:[main.clientHeight,main.scrollHeight], inside:m.bottom<=f.top+1&&f.bottom<=b.bottom+1&&b.right<=innerWidth+1,buttons:[...footer.querySelectorAll('button')].map(e=>{const r=e.getBoundingClientRect();return r.height>=44&&r.left>=b.left&&r.right<=b.right+1&&r.bottom<=b.bottom+1&&e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))})};});
     assert.equal(r.phase,'result');assert.ok(r.inside,JSON.stringify(r));assert.ok(r.main[1]<=r.main[0]+1,JSON.stringify(r));assert.ok(r.buttons.every(Boolean),JSON.stringify(r));
@@ -33,7 +33,8 @@ try {
    assert.ok(await run("BT.done && loadSave.writer.check().ok"));
    const settled=await run("localStorage.getItem('dune-goh-v1')");
    if(gfx==='med'){assert.equal(await page.$eval('.br-result',e=>e.dataset.phase),'cinema');assert.equal(await page.$$eval('.br-cinema .br-star.earned',e=>e.length),3);await page.waitForFunction(()=>[...document.querySelectorAll('.br-cinema .br-star.earned .br-star-on')].every(e=>Number(getComputedStyle(e).opacity)>.9),{timeout:2200});await screenshot('stars');}
-   await skip();await layout();await screenshot('campaign-win');
+   // Natural completion is tested independently from the immediate native skip.
+   await page.waitForFunction(()=>document.querySelector('#battle .br-result')?.dataset.phase==='result',{timeout:10000});await layout();await screenshot('campaign-win');
    assert.ok(await page.$$eval('.br-grid .rwt',e=>e.length>=3));
    assert.ok(await page.$eval('.br-rewards',e=>e.querySelectorAll('.rwt').length>6||e.scrollHeight<=e.clientHeight+1),'ordinary reward list may not scroll');
    assert.equal(await run("localStorage.getItem('dune-goh-v1')"),settled);
@@ -60,7 +61,7 @@ try {
     await page.evaluate(()=>document.querySelector('#battle')?.remove());
    }
    assert.deepEqual(errors,[]);
-  }catch(e){await screenshot('failure').catch(()=>{});throw e;}finally{await page.close();}
+  }catch(e){console.error('BATTLE-RESULTS failure',path.basename(html),w,h,gfx,e.stack,JSON.stringify(errors));console.error('BATTLE-RESULTS state',await page.evaluate(()=>({phase:document.querySelector('.br-result')?.dataset.phase,dialog:!!document.querySelector('.dlgwrap'),overlays:[...document.querySelectorAll('#overlay2 > *,#overlay > *')].map(e=>e.className),buttons:[...document.querySelectorAll('.br-actions button,.br-skip')].map(e=>{const r=e.getBoundingClientRect();return {text:e.textContent,rect:[r.x,r.y,r.width,r.height],hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.outerHTML.slice(0,200)}})})).catch(()=>null));await screenshot('failure').catch(()=>{});throw e;}finally{await page.close();}
  }
 }finally{await browser.close();await server.close();}
 console.log('PASS BATTLE-RESULTS live writer, 1/2/3/no stars, raid/loss, skip, LOW, overflow and repeat settlement');
