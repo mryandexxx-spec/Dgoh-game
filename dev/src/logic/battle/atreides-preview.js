@@ -17,8 +17,7 @@ const atrVal=(u,k,arr)=>arr[Math.min(arr.length,atrLvl(u,k))-1];
 function atreidesResolved(B,u,key,ab){
  if(!B.atreides||!ATR_DAMAGE[u.def.id]||!ab)return ab;
  const id=u.def.id,l=atrLvl(u,key),n={...ab,flatM:true,fx:(ab.fx||[]).map(x=>x.slice())},coeff=ATR_DAMAGE[id][key];
- if(coeff){if(id==='jessica'&&key==='ult'&&atrLvl(u,'ult')>=7){kind='jessicaOrder';cost=3;can=!!priority&&atrHelpers(B,u).some(x=>x.def.role==='att');}
- if(id==='muaddib'&&key==='ult'){n.wormCall=atrVal(u,key,coeff)/100;n.atrBossM=12*n.wormCall;}else n.m=atrVal(u,key,coeff)/100;}
+ if(coeff){if(id==='muaddib'&&key==='ult'){n.wormCall=atrVal(u,key,coeff)/100;n.atrBossM=12*n.wormCall;}else n.m=atrVal(u,key,coeff)/100;}
  if(id==='leto'&&key==='special')n.tm={allies:10*atrVal(u,key,[15,18,18,20,25,25])};
  if(id==='leto'&&key==='ult'){n.tm={allies:10*atrVal(u,key,[20,20,25,25,30,30,30])};n.heal=atrVal(u,key,[15,17,17,18,18,20,20])/100;}
  if(id==='jessica'&&key==='basic')n.fx.push(['damageDown',l>=6?2:1,'t']);
@@ -81,6 +80,7 @@ function previewAtreidesAction(B,u,key,ab,targetUid,choice,ops){
  if(id==='leto'&&key==='special'){kind='shield';cost=2;can=others.some(x=>x.shield<x.maxShield)||others.some(x=>x.def.role==='tank');}
  if(id==='leto'&&key==='ult'){kind='order';cost=3;can=others.length>0;}
  if(id==='muaddib'&&key==='special'){kind='legendVision';cost=2;can=others.length>=2;}
+ if(id==='jessica'&&key==='ult'&&atrLvl(u,'ult')>=7){kind='jessicaOrder';cost=3;can=!!priority&&atrHelpers(B,u).some(x=>x.def.role==='att');}
  if(id==='muaddib'&&key==='ult'&&ops.skLv(u,'ult')>=7){kind='legendAttack';cost=3;can=!!priority&&atrHelpers(B,u).length>0;}
  const enhanced=choice?.enhanced===true&&spendAtreides(B,u,cost,kind,can);
  if(enhanced)atreidesAfterSpend(B,u);

@@ -5,11 +5,34 @@ import { createBattle,nextActor,advanceWave } from '../src/logic/battle/engine.j
 import { startTurn,act,endTurn } from '../src/logic/battle/turns.js';
 import { aiPlan } from '../src/logic/battle/ai.js';
 import { CH } from '../src/data/chars.js';
-import { atreidesPreviewChoice } from '../src/logic/battle/atreides-preview.js';
+import { atreidesPreviewChoice, atreidesResolved, previewAtreidesAction } from '../src/logic/battle/atreides-preview.js';
 const squad=(ids,level)=>ids.map(id=>({id,lvl:50,stars:5,gear:8,sk:Object.fromEntries(['basic','special','ult','passive','leader'].map(k=>[k,Math.min(level,CH[id].z7?.includes(k)?7:6)]))}));
 const candidates=['duncan','paul','jessica','gurney','thufir'];
 // Use only verified roster IDs below (validated by createBattle).
 const H=['baron','feyd','rabban','piter','mohiam'];
+// Exhaustively exercise the pure ability resolver before any long battle cohort.
+let resolvedCount=0;
+for(const id of ['leto','duncan','paul','jessica','gurney','thufir','muaddib']){
+ for(const key of ['basic','special','ult']){
+  const def=CH[id], original=def[key];if(!original)continue;
+  const before=JSON.stringify(original);
+  for(let level=1;level<=(def.z7?.includes(key)?7:6);level++){
+   const result=atreidesResolved({atreides:{}},{def,sk:{[key]:level}},key,original);
+   assert.ok(result&&result.flatM,id+':'+key+':'+level);
+   assert.equal(JSON.stringify(original),before);
+   resolvedCount++;
+  }
+ }
+}
+console.log('Atreides resolver all active levels:',resolvedCount);
+{
+ const B=createBattle(squad(['leto','jessica','gurney'],7),squad(['baron'],7),{seed:31,atreidesR3:true});
+ const j=B.units.find(u=>u.def.id==='jessica'),e=B.units.find(u=>u.side==='B');
+ B.atreides.sides.A.points=3;startTurn(B,j);j.cd.ult=0;
+ const plan=previewAtreidesAction(B,j,'ult',j.def.ult,e.uid,{enhanced:true},{validTargets:()=>[e],skLv:(u,k)=>u.sk[k]});
+ assert.equal(plan.kind,'jessicaOrder');assert.equal(plan.enhanced,true);assert.equal(B.atreides.sides.A.points,0);
+ endTurn(B,j);
+}
 function run(A,seed,enabled,level,opponents=H){
  const B=createBattle(squad(A,level),squad(opponents,level),{seed,atreidesR3:enabled});
  let turns=0;
