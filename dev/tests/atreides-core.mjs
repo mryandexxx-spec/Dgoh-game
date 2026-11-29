@@ -1,4 +1,4 @@
-import {eligible, initializeAtreides, beginAtreidesRoot, spendAtreides, grantProphecy, clearInvalidAtreides, finishAtreidesRoot, resetAtreidesWave, setAtreidesCover, interceptAtreides, placeAtreidesBreach, breachFor, creditAtreidesBreachHit, consumeAtreidesBreach, creditAtreidesAid, creditAtreidesAvoidance, creditAtreidesStealth, recordAtreidesVoice, creditAtreidesVoiceDenial, reserveAtreidesHelper} from '../src/logic/battle/atreides.js';
+import {atreidesEligible, initializeAtreides, beginAtreidesRoot, spendAtreides, grantProphecy, clearInvalidAtreides, finishAtreidesRoot, resetAtreidesWave, setAtreidesCover, interceptAtreides, placeAtreidesBreach, breachFor, creditAtreidesBreachHit, consumeAtreidesBreach, creditAtreidesAid, creditAtreidesAvoidance, creditAtreidesStealth, recordAtreidesVoice, creditAtreidesVoiceDenial, reserveAtreidesHelper} from '../src/logic/battle/atreides.js';
 function verifyAtreides(){
   let passed=0;
   const eq=(x,y,n)=>{if(x!==y)throw Error(n+': '+JSON.stringify(x)+' !== '+JSON.stringify(y));passed++;};

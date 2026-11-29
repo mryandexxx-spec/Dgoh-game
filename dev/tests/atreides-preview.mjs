@@ -30,3 +30,5 @@ for(const leader of ['leto','muaddib'])for(const level of [1,5,6]){
  reports.push({leader,level,baseline:aggregate(old),pilot:aggregate(pilot)});
 }
 console.log('ABIL-01D/A actual battle pilot (not final balance):',JSON.stringify(reports,null,2));
+assert.ok(reports.every(x=>x.pilot.commands>0),'pilot must exercise enhanced commands in every cohort');
+assert.ok(reports.every(x=>x.pilot.timeouts===0&&x.baseline.timeouts===0),'unexpected 400-turn limit; inspect printed cohort');
