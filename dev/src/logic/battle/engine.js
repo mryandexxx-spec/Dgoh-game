@@ -216,7 +216,7 @@ function hit(B, att, tgt, dt, m, opts = {}) {
     if (B.desert) B.rhythm += 30;
     return tgt.alive;
   }
-  const armor = Math.max(0, tgt.arm * (tgt.fx.armDown ? .5 : 1));
+  const armor = Math.max(0, tgt.arm * (tgt.fx.armDown ? .5 : 1) * (1-(B.atreides?opts.atrArmorIgnore||0:0)));
   if (dt === 'laser') d *= 1.4; else if (dt !== 'voice' && dt !== 'poison') d *= (1 - armor);
   if (tgt.fx.defUp) d *= .7;
   d = Math.max(1, Math.round(d));
@@ -225,7 +225,8 @@ function hit(B, att, tgt, dt, m, opts = {}) {
   else if (dt === 'voice' || dt === 'poison') { toHp = d; }
   else { toShield = Math.min(tgt.shield, d); toHp = d - toShield; }
   if (tgt.cqLast && toHp >= tgt.hp) { toHp = Math.max(0, tgt.hp - 1); tgt.cqLast = 0; tgt.fx.evaUp = Math.max(tgt.fx.evaUp || 0, 2); ev(B, tgt, 'Предзнание', 'buff'); log(B, `${tgt.def.sn} предвидит смертельный удар и уходит от него (1 ОЗ, Уклонение↑).`, 'ctrl'); }
-  if(B.atreides&&opts.atrRootHit){if(opts.atrOutcome)opts.atrOutcome.landed=true;creditAtreidesBreachHit(B,att,tgt,true);creditAtreidesStealth(B,att,tgt,{fromStealth:opts.fromStealth,landed:true});}
+  if(B.atreides&&opts.atrOutcome)opts.atrOutcome.landed=true;
+  if(B.atreides&&opts.atrRootHit){creditAtreidesBreachHit(B,att,tgt,true);creditAtreidesStealth(B,att,tgt,{fromStealth:opts.fromStealth,landed:true});}
   const previousFraction=tgt.hp/tgt.maxHp;
   tgt.shield -= toShield; tgt.hp -= toHp;
   if(toHp)supportEmergencyHeal(B,tgt,previousFraction,ev);
@@ -253,7 +254,7 @@ function applyFx(B, att, tgt, k, n, chance = 1) {
   if(B.atreides&&tgt.fx.atrBuffBlock&&!FX[k].bad)return;
   if (FX[k].bad) {
     if (B.rng() >= chance) return;
-    if (resist(B, att, tgt, k)) { ev(B, tgt, 'Сопр.', 'miss'); log(B, `${tgt.def.sn} сопротивляется эффекту «${FX[k].n}».`); return; }
+    if (resist(B, att, tgt, k)) { if(B.atreides&&att&&att.side!==tgt.side&&['fear','voiced'].includes(k)&&!(tgt.immune||[]).includes(k)&&!(tgt.def.immune||[]).includes(k)&&!(k==='fear'&&tgt.fearImmune)&&!(k==='voiced'&&has(tgt,'bg'))){const j=living(B,tgt.side).find(x=>x!==tgt&&x.def.id==='jessica'&&skLv(x,'passive')>=6);const root=B.atreides.root;if(j&&root&&!root.jessicaResist?.[tgt.side]){(root.jessicaResist||={})[tgt.side]=true;applyFx(B,j,tgt,'defUp',2);}} ev(B, tgt, 'Сопр.', 'miss'); log(B, `${tgt.def.sn} сопротивляется эффекту «${FX[k].n}».`); return; }
   }
   if (k === 'bleed') { tgt.bleedN = Math.min(5, (tgt.fx.bleed ? tgt.bleedN || 0 : 0) + 1); tgt.fx.bleed = n; }
   tgt.fx[k] = Math.max(tgt.fx[k] || 0, n);
@@ -282,7 +283,7 @@ function validTargets(B, u, ab) {
   let ts = living(B, foe(u.side));
   if (ab.anyTgt) return ts;
   { const np = ts.filter(x => !dunShielded(B, x)); if (np.length) ts = np; }
-  if (!u.def.ignoreTaunt) { const t = ts.filter(x => x.fx.taunt); if (t.length) return t; }
+  if (!u.def.ignoreTaunt) { const t = ts.filter(x => x.fx.taunt); if (t.length) {if(B.atreides&&ab.atrMarkedBypass){const mark=B.atreides.sides[u.side]?.breach;const m=ts.find(x=>x.uid===mark?.target&&x.fx['atrBreach'+u.side]&&!x.fx.stealth);if(m&&!t.includes(m))return [...t,m];}return t;} }
   const vis = ts.filter(x => !x.fx.stealth);
   return vis.length ? vis : ts;
 }

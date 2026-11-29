@@ -14,7 +14,7 @@ import { strongestAlly, orderedAssist } from './baron-mechanics.js';
 // returns {skip} ; handles ticks & forced actions
 function startTurn(B, u) {
   if(B.atreides)beginAtreidesRoot(B,u);
-  if(B.atreides){const s=B.atreides.sides[u.side];if(s.prep&&s.prep.owner!==u.uid){u.atrPrep=s.prep.improved?1.2:1.05;s.prep=null;}if(!u.fx.foresight)delete u.atrPaulVision;}
+  if(B.atreides){const s=B.atreides.sides[u.side];if(s.prep&&s.prep.owner!==u.uid){if(s.prep.improved){applyFx(B,u,u,'attackUp',1);}else u.atrPrep=1.05;s.prep=null;}if(!u.fx.foresight)delete u.atrPaulVision;}
   B.active = u; B.events = []; B.flash = null; B.shots = []; B.actor = null;
   if (u.fx.poison) { const d = Math.round(u.maxHp * .08); u.hp -= d; ev(B, u, '−' + d, 'poison'); log(B, `Яд терзает ${u.def.sn}: −${d}.`); if (u.hp <= 0) { kill(B, u, null); if (!u.alive) return { skip: true }; } dunGuard(B, u); }
   if (u.fx.bleed) { const n = u.bleedN || 1, d = Math.round(u.maxHp * .04 * n); u.hp -= d; ev(B, u, '−' + d, 'poison'); log(B, `Кровотечение${n > 1 ? ' ×' + n : ''}: ${u.def.sn} −${d}.`); if (u.hp <= 0) { kill(B, u, null); if (!u.alive) return { skip: true }; } dunGuard(B, u); }
@@ -134,7 +134,7 @@ function act(B, u, key, targetUid, choice) {
     let alive = true;
     if (ab.execute && !t.def.boss && t.hp / t.maxHp < ab.execute) {
       log(B, `Гом джаббар: ${t.def.sn} не выдерживает испытания.`, 'death'); ev(B, t, 'КАЗНЬ', 'crit'); kill(B, t, u); alive = t.alive;
-    } else if (damaging) { const o = { bonusDebuffed: ab.bonusDebuffed, fromStealth, noRev: ab.noRev };
+    } else if (damaging) { const o = { bonusDebuffed: ab.bonusDebuffed, fromStealth, noRev: ab.noRev, atrArmorIgnore:ab.atrArmorIgnore };
       const atrBonus=B.atreides?atrBreachBonus(B,u,t,key,fromStealth)*(u.atrPrep||1)*(u.atrNextAttack?1.15:1):1;
       const outcome={landed:false};if(B.atreides){o.atrRootHit=true;o.atrOutcome=outcome;}
       alive = hit(B, u, t, ab.dt, ab.m * sm * atrMitigation * atrBonus, o);atrLanded=atrLanded||outcome.landed;if(B.atreides)o.atrRootHit=false;
@@ -189,7 +189,7 @@ function act(B, u, key, targetUid, choice) {
   if (ab.tm) {
     if (ab.tm.self) u.tmBonus = (u.tmBonus || 0) + ab.tm.self;
     if (ab.tm.allies) for (const a of living(B, u.side)) if (a !== u) a.tm = Math.min(999, a.tm + ab.tm.allies); else u.tmBonus = (u.tmBonus || 0) + ab.tm.allies;
-    if (ab.tm.enemies) for (const e of living(B, foe(u.side))) e.tm = Math.max(0, e.tm + ab.tm.enemies);
+    if (ab.tm.enemies) for (const e of living(B, foe(u.side))) if(!(B.atreides&&e.def.boss))e.tm = Math.max(0, e.tm + ab.tm.enemies);
   }
   if (ab.shieldSelf && u.maxShield) { u.shield = u.maxShield; ev(B, u, 'Щит', 'buff'); }
   if (ab.heal) for (const a of living(B, u.side)) { const h = Math.min(a.maxHp - a.hp, Math.round(a.maxHp * ab.heal * sm * (1 + (u.def.healUp || 0)))); a.hp += h; if (h) ev(B, a, '+' + h, 'heal'); if(B.atreides)creditAtreidesAid(B,u,a,{healed:h}); }

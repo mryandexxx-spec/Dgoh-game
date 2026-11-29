@@ -45,8 +45,9 @@ for(const enabled of [false,true]){
  assert.equal(hit(B,baron,feyd,undefined,undefined),false,'invalid direct hit rejected');
  assert.deepEqual([feyd.hp,feyd.shield],initial);
 }
-function run(A,seed,enabled,level,opponents=H){
- const B=createBattle(squad(A,level),squad(opponents,level),{seed,atreidesR3:enabled});
+function run(A,seed,enabled,level,opponents=H,opts={}){
+ const team=squad(A,level),enemy=squad(opponents,level);if(opts.gl)for(const x of [...team,...enemy])if(CH[x.id].gl)x.gl=true;
+ const B=createBattle(team,enemy,{seed,atreidesR3:enabled,desert:!!opts.desert});
  let turns=0;
  while(!B.over&&turns<400){turns++;const u=nextActor(B),s=startTurn(B,u);
   if(!s.skip&&!B.over){const p=aiPlan(B,u);act(B,u,p.key,p.target?.uid,enabled?atreidesPreviewChoice(B,u,p.key,p.target?.uid):undefined);}
@@ -75,3 +76,12 @@ const hard=[];
 for(const leader of ['leto','muaddib']){const team=[leader,'duncan','paul','jessica','gurney'];const opponent=['baron_legend','baron','feyd','rabban','piter'];for(const level of [5,7]){const rows=Array.from({length:40},(_,i)=>run(team,101+i,true,level,opponent));hard.push({leader,level,...aggregate(rows)});}}
 console.log('ABIL-01D/B legendary opponent:',JSON.stringify(hard));
 assert.ok(hard.every(x=>x.timeouts===0));
+
+const factionChecks=[];
+for(const [name,team] of [['fremen',['muaddib','stilgar','chani','kynes','fedaykin']],['mixed',['muaddib','duncan','chani','kynes','gurney']],['mirror',['muaddib','duncan','paul','jessica','thufir']]]){
+ const opponent=name==='mirror'?team:['baron_legend','baron','feyd','rabban','piter'];
+ const rows=Array.from({length:30},(_,i)=>run(team,201+i,true,7,opponent,{gl:true,desert:true}));
+ factionChecks.push({name,...aggregate(rows)});
+}
+console.log('ABIL-01D/C GL faction cohorts:',JSON.stringify(factionChecks));
+assert.ok(factionChecks.every(x=>x.timeouts===0&&x.commands>0));
