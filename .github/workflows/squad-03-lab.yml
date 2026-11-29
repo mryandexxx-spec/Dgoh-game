@@ -1,0 +1,33 @@
+name: SQUAD-03 isolated 3D art lab
+on:
+  push:
+    branches: ['lab/squad-03']
+    paths: ['dev/labs/squad-03/**', '.github/workflows/squad-03-lab.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: dev/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node labs/squad-03/build.mjs
+      - run: node labs/squad-03/test.mjs
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: squad-03-visual-evidence
+          path: dev/dist/squad-evidence
+          if-no-files-found: warn
