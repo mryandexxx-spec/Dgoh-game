@@ -11,3 +11,6 @@ Lab only: sample catalog, no actual battle context or functional gate implementa
 production integration must retain all R1.2 functions and existing battle validators.
 R0 is an engineering/art preview, not acceptance. Need review screenshot at 844×390 and
 667×375, actual iPhone FPS and native device acceptance later. No automatic release.
+
+## Owner clarification / R3
+Disparity in artistic quality of existing hero models is explicitly out of scope. Do not remake models. Evaluate composition, silhouette separation, framing, lighting, environment and UI only. R3 isolates lab globals from compiled app, fixes loading indicator removal, tightens staggered formation/camera, and preserves original UI materials. Direct mesh touch verification stays mandatory. No merge or deploy.
