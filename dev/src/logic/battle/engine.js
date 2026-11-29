@@ -1,5 +1,6 @@
 // logic/battle/engine.js — строки 246–433 монолита (src/app.js прохода 1). Сгенерировано tools/modularize.mjs; дальше правится вручную.
 import { computeIntents } from './ai.js';
+import { atreidesPassiveStats, atreidesLeaderStats, atreidesTeamBonus, atreidesOnForesight } from './atreides-preview.js';
 import { initializeAtreides, resetAtreidesWave, clearInvalidAtreides, creditAtreidesAvoidance, creditAtreidesBreachHit, creditAtreidesStealth, recordAtreidesVoice } from './atreides.js';
 import { glMeter } from './turns.js';
 import { unitStats } from './stats.js';
@@ -34,7 +35,8 @@ function createBattle(squadA, squadB, opts = {}) {
       const def = resolveDef(p.id);
       if (!def) throw new Error('Unknown battle hero: ' + p.id);
       const s = unitStats(def, p), sk = p.sk || autoSk(p.lvl), pm = pasMult(sk.passive || 1);
-      s.maxHp = Math.round(s.maxHp * pm); s.dmg = Math.round(s.dmg * pm);
+      const ap=opts.atreidesR3?atreidesPassiveStats(def,sk):null;
+      s.maxHp = Math.round(s.maxHp * (ap?.hp??pm)); s.dmg = Math.round(s.dmg * (ap?.dmg??pm));if(ap){s.eva+=ap.eva;s.crit+=ap.crit;}
       const u = { sk, uid: 'u' + (uid++), side, idx: i, def, ...s, hp: s.maxHp, shield: s.maxShield, glOn: !!(def.gl && p.gl), ultM: 0, glUsed: false, tm: 0, cd: { special: def.special?.cd0 ?? 0, ult: def.ult ? (def.ult.cd0 ?? 3) : 0 }, fx: {}, alive: true, intent: null, dmgBonus: 0, fearImmune: !!def.fearImm, counterChance: def.counter || 0, gear: p.gear || 1, relic: p.relic || 0 };
       if (def.armUp) u.arm += def.armUp; if (def.critUp) u.crit += def.critUp; if (def.potUp) u.pot += def.potUp;
       const L = B.leader[side];
@@ -50,13 +52,13 @@ function createBattle(squadA, squadB, opts = {}) {
   }
   for (const side of ['A', 'B']) {
     const team = B.units.filter(x => x.side === side), ld = team.find(x => x.idx === 0 && x.def.id === B.leader[side]);
-    if (ld) { const lb = leadBonus(skLv(ld, 'leader')); if (lb) for (const a of team) if (a.def.f.some(f => ld.def.f.includes(f))) { a.dmgBonus += lb; a.maxHp = Math.round(a.maxHp * (1 + lb)); a.hp = a.maxHp; }
+    if (ld) { const lb = leadBonus(skLv(ld, 'leader')); if (lb||opts.atreidesR3) for (const a of team) if (a.def.f.some(f => ld.def.f.includes(f))&&!(opts.atreidesR3&&atreidesLeaderStats(a,ld))) { a.dmgBonus += lb; a.maxHp = Math.round(a.maxHp * (1 + lb)); a.hp = a.maxHp; }
       const lm = LEAD_MODS[ld.def.id];   // уровни-апгрейды лидерки (data/skill-ups.js)
       if (lm) { const l = skLv(ld, 'leader'); for (const a of team) if (lm.f.some(f => has(a, f))) for (const lv in lm.lv) if (l >= +lv) { const m = lm.lv[lv]; if (m.vsFac) a.vsFac = { ...(a.vsFac || {}), ...m.vsFac }; if (m.immune) a.immune = [...(a.immune || []), ...m.immune]; } } }
     for (const src of team) {
-      if (src.def.teamShield) for (const a of team) if (a.maxShield) { a.maxShield = Math.round(a.maxShield * (1 + src.def.teamShield)); a.shield = a.maxShield; }
-      if (src.def.teamTen) for (const a of team) a.ten += src.def.teamTen;
-      if (src.def.teamStartTM) for (const a of team) a.tm = Math.min(999, a.tm + src.def.teamStartTM);
+      if (src.def.teamShield) for (const a of team) if (a.maxShield) { a.maxShield = Math.round(a.maxShield * (1 + (opts.atreidesR3?atreidesTeamBonus(src,'teamShield'):src.def.teamShield))); a.shield = a.maxShield; }
+      if (src.def.teamTen) for (const a of team) a.ten += (opts.atreidesR3?atreidesTeamBonus(src,'teamTen'):src.def.teamTen);
+      if (src.def.teamStartTM) for (const a of team) a.tm = Math.min(999, a.tm + (opts.atreidesR3?atreidesTeamBonus(src,'teamStartTM'):src.def.teamStartTM));
     }
   }
   // Recovered Greed passive: calculate team bonuses exactly once from the
@@ -185,7 +187,7 @@ function hit(B, att, tgt, dt, m, opts = {}) {
   (B.shots ||= []).push({ a: att.uid, t: tgt.uid, dt });
   if (tgt.glOn && !tgt.glUsed) tgt.ultM = Math.min(100, tgt.ultM + 6);
   const eva = tgt.eva + (tgt.fx.evaUp ? .3 : 0) + (dt === 'blade' && tgt.def.evaBlade ? tgt.def.evaBlade : 0);
-  if (consumeForesight(tgt, dt)) { if(B.atreides&&opts.atrRootHit)creditAtreidesAvoidance(B,att,tgt,{foresight:true,direct:true}); ev(B, tgt, 'Предвидение', 'miss'); log(B, `${tgt.def.sn} предвидит удар ${att.def.sn}.`, 'ctrl'); return false; }
+  if (consumeForesight(tgt, dt)) { if(B.atreides&&opts.atrRootHit){creditAtreidesAvoidance(B,att,tgt,{foresight:true,direct:true});atreidesOnForesight(B,att,tgt,{resist});} ev(B, tgt, 'Предвидение', 'miss'); log(B, `${tgt.def.sn} предвидит удар ${att.def.sn}.`, 'ctrl'); return false; }
   if (dt !== 'voice' && dt !== 'poison' && B.rng() < eva) { if(B.atreides&&opts.atrRootHit)creditAtreidesAvoidance(B,att,tgt,{dodge:true,direct:true}); ev(B, tgt, 'Уклон', 'miss'); log(B, `${tgt.def.sn} уклоняется от атаки ${att.def.sn}.`); return false; }
   let d = att.dmg * m * (0.9 + 0.2 * B.rng()) * (1 + att.dmgBonus) * horrorDamageFactor(att) * markedDamageFactor(tgt,att);
   if (att.fx.attackUp) d *= 1.2;

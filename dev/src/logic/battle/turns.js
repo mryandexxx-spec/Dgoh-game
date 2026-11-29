@@ -1,7 +1,7 @@
 // logic/battle/turns.js — строки 434–583 монолита (src/app.js прохода 1). Сгенерировано tools/modularize.mjs; дальше правится вручную.
 import { computeIntents } from './ai.js';
 import { beginAtreidesRoot, finishAtreidesRoot, interceptAtreides, creditAtreidesAid, creditAtreidesVoiceDenial, grantProphecy } from './atreides.js';
-import { previewAtreidesAction, finishPreviewAtreides } from './atreides-preview.js';
+import { previewAtreidesAction, finishPreviewAtreides, atrBreachBonus, atreidesOnCover } from './atreides-preview.js';
 import { bossTurn, wormFrenzy } from './raid.js';
 import { applyFx, checkOver, damageRaw, ev, foe, has, hit, kill, living, log, resist, stunFx, validTargets } from './engine.js';
 import { abFor, dunBuff, dunGuard, skLv, skMult } from './skills.js';
@@ -14,6 +14,7 @@ import { strongestAlly, orderedAssist } from './baron-mechanics.js';
 // returns {skip} ; handles ticks & forced actions
 function startTurn(B, u) {
   if(B.atreides)beginAtreidesRoot(B,u);
+  if(B.atreides){const s=B.atreides.sides[u.side];if(s.prep&&s.prep.owner!==u.uid){u.atrPrep=s.prep.improved?1.2:1.05;s.prep=null;}if(!u.fx.foresight)delete u.atrPaulVision;}
   B.active = u; B.events = []; B.flash = null; B.shots = []; B.actor = null;
   if (u.fx.poison) { const d = Math.round(u.maxHp * .08); u.hp -= d; ev(B, u, '−' + d, 'poison'); log(B, `Яд терзает ${u.def.sn}: −${d}.`); if (u.hp <= 0) { kill(B, u, null); if (!u.alive) return { skip: true }; } dunGuard(B, u); }
   if (u.fx.bleed) { const n = u.bleedN || 1, d = Math.round(u.maxHp * .04 * n); u.hp -= d; ev(B, u, '−' + d, 'poison'); log(B, `Кровотечение${n > 1 ? ' ×' + n : ''}: ${u.def.sn} −${d}.`); if (u.hp <= 0) { kill(B, u, null); if (!u.alive) return { skip: true }; } dunGuard(B, u); }
@@ -131,12 +132,13 @@ function act(B, u, key, targetUid, choice) {
     if (ab.execute && !t.def.boss && t.hp / t.maxHp < ab.execute) {
       log(B, `Гом джаббар: ${t.def.sn} не выдерживает испытания.`, 'death'); ev(B, t, 'КАЗНЬ', 'crit'); kill(B, t, u); alive = t.alive;
     } else if (damaging) { const o = { bonusDebuffed: ab.bonusDebuffed, fromStealth, noRev: ab.noRev };
+      const atrBonus=B.atreides?atrBreachBonus(B,u,t,key,fromStealth)*(u.atrPrep||1)*(u.atrNextAttack?1.15:1):1;
       const outcome={landed:false};if(B.atreides){o.atrRootHit=true;o.atrOutcome=outcome;}
-      alive = hit(B, u, t, ab.dt, ab.m * sm * atrMitigation, o);atrLanded=atrLanded||outcome.landed;if(B.atreides)o.atrRootHit=false;
-      for (let h = 1; h < (ab.hits || 1) && alive && t.alive && !B.over; h++) { log(B, `${u.def.sn} бьёт снова!`); alive = hit(B, u, t, ab.dt, ab.m * sm * atrMitigation, o); } }
+      alive = hit(B, u, t, ab.dt, ab.m * sm * atrMitigation * atrBonus, o);atrLanded=atrLanded||outcome.landed;if(B.atreides)o.atrRootHit=false;
+      for (let h = 1; h < (ab.hits || 1) && alive && t.alive && !B.over; h++) { log(B, `${u.def.sn} бьёт снова!`); alive = hit(B, u, t, ab.dt, ab.m * sm * atrMitigation * atrBonus, o); } }
     if (alive && ab.removePositive) supportDispel(t,ab.removePositive);
     if (alive) for (const [k, n, to, ch] of ab.fx || []) if (to === 't') applyFx(B, u, t, k, n, ch ?? 1);
-    if (alive && key === 'basic' && u.def.doubleBasic && t.alive && !B.over && B.rng() < u.def.doubleBasic) { log(B, `${u.def.sn} бьёт повторно!`); hit(B, u, t, ab.dt, ab.m * .6 * atrMitigation); }
+    if (alive && key === 'basic' && u.def.doubleBasic && t.alive && !B.over && B.rng() < u.def.doubleBasic) { log(B, `${u.def.sn} бьёт повторно!`); hit(B, u, t, ab.dt, ab.m * (B.atreides&&u.def.id==='gurney'&&skLv(u,'basic')>=6?.75:.6) * atrMitigation * (B.atreides?(u.atrPrep||1)*(u.atrNextAttack?1.15:1):1)); }
     if (alive && key === 'basic' && u.cqOnHit && t.alive && !B.over) for (const [k, n, ch] of u.cqOnHit) applyFx(B, u, t, k, n, ch);
     if (alive && key === 'basic' && B.leader[u.side] === 'baron' && has(u, 'hark') && !(ab.fx || []).some(f => f[0] === 'poison')) applyFx(B, u, t, 'poison', 2, .75);
     if (B.over) break;
@@ -174,7 +176,7 @@ function act(B, u, key, targetUid, choice) {
   if (ab.wormCall && !B.over) {
     B.flash = ab.wormSmall ? 'wormSmall' : 'worm'; B.rhythm = 0;
     log(B, `${u.def.sn} встаёт на крючья: червь идёт по его воле!`, 'worm');
-    for (const e of living(B, foe(u.side))) { if (e.def.boss) hit(B, u, e, 'voice', 3 * sm); else damageRaw(B, e, ab.wormCall * sm); }
+    for (const e of living(B, foe(u.side))) { if (e.def.boss) hit(B, u, e, 'voice', (ab.atrBossM||3) * sm); else damageRaw(B, e, ab.wormCall * sm); }
   }
   for (const [k, n, to] of ab.fx || []) {
     if (to === 'self') applyFx(B, u, u, k, n);
@@ -192,6 +194,8 @@ function act(B, u, key, targetUid, choice) {
   supportAbilityEffects(B,u,ab,{living,applyFx,ev});
   if (ab.unstealth) for (const e of living(B, foe(u.side))) delete e.fx.stealth;
   if(B.atreides&&atrProtected?.alive&&B.atreides.root?.covered?.enhanced)applyFx(B,lastTarget,atrProtected,'attackUp',2);
+  if(B.atreides&&atrProtected&&lastTarget)atreidesOnCover(B,lastTarget,atrProtected,atreidesOps());
+  if(B.atreides&&damaging)delete u.atrNextAttack;
   if(pilot)finishPreviewAtreides(B,u,pilot,lastTarget,atrLanded,atreidesOps());
   // counterattack
   if (ab.tgt === 'enemy' && damaging && lastTarget && lastTarget.alive && u.alive && !B.over) {
@@ -223,7 +227,7 @@ function endTurn(B, u) {
   u.tm = Math.min(999, u.tmBonus || 0); u.tmBonus = 0;
   for (const x of B.units) if (x.pendingRevive) { x.pendingRevive = false; x.alive = true; x.hp = Math.max(1, Math.round(x.maxHp * (x.revHp || 1))); x.shield = x.maxShield; x.tm = 999; x.fx = {}; x.revivedNow = true; ev(B, x, 'ВОЗРОЖДЕНИЕ', 'heal'); log(B, `${x.def.sn} поднимается снова: ${Math.round((x.revHp || 1) * 100)}% здоровья, щит и полная шкала хода!`, 'worm'); x.revHp = 0;
     if (x.def.id === 'duncan' && skLv(x, 'passive') >= 7) { dunBuff(B, x, 'гхола встаёт на защиту'); if (living(B, x.side).some(p => p.def.id === 'paul' || p.def.id === 'muaddib')) { x.dunProtect = true; log(B, `Пока ${x.def.sn} жив, враги не могут выбрать целью Пола.`, 'ctrl'); } } }
-  if(B.atreides)finishAtreidesRoot(B);
+  if(B.atreides){delete u.atrPrep;finishAtreidesRoot(B);}
   B.active = null; B.round++;
   checkOver(B);
   computeIntents(B);
