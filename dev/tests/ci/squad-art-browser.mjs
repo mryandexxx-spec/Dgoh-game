@@ -34,6 +34,7 @@ try{
    await page.evaluateOnNewDocument((save,gfx)=>{localStorage.setItem('dune-goh-v1',save);localStorage.setItem('dune-gfx',JSON.stringify({p:gfx,auto:0}));localStorage.setItem('dune-cine-off','true');try{Object.defineProperty(navigator,'serviceWorker',{value:undefined,configurable:true});}catch{}},fixture,gfx);
    await page.goto(server.url(path.basename(html)),{waitUntil:'load',timeout:75000});
    await page.waitForFunction(()=>{try{const s=start.writerLifecycle();return s.armed&&!s.blocked&&s.writer.status==='owned';}catch{return false;}},{timeout:45000});
+   await page.waitForFunction(()=>!document.getElementById('splash'),{timeout:15000});
    await run("closeInfo(true);closeOverlay();set_view('camp');render();openSquadSel('camp',0)");
    await ready();
    const selected=await run('sqArr().slice()');assert.ok(selected.length>0&&selected.length<=5);
@@ -109,12 +110,18 @@ try{
  try{
   await page.setViewport({width:667,height:375,deviceScaleFactor:1,isMobile:true,hasTouch:true,isLandscape:true});
   await page.evaluateOnNewDocument(save=>{localStorage.setItem('dune-goh-v1',save);localStorage.setItem('dune-cine-off','true');const orig=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,...a){return /^webgl/.test(t)?null:orig.call(this,t,...a);};try{Object.defineProperty(navigator,'serviceWorker',{value:undefined,configurable:true});}catch{}},fixture);
-  await page.goto(server.url(path.basename(html)),{waitUntil:'load',timeout:75000});await page.waitForFunction(()=>{try{return start.writerLifecycle().writer.status==='owned'}catch{return false}},{timeout:45000});
-  await page.evaluate(()=>{closeInfo(true);closeOverlay();openSquadSel('camp',0);});await page.waitForSelector('#sq-art.sq-fallback');assert.equal(await page.$('#sq-art .scene canvas'),null);
+  await page.goto(server.url(path.basename(html)),{waitUntil:'load',timeout:75000});
+  await page.waitForFunction(()=>{try{const s=start.writerLifecycle();return s.armed&&!s.blocked&&s.writer.status==='owned';}catch{return false;}},{timeout:45000});
+  // Native input must follow the actual splash lifecycle, even when WebGL is
+  // unavailable and startup completes much faster than the normal 3D route.
+  // Never remove the splash, disable its pointer handling or click through it.
+  await page.waitForFunction(()=>!document.getElementById('splash'),{timeout:15000});
+  await page.evaluate(()=>{closeInfo(true);closeOverlay();set_view('camp');render();openSquadSel('camp',0);});await page.waitForSelector('#sq-art.sq-fallback');assert.equal(await page.$('#sq-art .scene canvas'),null);
   const before=await page.evaluate(()=>sqArr().slice());assert.ok(before.length);
   await page.screenshot({path:path.join(out,'667-fallback-before.png')});
   const point=await page.$eval('#sq-art [data-sqrm="0"]',e=>{const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,hit=document.elementFromPoint(x,y);return{x,y,ok:r.width>0&&r.height>0&&e.contains(hit),hit:hit?.outerHTML.slice(0,300)};});
   assert.ok(point.ok,'fallback native hit '+JSON.stringify(point));
+  assert.equal(await page.evaluate(()=>HAS_GL),false,'actual no-WebGL capability');
   await page.touchscreen.tap(point.x,point.y);
   await page.waitForFunction(expected=>JSON.stringify(sqArr())===JSON.stringify(expected),{timeout:8000},before.slice(1));
   assert.deepEqual(await page.evaluate(()=>sqArr().slice()),before.slice(1),'exact fallback removal');
