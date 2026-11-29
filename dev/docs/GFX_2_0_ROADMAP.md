@@ -212,3 +212,6 @@ Owner approved R3.1 and explicitly deferred map art improvement (Issue #350). Se
 
 ### GLOBAL-REWORK/CONQUEST — R11 integration candidate
 Owner approved R11 excluding shared squad selection (Issue #353). Native overview, route map, explicit cache confirmation, unified 35-step reward rail, real chest contents, feats, disks and stamina UI. Retain all original rule data, protected transaction handlers and squad selector. Exact approved sector/chest artwork from R11 plus original game assets. Candidate until exact-head CI and native frame acceptance, physical Safari separately.
+
+### GLOBAL-REWORK/SQUAD — R7.1 owner-approved integration candidate
+Owner approved R7.1 (Issue #355). Port accepted real desert 3D squad with shared engine, measured formation, A/B, original roster materials, live game progress and enemy dossier. Preserve existing mode gates, leader/legend limits, scripted Muad'Dib, save/launch code and cost checks. Text-only fallback when WebGL is unavailable; no portraits in the selected formation. Bounded actor ownership and disposal on detach; reduced-motion and low graphics supported. Candidate only until exact-head CI and actual frame review, no physical iPhone claim.

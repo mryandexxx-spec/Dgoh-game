@@ -6,12 +6,13 @@ import { gfx } from '../quality.js';
 import { ENV_HDR } from '../../assets/env-hdr.js';
 import { poseHuman } from '../characters/pose-generic.js';
 import { makeHuman3 } from '../characters/procedural.js';
-import { MB, bBox, bCyl, bPlane, glowTex, groundCanvas, dynTex } from '../geometry.js';
+import { MB, bBox, bCyl, bPlane, glowTex, glowCanvas, groundCanvas, dynTex } from '../geometry.js';
 import { V3, basic3, col3, mat3, mk } from '../materials.js';
 import { CTX, withCtx } from '../ctx.js';
 import { B3, HAS3D, HAS_GL, loadB3 } from '../base.js';
 import { CH } from '../../data/chars.js';
 import { assetUrl } from '../../assets/models.js';
+import { buildEnv } from '../env/build-env.js';
 
 // UI-10: presentation only. The primary visual faction is independent of
 // combat synergies; explicit overrides document multi-faction characters.
@@ -452,6 +453,85 @@ function mountHeroStage(id, near, staged = null) {
 }
 
 
+
+ // SQUAD-03/R7.1: shared engine, isolated scene and no gameplay authority.
+const SQUAD_POSITIONS=[[0,1.02],[-1.05,-1.34],[1.05,-1.34],[-2.20,-.20],[2.20,-.20]], SQUAD_VISUAL_ORDER=[3,1,0,2,4];
+let SQUAD_ART_STAGE=null, SQUAD_ART_REQUEST=0;
+class SquadArtStage extends Stage3D{
+ constructor(){
+  super({cls:'sq-art-canvas',kind:'hero'});this.actors=new Map();this.ids=[];this.showcase=true;this.motionClip='Long_Breathe_and_Look_Around';this.motionElapsed=0;this.motionLast=null;this.reduce=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;const S=this.scene;try{
+  S.clearColor=new B3.Color4(.48,.40,.31,1);S._maxL=4;
+  if(ENV_HDR){try{S.environmentTexture=B3.CubeTexture.CreateFromPrefilteredData(ENV_HDR,S);S.environmentIntensity=.45;}catch(e){console.warn(e);}}
+  // Reuse the production terrain, sky, rock props and sunlight, not an image plane.
+  buildEnv(this,'desert',true,{scene:S,shadows:null,pbr:false});
+  // Regrade the existing terrain/sky vertex colors to the approved warm stone palette.
+  const grade=(mesh,amount,light)=>{const src=mesh.getVerticesData(B3.VertexBuffer.ColorKind);if(!src)return;const rgb=new Float32Array(src);for(let i=0;i<rgb.length;i+=4){const y=.2126*rgb[i]+.7152*rgb[i+1]+.0722*rgb[i+2];for(let k=0;k<3;k++)rgb[i+k]=(rgb[i+k]*(1-amount)+y*amount)*light;}mesh.setVerticesData(B3.VertexBuffer.ColorKind,rgb);};grade(this.sky,.40,.91);grade(this.ground,.52,.86);S.fogColor=col3('#bba489');S.fogStart=18;S.fogEnd=105;
+  if(this.ground.material.diffuseTexture){this.ground.material.diffuseTexture.uScale=12;this.ground.material.diffuseTexture.vScale=12;}
+  const hemi=S.lights.find(l=>l instanceof B3.HemisphericLight);hemi.intensity=.53;hemi.diffuse=col3('#e2c3a0');hemi.groundColor=col3('#443124');
+  const key=this.sun;key.direction=V3(-.60,-.65,-.48).normalize();key.position=V3(7,8,6);key.intensity=2.45;key.diffuse=col3('#ffe2b8');key.orthoLeft=-8;key.orthoRight=8;key.orthoTop=7;key.orthoBottom=-7;key.shadowMinZ=.1;key.shadowMaxZ=30;
+  const rim=new B3.DirectionalLight('rim',V3(.35,-.3,1),S);rim.intensity=1.9;rim.diffuse=col3('#f2d4ab');
+  this.shadows.bias=.0007;this.shadows.normalBias=.018;
+  withCtx({scene:S,shadows:null,pbr:true},()=>{
+   const stone=mat3('#82715a',{roughness:.88,noSheen:true});stone.albedoTexture=dynTex(groundCanvas('rock'),2,false);
+   const floor=mk(bBox(16,.20,12),stone,0,-.055,0,false);floor.receiveShadows=true;floor.isPickable=false;
+   const walls=mat3('#6e523b',{roughness:.94,noSheen:true});walls.albedoTexture=stone.albedoTexture;
+   const trim=mat3('#514135',{roughness:.85,noSheen:true});
+   // Low physical terrace edge; keep the horizon open.
+   mk(bBox(16,.28,.8),walls,0,-.07,-6.25,false);mk(bBox(16,.10,.9),trim,0,.12,-6.25,false);
+   // Distant stone pylons frame the vista without painting over the horizon.
+   for(const x of [-7.8,7.8]){const base=mk(bBox(1.7,.45,1.5),trim,x,.22,-7.2,false);const col=mk(bBox(1.25,5.6,1.3),walls,x,2.8,-7.2,false);col.rotation.z=x<0?-.045:.045;mk(bBox(1.55,.25,1.6),trim,x,5.5,-7.2,false);}
+   for(const x of [-4.6,4.6]){mk(bBox(3.2,.045,.045),trim,x,.046,-2.8,false);}
+   const shadowTex=dynTex(glowCanvas(),0,true);const shadowMat=this.contactMat=basic3('#000000',{alpha:.48,double:true});shadowMat.opacityTexture=shadowTex;shadowMat.disableDepthWrite=true;shadowMat.zOffset=-2;
+   // No billboard/image foreground or background: existing terrain provides depth.
+  });
+  this.look({bloomW:.04,bloomT:1.4,exposure:1.14,vig:.65,glow:0});if(this.glow){this.glow.addExcludedMesh(this.sky);this.glow.addExcludedMesh(this.ground);}
+  this.camera.fov=.65;
+  this.camera.minZ=.08;
+  if(this.small)for(const ps of this.parts)ps.emitRate*=.35;
+  // Resolve the real visible mesh when the finger first touches it, not after
+  // an animated hero has moved during the gesture. Commit on a short tap only.
+  const cv=this.cv;let tap=null;this.tapHandlers=[];const listen=(type,fn)=>{cv.addEventListener(type,fn);this.tapHandlers.push([type,fn]);};
+  listen('pointerdown',e=>{if(!this.isCur()||!e.isPrimary||e.button!==0)return;const r=cv.getBoundingClientRect();const hit=S.pick(e.clientX-r.left,e.clientY-r.top,m=>!!m.metadata?.squadId&&m.isEnabled());tap=hit?.hit?{pointer:e.pointerId,id:hit.pickedMesh.metadata.squadId,x:e.clientX,y:e.clientY}:null;if(tap){try{cv.setPointerCapture(e.pointerId);}catch{}}});
+  listen('pointermove',e=>{if(tap?.pointer===e.pointerId&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>10)tap=null;});
+  listen('pointercancel',e=>{if(tap?.pointer===e.pointerId)tap=null;});
+  listen('lostpointercapture',e=>{if(tap?.pointer===e.pointerId)tap=null;});
+  listen('pointerup',e=>{if(tap?.pointer!==e.pointerId)return;const picked=tap;tap=null;if(this.isCur()&&Math.hypot(e.clientX-picked.x,e.clientY-picked.y)<=10)this.removeHero?.(picked.id);});
+ }catch(e){this.dispose();throw e;}
+ }
+ onDetach(){this.dispose();}
+ contextLost(){const r=this.rootEl;this.dispose();if(r?.isConnected){r.classList.remove('has3d');r.classList.add('sq-fallback');}}
+ onDispose(){for(const [type,fn] of this.tapHandlers||[])this.cv.removeEventListener(type,fn);this.observer?.disconnect();if(SQUAD_ART_STAGE===this)SQUAD_ART_STAGE=null;}
+ bind(root,ids,remove){this.rootEl=root;this.ids=[...ids];this.removeHero=remove;this.motionLast=null;if(!this.observer&&typeof MutationObserver!=='undefined'){this.observer=new MutationObserver(()=>{if(!this.rootEl?.isConnected)this.dispose();});this.observer.observe(root.parentNode,{childList:true});}this.sync();this.attach(root.querySelector('.scene'),true);root.classList.add('has3d');root.classList.remove('sq-fallback');}
+ dropActor(id,a){const S=this.scene;for(const m of a.root.getChildMeshes())this.shadows?.removeShadowCaster(m,false);a.root.dispose(false,false);a.contact?.dispose(false,false);for(const m of a.own.mats)if(S.materials.includes(m))m.dispose(false,true);for(const s of a.own.sks)if(S.skeletons.includes(s))s.dispose();for(const t of a.own.tex)if(S.textures.includes(t))t.dispose();this.actors.delete(id);}
+ sync(){
+  for(const [id,a] of this.actors)if(!this.ids.includes(id))this.dropActor(id,a);
+  this.ids.forEach((id,i)=>{
+   let a=this.actors.get(id);
+   if(!a){const S=this.scene,m0=new Set(S.materials),k0=new Set(S.skeletons),t0=new Set(S.textures);a=makeHuman3(CH[id],{scene:S,shadows:this.shadows,pbr:true});a.own={mats:S.materials.filter(m=>!m0.has(m)),sks:S.skeletons.filter(s=>!k0.has(s)),tex:S.textures.filter(t=>!t0.has(t)&&t!==S.environmentBRDFTexture&&t!==S.environmentTexture)};a.def=CH[id];a.side='A';a.phase=i*.8;a.base=V3();a.face=0;this.actors.set(id,a);withCtx({scene:this.scene,shadows:null,pbr:false},()=>{a.contact=mk(bPlane(id==='baron_legend'?1.72:1.04,.78),this.contactMat,0,.012,0,false);a.contact.rotation.x=Math.PI/2;a.contact.isPickable=false;});
+    for(const m of a.root.getChildMeshes()){m.metadata={...m.metadata,squadId:id};m.isPickable=true;}}
+   a.root.setEnabled(true);if(!a.extent){a.base.set(0,0,0);a.face=0;poseHuman(this,a,performance.now(),0,1);const bb=a.root.getHierarchyBoundingVectors(true,m=>typeof m.getTotalVertices==='function'&&m.getTotalVertices()>0&&m.isEnabled());const dx=bb.max.x-bb.min.x,dy=bb.max.y-bb.min.y;const ok=Number.isFinite(dx)&&dx>.1&&dx<5&&Number.isFinite(dy)&&dy>.5&&dy<5;a.extent=ok?{width:dx,height:dy,center:(bb.max.x+bb.min.x)/2,source:'mesh'}:{width:id==='baron_legend'?1.9:1.05,height:a.h||2,center:0,source:'fallback'};}
+  });this.layout();
+ }
+ paused(){return false;}
+ idleMode(){return gfx(this.small).heroCharacterMotion?'idle':'idleLow';}
+ onResize(){this.layout();}
+ layout(){const E=this.engine,w=Math.max(1,this.cv.clientWidth||E.getRenderWidth()),h=Math.max(1,this.cv.clientHeight||E.getRenderHeight()),ar=w/h,fold=this.rootEl?.classList.contains('fold'),tan=Math.tan(this.camera.fov/2);const order=SQUAD_VISUAL_ORDER.filter(i=>i<this.ids.length),actors=order.map(i=>({i,a:this.actors.get(this.ids[i])})).filter(v=>v.a?.extent);if(!actors.length){this.camera.position.set(0,1.4,5.3);this.camera.setTarget(V3(0,1,0));this.layoutInfo=null;return;}const target=fold?.89:.91;const depth=i=>SQUAD_POSITIONS[i][1]-(i>0&&this.actors.get(this.ids[i])?.extent.width>1.45?.50:0);const widthAt=(v,d)=>{const ex=v.a.extent;const dynamicPad=ex.width>1.45?1.26:1.06;return Math.max((ex.width*dynamicPad+.09)/(2*tan*ar*Math.max(1,d-depth(v.i)-.15)),Math.min(.16,58/w));};const total=d=>actors.reduce((s,v)=>s+widthAt(v,d),0)+Math.max(0,actors.length-1)*.018;let dist=fold?3.9:4.7;const maxHeight= Math.max(...actors.map(v=>v.a.extent.height));dist=Math.max(dist,maxHeight/(2*tan*(fold?.79:.70))+.65);for(let n=0;n<100&&total(dist)>target;n++)dist+=.10;this.camera.position.set(0,1.34,dist);this.camera.setTarget(V3(0,1.04,0));const span=total(dist);let edge=.5-span/2;for(const v of actors){const width=widthAt(v,dist),cx=edge+width/2;edge+=width+.018;const x=(cx-.5)*2*tan*ar*(dist-depth(v.i))-v.a.extent.center;v.a.base.set(x,.045,depth(v.i));v.a.face=0;v.a.root.position.copyFrom(v.a.base);v.a.settled=false;v.a.labelX=cx;v.a.labelWidth=Math.max(42,width*w-5);if(v.a.contact){v.a.contact.position.set(x,.052,depth(v.i));v.a.contact.setEnabled(true);}}this.layoutInfo={distance:dist,span,fold,width:w,height:h,actors:actors.map(v=>({id:v.a.def.id,extent:v.a.extent,center:v.a.labelX,width:v.a.labelWidth}))};}
+ tick(now,t){if(!this.camera)return;
+  const motion=!this.reduce?.matches&&gfx(this.small).heroCharacterMotion&&!document.hidden&&!this.rootEl?.querySelector('dialog[open]');const dt=this.motionLast===null?0:now-this.motionLast;this.motionLast=now;if(motion&&dt>=0&&dt<250)this.motionElapsed+=dt/1000;for(const id of this.ids){const a=this.actors.get(id);if(a&&(motion||!a.settled)){poseHuman(this,a,now,this.motionElapsed,1);a.settled=true;}}
+ }
+ post(){const E=this.engine,S=this.scene,vp=this.camera.viewport.toGlobal(E.getRenderWidth(),E.getRenderHeight());
+  for(const node of this.rootEl.querySelector('.labels').children){const a=this.actors.get(node.dataset.sqActor);if(!a)continue;const p=B3.Vector3.Project(a.base.add(V3(0,-.055,0)),B3.Matrix.Identity(),S.getTransformMatrix(),vp);node.style.left=(100*a.labelX)+'%';node.style.width=a.labelWidth+'px';node.style.top=Math.min(.82,(p.y/E.getRenderHeight())+.012)*100+'%';}
+ }
+}
+function mountSquadArt(root,ids,remove){
+ const serial=++SQUAD_ART_REQUEST;
+ if(!root?.isConnected)return;
+ const fallback=()=>{if(root.isConnected){root.classList.remove('has3d');root.classList.add('sq-fallback');}};
+ const apply=()=>{if(serial!==SQUAD_ART_REQUEST||!root.isConnected)return;try{if(!SQUAD_ART_STAGE?.alive)SQUAD_ART_STAGE=new SquadArtStage();SQUAD_ART_STAGE.bind(root,ids,remove);}catch(e){console.warn('squad art stage',e);SQUAD_ART_STAGE?.dispose();fallback();}};
+ if(HAS3D)apply();else if(HAS_GL)loadB3().then(ok=>{if(serial!==SQUAD_ART_REQUEST)return;if(ok)apply();else fallback();});else fallback();
+}
+function disposeSquadArt(){SQUAD_ART_REQUEST++;SQUAD_ART_STAGE?.dispose();}
+
 function set_HERO_STAGE(v) { return HERO_STAGE = v; }
 function set_HERO_SNAP(v) { return HERO_SNAP = v; }
-export { HeroStage, HERO_STAGE, HERO_SNAP, mountHeroStage, heroHold, set_HERO_STAGE, set_HERO_SNAP, heroThemeKey, heroThemeUrl, heroShowcasePilot, heroMotionPilot, heroFeedback };
+export { HeroStage, HERO_STAGE, HERO_SNAP, mountHeroStage, heroHold, set_HERO_STAGE, set_HERO_SNAP, heroThemeKey, heroThemeUrl, heroShowcasePilot, heroMotionPilot, heroFeedback, SquadArtStage, SQUAD_ART_STAGE, mountSquadArt, disposeSquadArt };

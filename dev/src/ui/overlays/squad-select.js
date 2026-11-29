@@ -14,8 +14,9 @@ import { TIER_COL } from '../../logic/gear.js';
 import { RAID_SCENES, ROMAN, enemyProg } from '../../logic/economy.js';
 import { JK, JR, jFoes, jSelectedReady } from '../../data/journeys.js';
 import { CAMP_DEF, NODES, NODE_SCENES, nodeCost, nodeEn, nodeTitle } from '../../data/campaigns.js';
-import { sceneThumb } from '../../render2d/scenes.js';
-import { figureSVG, portrait } from '../../render2d/figures.js';
+import { ptRound } from '../portrait.js';
+import { assetUrl } from '../../assets/models.js';
+import { mountSquadArt, disposeSquadArt } from '../../render3d/scenes/hero.js';
 import { unitPower } from '../../logic/battle/stats.js';
 import { RAID_TIERS } from '../../data/boss.js';
 import { CH } from '../../data/chars.js';
@@ -37,7 +38,7 @@ function sqPool() {
   return unlockedIds();
 }
 function openSquadSel(mode, i) {
-  SQ = { mode, i, f: 'all' };
+  disposeSquadArt(); SQ = { mode, i, f: 'all', fold: false, search: '' };
   const a = sqArr(), pool = sqPool(), used = mode === 'raid' && S.raid ? new Set(S.raid.used) : new Set();
   for (let k = a.length - 1; k >= 0; k--) if (!pool.includes(a[k]) || used.has(a[k])) a.splice(k, 1);
   if (mode === 'journey' && i >= 3 && a.length > 4) a.length = 4;
@@ -64,35 +65,27 @@ function renderSquadSel() {
   if (SQ.mode === 'camp') { const miss = reqMissing(SQ.i, a); if (miss.length) warn = 'В отряде обязательно: ' + miss.map(id => CH[id].sn + (prog(id).stars ? '' : ' (не открыт)')).join(', '); }
   const facs = ['all', 'light', 'dark', ...Object.keys(FACTIONS)].filter(f => f === 'all' || pool.some(id => f === 'light' || f === 'dark' ? CH[id].side === f : CH[id].f.includes(f)));
   const facN = f => f === 'all' ? 'Все' : f === 'light' ? 'Светлые' : f === 'dark' ? 'Тёмные' : FACTIONS[f].n;
-  const list = pool.filter(id => SQ.f === 'all' || (SQ.f === 'light' || SQ.f === 'dark' ? CH[id].side === SQ.f : CH[id].f.includes(SQ.f))).sort((x, y) => used.has(x) - used.has(y) || unitPower(CH[y], prog(y)) - unitPower(CH[x], prog(x)));
-  const slot = k => { const id = a[k]; if (!id) return `<div class="sqslot empty ${k === 0 ? 'lead' : ''}"><span class="sqlab">${k === 0 ? 'Лидер' : 'Пусто'}</span><span class="sqhint">Коснитесь героя слева</span></div>`;
-    const d = CH[id], p = prog(id);
-    return `<div class="sqslot ${k === 0 ? 'lead' : ''} ${d.legendary ? 'legend' : ''}" data-sqrm="${k}" role="button" tabindex="0" aria-label="Убрать ${d.sn}" style="--fc:var(--${d.f[0]});--tc:${TIER_COL[p.gear]}">
-      <span class="sqtop"><span class="stars">${'★'.repeat(p.stars)}</span><span class="mono">ур. ${p.lvl}</span></span>
-      ${k === 0 ? `<span class="sqlab lab0">${d.leader ? 'Лидер · ' + d.leader.n : 'Лидер'}</span>` : `<button class="sqmk" data-sqlead="${k}" title="Сделать лидером">${d.leader ? '★ ' : ''}Лидер</button>`}
-      <span class="sqfig">${figureSVG(d, true)}</span>
-      <span class="sqname">${d.sn}</span><span class="sqpw mono">${fmt(unitPower(d, p))}</span></div>`; };
-  $('#overlay').innerHTML = `<div class="sqsel" role="dialog" aria-modal="true" aria-labelledby="sq-h">
-    <canvas class="sqbg" data-scene="${E.scene}" width="640" height="320"></canvas>
-    <div class="sqwrap">
-      <div class="sqhd"><button class="btn sqback" data-sqback="1" aria-label="Назад">←</button><div><h3 id="sq-h">Выбор отряда: ${E.title}</h3><span class="sub" style="margin:0">Касание героя — добавить или убрать · долгое касание — карточка героя</span></div><div class="res resbox sqres"></div></div>
-      <div class="sqbody">
-        <div class="sqleft">
-          <div class="sqpow"><span>Мощь отряда${E.sideNote ? ` · <span class="sidenote">${E.sideNote}</span>` : ''}</span><b class="mono">${fmt(pw)}</b></div>
-          ${warn ? `<div class="sqwarn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 10v5M12 17.5v.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>${warn}</span></div>` : ''}
-          <div class="filters">${facs.map(f => `<button data-sqf="${f}" style="${f === 'all' ? '' : `--fc:var(--${f})`}" aria-pressed="${SQ.f === f}">${facN(f)}</button>`).join('')}</div>
-          <div class="sqlist">${list.map(id => { const d = CH[id], p = prog(id), on = a.includes(id), u = used.has(id);
-            return `<button class="sqcard side-${d.side} ${d.legendary ? 'legend' : ''} ${on ? 'on' : ''} ${u ? 'used' : ''}" data-sqadd="${id}" ${u ? 'disabled' : ''} title="${d.n}">${d.legendary ? '<i class="lring"></i>' : ''}${portrait(d, 58, TIER_COL[p.gear])}<span class="sqcst">${'★'.repeat(p.stars)}</span><span class="sqcnm">${d.sn}</span><span class="mono sqcpw">${u ? 'уже атаковал' : fmt(unitPower(d, p))}</span>${SQ.mode === 'conq' ? `<span class="sqhp"><i style="width:${cqSta(id)}%;background:${cqStaCol(cqSta(id))}"></i></span>${cqSta(id) < 100 ? `<span class="sqfat">выносл. ${cqSta(id)}%</span>` : ''}` : ''}${on ? `<span class="sqnum">${a.indexOf(id) === 0 ? 'Л' : a.indexOf(id) + 1}</span>` : ''}</button>`; }).join('')}</div>
-        </div>
-        <div class="sqright">
-          <div class="sqfoe"><span class="lbl">Противник</span>${E.raid ? `<span class="sqworm"><svg viewBox="0 0 24 24" style="color:var(--worm)">${SPOT_ICONS.worm}</svg> Шаи-Хулуд · ${fmt(E.raid.hp)} / ${fmt(E.raid.maxHp)}</span>` : `<span class="chips">${E.foes.map(([id, ep]) => portrait(CH[id], 34, TIER_COL[ep.gear])).join('')}</span><span class="power ${E.pw > pw * 1.1 ? 'bad' : 'ok'}">мощь ${fmt(E.pw)}</span>`}</div>
-          <div class="sqslots">${scripted ? [0, 1, 2, 3].map(slot).join('') + `<div class="sqslot legend" aria-label="Сюжетный Муад’Диб"><span class="sqlab lab0">Сюжетный союзник</span><span class="sqfig">${figureSVG(CH.muaddib, true)}</span><span class="sqname">Муад’Диб</span><span class="sqpw mono">85 ур. · 7★ · XIII · ДП ${SQ.i === 3 ? 5 : 6}</span></div>` : [0, 1, 2, 3, 4].map(slot).join('')}</div>
-
-        </div>
-      </div>
-      <div class="sqfoot"><div class="sqbtns"><button class="btn" data-sqclear="1" ${a.length ? '' : 'disabled'}>Распустить отряд</button><button class="btn go sqgo" data-sqgo="1" ${a.length && !(SQ.mode === 'camp' && reqMissing(SQ.i, a).length) && !(SQ.mode === 'trial' && a.length < TRIAL_SQ) && !(scripted && !jSelectedReady(JK(), SQ.i, a)) ? '' : 'disabled'}>${SQ.mode === 'raid' ? 'Атаковать' : SQ.mode === 'trial' && a.length < TRIAL_SQ ? `Нужно ${TRIAL_SQ} героев` : 'Бой'}${E.cost ? ` <span class="sqcost">${amt(E.en || 'water', E.cost)}</span>` : ''}</button></div></div>
-    </div></div>`;
-  sceneThumb($('#overlay .sqbg')); renderRes();
+  const max=scripted?4:5, displayIds=scripted?[...a,'muaddib']:[...a];
+  const short=id=>id==='baron_legend'?'Барон Владимир':id==='baron'?'Молодой Барон':CH[id].sn;
+  const list = pool.filter(id=>!a.includes(id)).filter(id => SQ.f === 'all' || (SQ.f === 'light' || SQ.f === 'dark' ? CH[id].side === SQ.f : CH[id].f.includes(SQ.f))).sort((x, y) => used.has(x) - used.has(y) || unitPower(CH[y], prog(y)) - unitPower(CH[x], prog(x)));
+  const canGo=a.length && !(SQ.mode === 'camp' && reqMissing(SQ.i, a).length) && !(SQ.mode === 'trial' && a.length < TRIAL_SQ) && !(scripted && !jSelectedReady(JK(), SQ.i, a));
+  const action=SQ.mode==='raid'?'Атаковать':SQ.mode==='trial'&&a.length<TRIAL_SQ?'Нужно '+TRIAL_SQ+' героев':'Бой';
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const card=id=>{const d=CH[id],p=prog(id),u=used.has(id);return `<button class="hc sqcard ${u?'used':''}" data-sqadd="${id}" ${u?'disabled':''} title="${esc(d.n)}">${ptRound(d,p,{registry:true})}<span class="nm">${esc(short(id))}</span><span class="sq-roster-value">${u?'уже атаковал':fmt(unitPower(d,p))}${SQ.mode==='conq'?' · '+cqSta(id)+'%':''}</span></button>`;};
+  const tags=displayIds.map((id,k)=>`<button class="tag ${k===0&&a.length?'lead':''}" data-sq-actor="${id}" ${scripted&&k===a.length?'disabled aria-label="Сюжетный союзник"':`data-sqrm="${k}" aria-label="Убрать ${esc(short(id))}"`} title="${esc(short(id))}">${k===0&&a.length?'Л · ':''}${esc(short(id))}${scripted&&k===a.length?' · сюжет':''}</button>`).join('');
+  const fallback=displayIds.length?'Выбранные герои':'Выберите героев из списка слева';
+  const el=$('#overlay');
+  const old=el.querySelector?.('#sq-art .rgrid');const scroll=old?.scrollTop||0;
+  el.innerHTML = `<div id="sq-art" class="sqsel ${SQ.fold?'fold':''}" role="dialog" aria-modal="true" aria-labelledby="sq-h"><header><button class="btn sq-back" data-sqback="1" aria-label="Назад">‹</button><div class="sq-title"><h3 id="sq-h">Подготовка к бою</h3><span>${esc(E.title)}</span></div><div class="metrics"><div class="metric">Мощь отряда<b>${fmt(pw)}</b></div><div class="metric enemy">${E.raid?'Здоровье червя':'Мощь противника'}<b>${fmt(E.raid?E.raid.hp:E.pw)}</b></div><button data-sq-art-dialog="enemy">Противник ›</button></div></header><div class="body"><aside class="roster-art"><div class="catalog-head">Герои <button data-sq-art-fold="1" aria-label="Свернуть ростер">‹</button></div><input class="search" value="${esc(SQ.search)}" placeholder="Поиск героя" aria-label="Поиск героя"><div class="filters">${facs.map(f=>`<button data-sqf="${f}" aria-pressed="${SQ.f===f}">${esc(facN(f))}</button>`).join('')}</div><div class="rgrid sqlist">${list.map(card).join('')}</div></aside><div class="scene"><div class="shade"></div><div class="topline"><button class="open" data-sq-art-fold="1" aria-label="Развернуть ростер">Герои ›</button><div class="count-chip">Герои <b>${a.length} / ${max}</b>${scripted?' + сюжетный':''}</div><div class="spacer"></div>${E.sideNote||warn?`<button class="sq-conditions" data-sq-art-dialog="rules">${warn?'! Требования':'Условия'} ›</button>`:''}</div><div class="sq-placeholder">${fallback}</div><div class="labels">${tags}</div><div class="bottomline"><button data-sq-art-dialog="clear" ${a.length?'':'disabled'}>Распустить</button><button class="leader-action" data-sq-art-dialog="leader" ${a.length?'':'disabled'}><small>Лидерская способность</small><b>${esc(lead?.leader?.n||'Нет способности')}</b></button><div class="spacer"></div><button class="btn go sqgo" data-sqgo="1" ${canGo?'':'disabled'}>${action}${E.cost?` <span class="sqcost">${amt(E.en||'water',E.cost)}</span>`:''}</button></div>${warn?`<div class="sq-warning" title="${esc(warn)}">${esc(warn)}</div>`:''}</div></div><dialog></dialog></div>`;
+  const root=el.querySelector?.('#sq-art');if(!root){renderRes();return;}
+  root.style.setProperty('--r5-s','76px');for(const [key,path] of [['--r5-frame','ui/roster/frame-H.svg'],['--r5-legend','ui/roster/frame-legend.svg'],['--lab-niche','ui/roster/r5-niche.png'],['--lab-primary','ui/shop/button-primary.png']])root.style.setProperty(key,'url("'+assetUrl(path)+'")');
+  const grid=root.querySelector('.rgrid'), search=root.querySelector('.search');grid.scrollTop=scroll;
+  const filterSearch=()=>{const needle=SQ.search.toLowerCase();for(const b of grid.querySelectorAll('[data-sqadd]'))b.hidden=!(CH[b.dataset.sqadd].n.toLowerCase().includes(needle)||short(b.dataset.sqadd).toLowerCase().includes(needle));};
+  search.addEventListener('input',()=>{if(!SQ)return;SQ.search=search.value;filterSearch();});filterSearch();
+  const dlg=root.querySelector('dialog');
+  const show=(title,body)=>{dlg.innerHTML=`<div class="dhead"><h2>${esc(title)}</h2><button data-sq-art-close="1" aria-label="Закрыть">×</button></div><div class="dbody">${body}</div><div class="dfoot"><button data-sq-art-close="1">Готово</button></div>`;dlg.showModal();};
+  root.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!SQ)return;const d=b.dataset;if(d.sqArtFold){SQ.fold=!SQ.fold;root.classList.toggle('fold',SQ.fold);return;}if(d.sqArtClose){dlg.close();return;}if(!d.sqArtDialog)return;switch(d.sqArtDialog){case 'clear':show('Распустить отряд?','<p>Герои вернутся в ростер.</p><button data-sqclear="1">Распустить</button>');break;case 'leader':show('Лидер отряда',`<section class="ability"><h3>${esc(lead?.leader?.n||'Нет способности')}</h3><p>${esc(lead?.leader?.d||'Выберите героя с лидерской способностью.')}</p></section><div class="lead-options">${a.map((id,k)=>`<button data-sqlead="${k}" aria-pressed="${k===0}">${esc(short(id))}</button>`).join('')}</div>`);break;case 'rules':show('Условия боя',`<p>${esc(E.sideNote||'')}</p><p>${esc(warn)}</p>`);break;case 'enemy':show('Противник · '+E.title,E.raid?`<section class="ability"><h3>Шаи-Хулуд</h3><p>${fmt(E.raid.hp)} / ${fmt(E.raid.maxHp)}</p></section>`:`<div class="dossier roster-art">${E.foes.map(([id,p])=>`<div class="hero-cell">${ptRound(CH[id],p,{registry:true})}<span class="nm">${esc(short(id))}</span><span class="value">${fmt(unitPower(CH[id],p))}</span></div>`).join('')}</div><p>Мощь: ${fmt(E.pw)}</p>`);break;}});
+  mountSquadArt(root,displayIds,id=>{if(!SQ||!root.isConnected)return;const k=sqArr().indexOf(id);if(k<0)return;sqArr().splice(k,1);persist();renderSquadSel();});renderRes();
 }
 function sqGo() {
   // BT can be preferences-only after leaveBattle(); only a real B blocks re-entry.
@@ -149,6 +142,6 @@ function pickerHtml(kind, ids, pick, disabled = new Set()) {
     return `<button data-pick="${kind}:${id}" aria-pressed="${i >= 0}" ${disabled.has(id) ? 'disabled' : ''}><span class="ord">${i >= 0 ? (i === 0 ? 'Л' : i + 1) : ''}</span>${glyph(d)}${d.sn} <span class="mono" style="color:var(--dust)">${'★'.repeat(prog(id).stars)}</span></button>`; }).join('')}</div>`;
 }
 
-function set_SQ(v) { return SQ = v; }
+function set_SQ(v) { if(!v)disposeSquadArt();return SQ = v; }
 function set_SHCONV(v) { return SHCONV = v; }
 export { SQ, sqArr, sqPool, openSquadSel, sqEnemy, renderSquadSel, sqGo, SHCONV, SHCONV_T, convFlush, pickerHtml, set_SQ, set_SHCONV };
