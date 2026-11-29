@@ -173,7 +173,7 @@ function advanceWave(B) {
   for (const e of enemies) e.uid = 'w' + seq + '_' + e.uid;
   B.units = B.units.filter(u => u.side === 'A').concat(enemies);
   B.leader.B = next.leader.B;
-  if(B.atreides){resetAtreidesWave(B); const dst=B.atreides.sides.B, src=next.atreides.sides.B; dst.leader=src.leader;dst.cap=src.cap;dst.prophecyGranted=false;}
+  if(B.atreides){resetAtreidesWave(B); const dst=B.atreides.sides.B, src=next.atreides.sides.B; dst.leader=src.leader;dst.cap=src.cap;dst.prophecyGranted=false;dst.extraResponseUsed=false;}
   B.active = null; B.actor = null; B.shots = []; B.flash = null;
   B.wave.current++; B.wavePending = false;
   log(B, 'Волна ' + (B.wave.current + 1) + '/' + B.wave.total, 'ctrl');
@@ -258,6 +258,8 @@ function applyFx(B, att, tgt, k, n, chance = 1) {
   }
   if (k === 'bleed') { tgt.bleedN = Math.min(5, (tgt.fx.bleed ? tgt.bleedN || 0 : 0) + 1); tgt.fx.bleed = n; }
   tgt.fx[k] = Math.max(tgt.fx[k] || 0, n);
+  if(B.atreides&&k==='atrBuffBlock')tgt.atrBuffBlockRoot=B.atreides.root?.id;
+  if(B.atreides&&k==='foresight')delete tgt.atrPaulVision;
   if(B.atreides&&k==='voiced'&&att&&att.side!==tgt.side){for(const side of ['A','B'])delete B.atreides.sides[side].voice[tgt.uid];recordAtreidesVoice(B,att,tgt);}
   if(k==='isolation' && att && att.side!==tgt.side)supportOnIsolation(B,att,tgt,{living,ev});
   if (k === 'horror' && att && att.side !== tgt.side) {

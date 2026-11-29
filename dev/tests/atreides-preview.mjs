@@ -1,11 +1,13 @@
 // ABIL-01D/A real engine experimental cohort. Run with node; no assets or browser needed.
 // Uses existing kit coefficients plus the R3 core/base command pilot, NOT final R2/R3 matrix.
 import assert from 'node:assert/strict';
-import { createBattle,nextActor,advanceWave,hit } from '../src/logic/battle/engine.js';
+import { createBattle,nextActor,advanceWave,hit,applyFx,validTargets,resist,kill } from '../src/logic/battle/engine.js';
 import { startTurn,act,endTurn } from '../src/logic/battle/turns.js';
 import { aiPlan } from '../src/logic/battle/ai.js';
 import { CH } from '../src/data/chars.js';
-import { atreidesPreviewChoice, atreidesResolved, previewAtreidesAction } from '../src/logic/battle/atreides-preview.js';
+import { atreidesPreviewChoice, atreidesResolved, previewAtreidesAction, atreidesCommandOptions } from '../src/logic/battle/atreides-preview.js';
+import { abFor,skLv,skMult } from '../src/logic/battle/skills.js';
+import { setAtreidesCover } from '../src/logic/battle/atreides.js';
 const squad=(ids,level)=>ids.map(id=>({id,lvl:50,stars:5,gear:8,sk:Object.fromEntries(['basic','special','ult','passive','leader'].map(k=>[k,Math.min(level,CH[id].z7?.includes(k)?7:6)]))}));
 const candidates=['duncan','paul','jessica','gurney','thufir'];
 // Use only verified roster IDs below (validated by createBattle).
@@ -45,6 +47,39 @@ for(const enabled of [false,true]){
  assert.equal(hit(B,baron,feyd,undefined,undefined),false,'invalid direct hit rejected');
  assert.deepEqual([feyd.hp,feyd.shield],initial);
 }
+// Manual command inspection and invalid selection: no mutations, no silent fallback spend.
+{
+ const B=createBattle(squad(['leto','duncan','paul','thufir'],7),squad(['feyd'],7),{seed:12,atreidesR3:true});
+ const d=B.units.find(u=>u.def.id==='duncan'),p=B.units.find(u=>u.def.id==='paul'),e=B.units.find(u=>u.side==='B');
+ const ops={validTargets,applyFx,hit,resist,abFor,skLv,skMult};startTurn(B,d);
+ const side=B.atreides.sides.A;side.points=3;side.stats.initial=3;
+ const before=JSON.stringify(B);
+ const options=atreidesCommandOptions(B,d,'special',abFor(d,'special'),e.uid,ops);
+ assert.ok(options.some(x=>x.allyUid===p.uid&&x.cost===2&&x.affordable));
+ assert.equal(JSON.stringify(B),before,'inspection must not change battle state');
+ const invalid=previewAtreidesAction(B,d,'special',abFor(d,'special'),e.uid,{manual:true,enhanced:true,cover:true,allyUid:'missing'},ops);
+ assert.equal(invalid.enhanced,false);assert.equal(side.points,3);
+ d.fx={};d.cd.special=0;act(B,d,'special',null,{manual:true,enhanced:true,cover:true,allyUid:p.uid});endTurn(B,d);
+ assert.equal(side.points,1);assert.equal(side.cover.target,p.uid);
+ // clear prior taunts so the declared enemy target is legal.
+ for(const x of B.units)delete x.fx.taunt;
+ B.rng=()=>.99;const hp=p.hp,shield=p.shield;startTurn(B,e);act(B,e,'basic',p.uid);endTurn(B,e);
+ assert.equal(p.hp,hp);assert.equal(p.shield,shield);assert.equal(side.cover,null);assert.equal(side.stats.coverTriggered,1);assert.equal(side.points,2);
+}
+// Raid direct bite and multiwave reset preserve finite combat and account the pool.
+{
+ const B=createBattle(squad(['leto','duncan','paul'],1),[],{seed:17,atreidesR3:true,boss:{tier:0,hp:150000,maxHp:150000}});
+ const d=B.units.find(u=>u.def.id==='duncan'),p=B.units.find(u=>u.def.id==='paul'),boss=B.units.find(u=>u.def.boss);
+ p.hp=Math.floor(p.maxHp*.8);startTurn(B,d);assert.equal(setAtreidesCover(B,d,p),true);endTurn(B,d);
+ B.rng=()=>.99;const hp=p.hp,sh=p.shield;startTurn(B,boss);act(B,boss,'basic',p.uid);endTurn(B,boss);
+ assert.equal(p.hp,hp);assert.equal(p.shield,sh);assert.equal(B.atreides.sides.A.stats.coverTriggered,1);
+}
+{
+ const B=createBattle(squad(['leto','duncan','paul'],1),squad(['feyd'],1),{seed:27,atreidesR3:true,waves:[squad(['baron'],1)]});
+ const d=B.units.find(u=>u.def.id==='duncan'),p=B.units.find(u=>u.def.id==='paul'),e=B.units.find(u=>u.side==='B');
+ startTurn(B,d);setAtreidesCover(B,d,p);kill(B,e,d);endTurn(B,d);assert.ok(B.wavePending);
+ assert.ok(advanceWave(B));assert.equal(B.atreides.sides.A.points,0);assert.equal(B.atreides.sides.A.cover,null);assert.ok(!p.fx.atrCover);assert.equal(B.atreides.sides.A.stats.reset,1);assert.equal(B.units.find(x=>x.def.id==='paul'),p);
+}
 function run(A,seed,enabled,level,opponents=H,opts={}){
  const team=squad(A,level),enemy=squad(opponents,level);if(opts.gl)for(const x of [...team,...enemy])if(CH[x.id].gl)x.gl=true;
  const B=createBattle(team,enemy,{seed,atreidesR3:enabled,desert:!!opts.desert});
@@ -60,7 +95,7 @@ function run(A,seed,enabled,level,opponents=H,opts={}){
  if(!B.over)console.log('TIMEOUT detail',JSON.stringify({seed,level,enabled,A,opponents,units:B.units.filter(x=>x.alive).map(x=>({id:x.def.id,hp:x.hp,maxHp:x.maxHp,shield:x.shield,fx:x.fx,cd:x.cd,tm:x.tm})),tail:B.log.slice(-12)}));
  return {winner:B.over||'timeout',turns,stats};
 }
-const aggregate=(rows)=>({n:rows.length,wins:rows.filter(x=>x.winner==='A').length,timeouts:rows.filter(x=>x.winner==='timeout').length,meanTurns:rows.reduce((a,x)=>a+x.turns,0)/rows.length,commands:rows.reduce((a,x)=>a+Object.values(x.stats?.commands||{}).reduce((b,n)=>b+n,0),0),causes:rows.reduce((a,x)=>{for(const [k,n] of Object.entries(x.stats?.causes||{}))a[k]=(a[k]||0)+n;return a;},{})});
+const aggregate=(rows)=>({n:rows.length,wins:rows.filter(x=>x.winner==='A').length,timeouts:rows.filter(x=>x.winner==='timeout').length,meanTurns:rows.reduce((a,x)=>a+x.turns,0)/rows.length,commands:rows.reduce((a,x)=>a+Object.values(x.stats?.commands||{}).reduce((b,n)=>b+n,0),0),coverPlaced:rows.reduce((a,x)=>a+(x.stats?.coverPlaced||0),0),coverTriggered:rows.reduce((a,x)=>a+(x.stats?.coverTriggered||0),0),causes:rows.reduce((a,x)=>{for(const [k,n] of Object.entries(x.stats?.causes||{}))a[k]=(a[k]||0)+n;return a;},{})});
 const reports=[];
 for(const leader of ['leto','muaddib'])for(const level of [1,5,6,7]){
  const old=[],pilot=[];
