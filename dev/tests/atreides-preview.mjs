@@ -5,7 +5,7 @@ import { createBattle,nextActor,advanceWave,hit,applyFx,validTargets,resist,kill
 import { startTurn,act,endTurn } from '../src/logic/battle/turns.js';
 import { aiPlan } from '../src/logic/battle/ai.js';
 import { CH } from '../src/data/chars.js';
-import { atreidesPreviewChoice, atreidesResolved, previewAtreidesAction, atreidesCommandOptions, atreidesSkillLines } from '../src/logic/battle/atreides-preview.js';
+import { atreidesPreviewChoice, atreidesResolved, previewAtreidesAction, atreidesCommandOptions, atreidesCoverCandidate, atreidesSkillLines } from '../src/logic/battle/atreides-preview.js';
 import { abFor,skLv,skMult } from '../src/logic/battle/skills.js';
 import { setAtreidesCover } from '../src/logic/battle/atreides.js';
 const squad=(ids,level)=>ids.map(id=>({id,lvl:50,stars:5,gear:8,sk:Object.fromEntries(['basic','special','ult','passive','leader'].map(k=>[k,Math.min(level,CH[id].z7?.includes(k)?7:6)]))}));
@@ -80,6 +80,28 @@ for(const enabled of [false,true]){
  for(const x of B.units)delete x.fx.taunt;
  B.rng=()=>.99;const hp=p.hp,shield=p.shield;startTurn(B,e);act(B,e,'basic',p.uid);endTurn(B,e);
  assert.equal(p.hp,hp);assert.equal(p.shield,shield);assert.equal(side.cover,null);assert.equal(side.stats.coverTriggered,1);assert.equal(side.points,2);
+}
+// A real forecast favors a feasible Cover over a needless taunt, not a random weak ally.
+{
+ const B=createBattle(squad(['leto','duncan','paul','jessica'],1),squad(['feyd'],1),{seed:55,atreidesR3:true});
+ const d=B.units.find(u=>u.def.id==='duncan'),p=B.units.find(u=>u.def.id==='paul'),e=B.units.find(u=>u.side==='B');
+ startTurn(B,d);d.cd.special=0;d.cd.ult=0;e.tm=990;p.tm=0;e.intent={key:'basic',target:p.uid};
+ assert.equal(atreidesCoverCandidate(B,d),p);
+ assert.equal(aiPlan(B,d).key,'special');
+ assert.equal(atreidesPreviewChoice(B,d,'special').allyUid,p.uid);
+ d.fx.taunt=2;assert.equal(atreidesCoverCandidate(B,d),null);delete d.fx.taunt;
+ e.fx.fear=1;assert.equal(atreidesCoverCandidate(B,d),null);delete e.fx.fear;
+ endTurn(B,d);
+}
+// Without a faction leader, ordinary Cover remains available, but not enhanced orders.
+{
+ const B=createBattle(squad(['jessica','duncan','paul'],1),squad(['feyd'],1),{seed:56,atreidesR3:true});
+ const d=B.units.find(u=>u.def.id==='duncan'),p=B.units.find(u=>u.def.id==='paul'),e=B.units.find(u=>u.side==='B');
+ const ops={validTargets,applyFx,hit,resist,abFor,skLv,skMult};startTurn(B,d);
+ const options=atreidesCommandOptions(B,d,'special',abFor(d,'special'),e.uid,ops);
+ assert.ok(options.some(x=>x.allyUid===p.uid&&x.cover&&!x.enhanceLegal&&!x.affordable));
+ act(B,d,'special',null,{manual:true,enhanced:false,cover:true,allyUid:p.uid});endTurn(B,d);
+ assert.equal(B.atreides.sides.A.cover.target,p.uid);assert.equal(B.atreides.sides.A.points,0);
 }
 // Raid direct bite and multiwave reset preserve finite combat and account the pool.
 {

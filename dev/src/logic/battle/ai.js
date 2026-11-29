@@ -1,6 +1,6 @@
 // logic/battle/ai.js — строки 623–653 монолита (src/app.js прохода 1). Сгенерировано tools/modularize.mjs; дальше правится вручную.
 import { bossPlan } from './raid.js';
-import { atreidesResolved } from './atreides-preview.js';
+import { atreidesResolved, atreidesCoverCandidate } from './atreides-preview.js';
 import { abFor } from './skills.js';
 import { act, endTurn, startTurn } from './turns.js';
 import { abilityReady, createBattle, living, nextActor, previewOrder, validTargets } from './engine.js';
@@ -23,7 +23,9 @@ function aiPlan(B, u) {
     return true;
   };
   if (abilityReady(B, u, 'gl')) return { key: 'gl', target: null };
-  for (const k of ['ult', 'special']) if (u.def[k] && abilityReady(B, u, k) && want(resolved(k))) { key = k; break; }
+  const tacticalCover=B.atreides&&u.def.id==='duncan'&&abilityReady(B,u,'special')&&!B.atreides.sides[u.side].cover&&atreidesCoverCandidate(B,u);
+  if(tacticalCover)key='special';
+  else for (const k of ['ult', 'special']) if (u.def[k] && abilityReady(B, u, k) && want(resolved(k))) { key = k; break; }
   const ab = resolved(key);
   let target = null;
   if (ab.tgt === 'enemy') {

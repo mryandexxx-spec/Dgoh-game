@@ -258,7 +258,7 @@ function atrUiChoices(B,u,k,ab){
  for(const o of options){
   const ally=B.units.find(x=>x.uid===o.allyUid);
   if(o.cover&&ally)rows.push({title:'Прикрыть: '+ally.def.sn,choice:{manual:true,enhanced:false,cover:true,allyUid:ally.uid},targetUid:o.targetUid});
-  rows.push({title:(ATR_COMMAND_NAMES[o.kind]||'Усиленный приказ')+(ally?' · '+ally.def.sn:''),cost:o.cost,disabled:!o.affordable,choice:{manual:true,enhanced:true,cover:o.cover,allyUid:o.allyUid||undefined},targetUid:o.targetUid});
+  if(o.enhanceLegal)rows.push({title:(ATR_COMMAND_NAMES[o.kind]||'Усиленный приказ')+(ally?' · '+ally.def.sn:''),cost:o.cost,disabled:!o.affordable,choice:{manual:true,enhanced:true,cover:o.cover,allyUid:o.allyUid||undefined},targetUid:o.targetUid});
  }
  if(ab.atrMarkedBypass)for(const t of targets.filter(x=>x.uid!==target))rows.push({title:'Ударить: '+t.def.sn,choice:{manual:true,enhanced:false},targetUid:t.uid});
  return rows;
@@ -267,14 +267,14 @@ function openAtreidesCommand(u,k,ab){
  const B=BT.B, rows=atrUiChoices(B,u,k,ab);
  if(rows.length<=1)return false;
  const s=B.atreides.sides[u.side];BT.atrCommand={actor:u.uid,key:k,root:B.atreides.root?.id,rows};
- bPop('<div class="atr-command-head"><b>'+ab.n+'</b><span>Верность '+s.points+'/'+s.cap+'</span></div><div class="atr-command-grid">'+rows.map((x,i)=>'<button class="btn atr-command-choice" data-atr-choice="'+i+'" '+(x.disabled?'disabled':'')+'><span>'+x.title+'</span><small>'+(x.cost?'Верность −'+x.cost:'Без расхода')+'</small></button>').join('')+'</div>');
+ bPop('<div class="atr-command-head"><b>'+ab.n+'</b><span>'+(s.cap?'Верность '+s.points+'/'+s.cap:'Прикрытие')+'</span></div><div class="atr-command-grid">'+rows.map((x,i)=>'<button class="btn atr-command-choice" data-atr-choice="'+i+'" '+(x.disabled?'disabled':'')+'><span>'+x.title+'</span><small>'+(x.cost?'Верность −'+x.cost:'Без расхода')+'</small></button>').join('')+'</div>');
  return true;
 }
 function chooseAtreidesCommand(index){
  const B=BT?.B,u=BT?.waiting,pending=BT?.atrCommand,row=pending?.rows[index];
  if(!B?.atreides||!u||!pending||!row||row.disabled||pending.actor!==u.uid||pending.root!==B.atreides.root?.id||!abilityReady(B,u,pending.key))return false;
  const ab=atreidesResolved(B,u,pending.key,abFor(u,pending.key));
- if(row.choice.enhanced){const fresh=atreidesCommandOptions(B,u,pending.key,ab,row.targetUid,atrUiOps());if(!fresh.some(x=>x.affordable&&x.allyUid===(row.choice.allyUid||null)&&x.cover===row.choice.cover))return false;}
+ if(row.choice.enhanced||row.choice.cover){const fresh=atreidesCommandOptions(B,u,pending.key,ab,row.targetUid,atrUiOps());if(!fresh.some(x=>(!row.choice.enhanced||x.affordable)&&x.allyUid===(row.choice.allyUid||null)&&x.cover===row.choice.cover))return false;}
  if(ab.tgt==='enemy'&&!validTargets(B,u,ab).some(x=>x.uid===row.targetUid))return false;
  BT.atrCommand=null;bPopClose();doAct(u,pending.key,row.targetUid,row.choice);return true;
 }
