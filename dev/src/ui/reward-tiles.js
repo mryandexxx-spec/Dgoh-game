@@ -70,7 +70,7 @@ function battleRewardTiles(root) {
   if(count)count.textContent=grid.children.length+' позиций';
 }
 function tileize(root) {
-  const battle=root.matches?.('.br-result')?root:root.closest?.('.br-result');
+  const battle=root.matches?.('.br-result')?root:(root.closest?.('.br-result')||root.querySelector?.('.br-result'));
   if(battle)return battleRewardTiles(battle);
   for (const ul of root.querySelectorAll('ul')) {
     if (ul.dataset.tiled) continue; ul.dataset.tiled = 1;

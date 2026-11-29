@@ -19,6 +19,26 @@ try {
    await page.goto(server.url(path.basename(html)),{waitUntil:'load',timeout:75000});
    await page.waitForFunction(()=>{try{const s=start.writerLifecycle();return s.armed&&!s.blocked&&s.writer.status==='owned'&&!document.getElementById('splash');}catch{return false;}},{timeout:60000});
    const run=c=>page.evaluate(c=>(0,eval)(c),c);
+   const quantities=async(expected=null)=>{
+    const rows=await page.evaluate(()=>{
+      const list=document.querySelector('.br-rewards');
+      if(!list)return [];
+      return [...list.querySelectorAll('.br-grid .rwt')].map(t=>{
+        const q=t.querySelector('.rwq'),art=t.querySelector('.rwa'),label=t.querySelector('.rwc'),r=q.getBoundingClientRect(),ar=art.getBoundingClientRect(),lr=label.getBoundingClientRect(),tr=t.getBoundingClientRect();
+        const med=t.querySelector('.rwmed'),mr=med?.getBoundingClientRect();
+        const st=getComputedStyle(q);
+        return {key:t.dataset.info,value:q.textContent.trim().replace(/\s+/g,' '),ok:r.width>0&&r.height>0&&r.top>=ar.bottom-1&&lr.top>=r.bottom-1&&r.bottom<=tr.bottom+1&&(!mr||mr.bottom<=ar.bottom+1)&&st.visibility==='visible'&&st.display!=='none'&&Number(st.opacity)>.99};
+      });
+    });
+    assert.ok(rows.length>0&&rows.every(r=>r.ok&&/^[+×]?\d/.test(r.value)),JSON.stringify(rows));
+    if(expected)assert.deepEqual(rows.map(r=>[r.key,r.value]),expected);
+   };
+   const settledShot=async label=>{
+     // Screenshot the authored completed loot pose independently of software
+     // GPU speed. Actual natural transition and native skip are still tested.
+     await page.evaluate(()=>{for(const e of document.querySelectorAll('.br-grid .rwa,.br-grid .rwt'))for(const a of e.getAnimations({subtree:true}))if(Number.isFinite(a.effect?.getComputedTiming().endTime))a.finish();});
+     await screenshot(label);
+   };
    const layout=async()=>{
     const r=await page.evaluate(()=>{const e=document.querySelector('#battle .br-result'), box=e.querySelector('.br-settlement'),main=e.querySelector('.br-main'), footer=e.querySelector('.br-actions'), b=box.getBoundingClientRect(),m=main.getBoundingClientRect(),f=footer.getBoundingClientRect();return{phase:e.dataset.phase, main:[main.clientHeight,main.scrollHeight], inside:m.bottom<=f.top+1&&f.bottom<=b.bottom+1&&b.right<=innerWidth+1,buttons:[...footer.querySelectorAll('button')].map(e=>{const r=e.getBoundingClientRect();return r.height>=44&&r.left>=b.left&&r.right<=b.right+1&&r.bottom<=b.bottom+1&&e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))})};});
     assert.equal(r.phase,'result');assert.ok(r.inside,JSON.stringify(r));assert.ok(r.main[1]<=r.main[0]+1,JSON.stringify(r));assert.ok(r.buttons.every(Boolean),JSON.stringify(r));
@@ -40,7 +60,7 @@ try {
     await page.evaluate(()=>{for(const e of document.querySelectorAll('.br-cinema .br-star.earned .br-star-on')){const a=e.getAnimations().find(a=>a.animationName==='br-stamp');a.finish();} });
     await screenshot('stars');}
    // Natural completion is tested independently from the immediate native skip.
-   await page.waitForFunction(()=>document.querySelector('#battle .br-result')?.dataset.phase==='result',{timeout:10000});await layout();await screenshot('campaign-win');
+   await page.waitForFunction(()=>document.querySelector('#battle .br-result')?.dataset.phase==='result',{timeout:10000});await layout();await settledShot('campaign-win');await quantities();
    assert.ok(await page.$$eval('.br-grid .rwt',e=>e.length>=3));
    assert.ok(await page.$eval('.br-rewards',e=>e.querySelectorAll('.rwt').length>6||e.scrollHeight<=e.clientHeight+1),'ordinary reward list may not scroll');
    assert.equal(await run("localStorage.getItem('dune-goh-v1')"),settled);
@@ -55,13 +75,18 @@ try {
    // Render all remaining outcome presentations from committed-style receipts,
    // with no mutation of the writer, to cover small viewports and edge lists.
    for(const [label,mode,won,stars,raid] of [['one','camp',true,1,null],['two','conq',true,2,null],['trial','trial',true,3,null],['journey','journey',true,0,null],['raid','raid',false,0,{damage:124800,hp:322064,contribution:12.4,progress:.68,killed:false}],['boss','raid',true,0,{damage:124800,hp:0,contribution:12.4,progress:1,killed:true}],['many','camp',true,3,null]]){
-    await page.evaluate(({mode,won,stars,raid,label})=>{const host=document.createElement('div');host.id='battle';host.className='battle';const el=document.createElement('div');el.className='result '+(won?'won':'lost');host.appendChild(el);document.querySelector('#overlay').appendChild(host);
+    await page.evaluate(({mode,won,stars,raid,label})=>{const host=document.createElement('div');host.id='battle';host.className='battle';const el=document.createElement('div');el.className='result '+(won?'won':'lost');document.querySelector('#overlay').appendChild(host);
       const lines=['+'+amt('sol',2400),'+'+amt('pl',320),'+'+amt('cry',15),'+'+amt('folio',4),'+'+amt('seal',1)];
       if(label==='many')lines.push(...lines,...lines);
       const markup='<h3>'+(raid?.killed?'Червь повержен':'Победа')+'</h3>'+(stars?'<div class="stars">'+starStr(stars,3)+'</div>':'')+'<ul>'+lines.map(l=>'<li>'+l+'</li>').join('')+'</ul>';
       battleResultArt(el,markup,'<button class="btn go" data-leave="1">Дальше</button>',{mode,title:'Проверка результата'},won,30,raid);
+      host.appendChild(el);
     },{mode,won,stars,raid,label});
-    await skip();await layout();await screenshot(label);
+    await skip();await layout();await settledShot(label);
+    if(!raid||raid.killed){
+      const expected=[['sol','+2 400'],['pl','+320'],['cry','+15'],['folio','+4'],['seal','+1']];
+      await quantities(label==='many'?[...expected,...expected,...expected]:expected);
+    }
     if(raid&&!raid.killed){assert.ok(await page.$('.br-raid-data .br-meter'));assert.ok(await page.$eval('.br-raid-data',e=>e.scrollHeight<=e.clientHeight+1));}
     if(label==='many')assert.ok(await page.$eval('.br-rewards',e=>e.scrollHeight>e.clientHeight));
     await page.evaluate(()=>document.querySelector('#battle')?.remove());
