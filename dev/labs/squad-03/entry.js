@@ -114,7 +114,7 @@ class SquadLabStage extends Stage3D{
    let a=this.actors.get(id);
    if(!a){a=makeHuman3(CH[id],{scene:this.scene,shadows:this.shadows,pbr:true});a.def=CH[id];a.side='A';a.phase=i*.8;a.base=V3();a.face=0;this.actors.set(id,a);withCtx({scene:this.scene,shadows:null,pbr:false},()=>{a.contact=mk(bPlane(id==='baron_legend'?1.72:1.04,.78),this.contactMat,0,.012,0,false);a.contact.rotation.x=Math.PI/2;a.contact.isPickable=false;});
     for(const m of a.root.getChildMeshes()){m.metadata={...m.metadata,labId:id};m.isPickable=true;}}
-   a.root.setEnabled(true);if(!a.extent){a.base.set(0,0,0);a.face=0;poseHuman(this,a,performance.now(),0,1);const bb=a.root.getHierarchyBoundingVectors(true,m=>m.getTotalVertices()>0&&m.isEnabled());const dx=bb.max.x-bb.min.x,dy=bb.max.y-bb.min.y;const ok=Number.isFinite(dx)&&dx>.1&&dx<5&&Number.isFinite(dy)&&dy>.5&&dy<5;a.extent=ok?{width:dx,height:dy,center:(bb.max.x+bb.min.x)/2,source:'mesh'}:{width:id==='baron_legend'?1.9:1.05,height:a.h||2,center:0,source:'fallback'};}
+   a.root.setEnabled(true);if(!a.extent){a.base.set(0,0,0);a.face=0;poseHuman(this,a,performance.now(),0,1);const bb=a.root.getHierarchyBoundingVectors(true,m=>typeof m.getTotalVertices==='function'&&m.getTotalVertices()>0&&m.isEnabled());const dx=bb.max.x-bb.min.x,dy=bb.max.y-bb.min.y;const ok=Number.isFinite(dx)&&dx>.1&&dx<5&&Number.isFinite(dy)&&dy>.5&&dy<5;a.extent=ok?{width:dx,height:dy,center:(bb.max.x+bb.min.x)/2,source:'mesh'}:{width:id==='baron_legend'?1.9:1.05,height:a.h||2,center:0,source:'fallback'};}
   });this.layout();
  }
  paused(){return document.hidden;}
