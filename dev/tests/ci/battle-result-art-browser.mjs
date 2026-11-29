@@ -18,20 +18,21 @@ try {
    await page.goto(server.url(path.basename(html)),{waitUntil:'load',timeout:75000});
    await page.waitForFunction(()=>{try{const s=start.writerLifecycle();return s.armed&&!s.blocked&&s.writer.status==='owned'&&!document.getElementById('splash');}catch{return false;}},{timeout:60000});
    const run=c=>page.evaluate(c=>(0,eval)(c),c);
-   const screenshot=label=>page.screenshot({path:path.join(out,w+'-'+label+'.png')});
+   const screenshot=async label=>{await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:path.join(out,w+'-'+label+'.png')});};
    const layout=async()=>{
-    const r=await page.evaluate(()=>{const e=document.querySelector('#battle .br-result'), box=e.querySelector('.br-settlement'),main=e.querySelector('.br-main'), footer=e.querySelector('.br-actions'), b=box.getBoundingClientRect(),m=main.getBoundingClientRect(),f=footer.getBoundingClientRect();return{phase:e.dataset.phase, main:[main.clientHeight,main.scrollHeight], inside:m.bottom<=f.top+1&&f.bottom<=b.bottom+1&&b.right<=innerWidth+1,buttons:[...footer.querySelectorAll('button')].map(e=>{const r=e.getBoundingClientRect();return r.height>=44&&r.left>=b.left&&r.right<=b.right+1&&r.bottom<=b.bottom+1})};});
+    const r=await page.evaluate(()=>{const e=document.querySelector('#battle .br-result'), box=e.querySelector('.br-settlement'),main=e.querySelector('.br-main'), footer=e.querySelector('.br-actions'), b=box.getBoundingClientRect(),m=main.getBoundingClientRect(),f=footer.getBoundingClientRect();return{phase:e.dataset.phase, main:[main.clientHeight,main.scrollHeight], inside:m.bottom<=f.top+1&&f.bottom<=b.bottom+1&&b.right<=innerWidth+1,buttons:[...footer.querySelectorAll('button')].map(e=>{const r=e.getBoundingClientRect();return r.height>=44&&r.left>=b.left&&r.right<=b.right+1&&r.bottom<=b.bottom+1&&e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))})};});
     assert.equal(r.phase,'result');assert.ok(r.inside,JSON.stringify(r));assert.ok(r.main[1]<=r.main[0]+1,JSON.stringify(r));assert.ok(r.buttons.every(Boolean),JSON.stringify(r));
    };
-   const skip=async()=>{if(await page.$eval('#battle .br-result',e=>e.dataset.phase)==='cinema'){const p=await page.$eval('.br-skip',b=>{const r=b.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2};});await page.touchscreen.tap(p.x,p.y);}await page.waitForFunction(()=>document.querySelector('#battle .br-result')?.dataset.phase==='result');};
+   const skip=async()=>{if(await page.$eval('#battle .br-result',e=>e.dataset.phase)==='cinema'){const p=await page.$eval('.br-skip',b=>{const r=b.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2};});assert.ok(await page.evaluate(({x,y})=>!!document.elementFromPoint(x,y)?.closest('.br-skip'),p),'skip must be the actual topmost control');await page.touchscreen.tap(p.x,p.y);}await page.waitForFunction(()=>document.querySelector('#battle .br-result')?.dataset.phase==='result');};
    // Actual campaign battle with verified writer; do not mock reward calls.
-   await run("closeInfo(true);closeOverlay();set_view('camp');render();startBattle(3);");
+   await run("closeInfo(true);closeOverlay();S.skipDlg=true;set_view('camp');render();startBattle(3);");
    await page.waitForFunction(()=>!!BT?.B&&!BT.done,{timeout:60000});
+   assert.equal(await page.$('#battle .dlgwrap'),null,'fixture must enter actual combat before settlement');
    await run("BT.B.over='A';finish()");
    await page.waitForSelector('#battle .br-result');
    assert.ok(await run("BT.done && loadSave.writer.check().ok"));
    const settled=await run("localStorage.getItem('dune-goh-v1')");
-   if(gfx==='med'){assert.equal(await page.$eval('.br-result',e=>e.dataset.phase),'cinema');assert.equal(await page.$$eval('.br-cinema .br-star.earned',e=>e.length),3);await screenshot('stars');}
+   if(gfx==='med'){assert.equal(await page.$eval('.br-result',e=>e.dataset.phase),'cinema');assert.equal(await page.$$eval('.br-cinema .br-star.earned',e=>e.length),3);await page.waitForFunction(()=>[...document.querySelectorAll('.br-cinema .br-star.earned .br-star-on')].every(e=>Number(getComputedStyle(e).opacity)>.9),{timeout:2200});await screenshot('stars');}
    await skip();await layout();await screenshot('campaign-win');
    assert.ok(await page.$$eval('.br-grid .rwt',e=>e.length>=3));
    assert.ok(await page.$eval('.br-rewards',e=>e.querySelectorAll('.rwt').length>6||e.scrollHeight<=e.clientHeight+1),'ordinary reward list may not scroll');
@@ -39,6 +40,7 @@ try {
    await run("finish()");assert.equal(await run("localStorage.getItem('dune-goh-v1')"),settled);
    await run("leaveBattle();startBattle(3)");
    await page.waitForFunction(()=>!!BT?.B&&!BT.done,{timeout:60000});
+   assert.equal(await page.$('#battle .dlgwrap'),null,'no pending story dialog');
    await run("BT.B.over='B';finish()");
    await page.waitForSelector('#battle .br-result[data-tone=loss]');await skip();await layout();await screenshot('loss');
    assert.ok(await page.$('.br-refund'));
