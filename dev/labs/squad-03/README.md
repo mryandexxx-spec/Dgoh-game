@@ -17,3 +17,6 @@ Disparity in artistic quality of existing hero models is explicitly out of scope
 
 ## R4
 R3 green both viewports, real mesh touch PASS. Art rejected: rightmost actor clipped, flat bright floor, missing power hierarchy. R4 brings outer actors inward/deeper, adds shared contact shadow and warmer physical terrace; header shows actual unitPower from read-only level 85 fixture for both sides, leader and enemy dialogs use existing hero data. No real encounter or game save. No changes to character models. Verify new screenshots and functional regression; no deploy.
+
+## R5
+R4 green but art rejected: overlap, seam, B unused, dense roster and basic dialogs. R5 measures mesh extents in initial pose (fallback explicitly reported), lays out staggered positions with projected width and label gaps, adjusts camera distance independently for A/B, adds sandstone 3D loggia framing the existing distant art, rebalances lights, uses larger two-column roster and dossier/ability panels. The extents are a framing heuristic, not exact animated silhouettes; visual review still mandatory. Tests assert measured extents, separated labels and closer B camera, plus existing touch and power checks. No model changes, main unchanged.
