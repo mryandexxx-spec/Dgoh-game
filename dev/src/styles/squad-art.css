@@ -66,3 +66,11 @@
 
 /* Do not let scroll anchoring reposition a freshly rebuilt hero catalog. */
 #sq-art .rgrid{overflow-anchor:none;scroll-behavior:auto;overscroll-behavior:contain}
+
+/* R4: disjoint selection and detail controls; do not activate the old timer-based .sqcard gesture. */
+#sq-art .sq-entry{position:relative;min-width:0;min-height:0;isolation:isolate}
+#sq-art .sq-entry[hidden]{display:none!important}
+#sq-art .sq-entry .sq-roster-card{width:100%;height:100%;margin:0;touch-action:pan-y}
+#sq-art .sq-entry .sq-card-info{position:absolute;z-index:5;right:2px;bottom:2px;width:28px;height:28px;padding:0;display:grid;place-items:center;font-size:17px;line-height:1;border:1px solid #806a47;background:#201e19f2;color:#f3e4ca;border-radius:4px}
+#sq-art .sq-entry :is(.nm,.sq-roster-value){right:31px!important;text-align:center}
+#sq-art .sq-detail-title{font-size:11px;color:#d7b57d}
