@@ -1,5 +1,6 @@
 // Isolated visual lab; copied into src only in the disposable CI build.
 import { B3, loadB3 } from './render3d/base.js';
+import { buildEnv } from './render3d/env/build-env.js';
 import { Stage3D } from './render3d/scenes/base-scene.js';
 import { makeHuman3 } from './render3d/characters/procedural.js';
 import { poseHuman } from './render3d/characters/pose-generic.js';
@@ -16,14 +17,14 @@ import { unitPower } from './logic/battle/stats.js';
 const initial=['muaddib','duncan','baron','jessica','baron_legend'];
 const pool=[...initial,'leto','paul','stilgar','chani','gurney','mohiam','feyd'].filter(id=>CH[id]);
 const selected=initial.filter(id=>CH[id]);
-const positions=[[0,.72],[-1.05,-.76],[1.05,-.76],[-2.20,-.26],[2.20,-.26]];
+const positions=[[0,.85],[-1.05,-.88],[1.05,-.88],[-2.20,-.18],[2.20,-.18]];
 const visualOrder=[3,1,0,2,4];
 const css=`
 #squad-lab{position:fixed;inset:0;z-index:99999;background:#201e19;color:#f7f1e8;font:400 12px 'Dune Inter',Arial,sans-serif;display:grid;grid-template-rows:44px minmax(0,1fr);overflow:hidden;padding:0;box-sizing:border-box}
 #squad-lab *{box-sizing:border-box}#squad-lab button{font:inherit;color:#f3e4ca;cursor:pointer;touch-action:manipulation;min-width:0;background:linear-gradient(180deg,#454035,#28241d);border:1px solid #806a47;border-radius:3px}
 #squad-lab header{display:flex;align-items:center;gap:12px;padding:0 10px;background:linear-gradient(90deg,#22231e,#2e2a21);border-bottom:1px solid #806a47}
 #squad-lab h1{font:400 24px/1 Georgia,serif;margin:0;color:#f3e4ca;white-space:nowrap}#squad-lab .stamp{margin-left:auto;font-size:9px;color:#c4beb2;white-space:nowrap}
-#squad-lab .body{display:grid;grid-template-columns:clamp(170px,27%,258px) minmax(0,1fr);min-height:0;overflow:hidden}#squad-lab.fold .body{grid-template-columns:1fr}#squad-lab.fold aside{display:none}
+#squad-lab .body{display:grid;grid-template-columns:clamp(166px,25%,250px) minmax(0,1fr);min-height:0;overflow:hidden}#squad-lab.fold .body{grid-template-columns:1fr}#squad-lab.fold aside{display:none}
 #squad-lab aside{display:grid;grid-template-rows:44px 35px minmax(0,1fr);min-height:0;min-width:0;padding:0 8px 8px;background:linear-gradient(120deg,#514a39,#24231e 35%,#5e5440 87%,#282820);border-right:1px solid #806a47}
 #squad-lab .catalog-head{display:flex;align-items:center;justify-content:space-between;font-size:15px;color:#f3e4ca;border-bottom:1px solid #806a47}#squad-lab .catalog-head button{width:44px;height:36px;font-size:23px}
 #squad-lab .search{width:100%;margin:4px 0;background:#201e19;color:#f7f1e8;border:1px solid #806a47;border-radius:3px;padding:0 7px;font:inherit}
@@ -39,7 +40,7 @@ const css=`
 #squad-lab .pow{display:grid;color:#d8cbb5;font-size:10px;text-shadow:0 1px 3px #000}#squad-lab .pow b{color:#f3e4ca;font-size:22px;font-weight:650}#squad-lab .spacer{flex:1}
 #squad-lab .go{background:var(--lab-primary) center/100% 100% no-repeat;color:#211d16;font-weight:650;font-size:15px;min-width:116px;border:0}#squad-lab .go:disabled{opacity:1;cursor:default}#squad-lab .metric{display:grid;min-width:0;gap:1px;color:#c4beb2;font-size:9px;white-space:nowrap}#squad-lab .metric b{font:650 17px/1 'Dune Inter',Arial,sans-serif;color:#f3e4ca;font-variant-numeric:tabular-nums}#squad-lab .metric.enemy b{color:#e4b7a1}#squad-lab .metric+.metric{border-left:1px solid #806a4777;padding-left:9px}#squad-lab .metrics{margin-left:auto;display:flex;gap:10px;align-items:center}#squad-lab .metrics button{min-height:36px;padding:0 10px}#squad-lab .stamp{margin-left:0}#squad-lab .leader-action{display:grid;gap:1px;text-align:left;max-width:145px;min-width:0;overflow:hidden}#squad-lab .leader-action small{color:#c4beb2;font-size:9px}#squad-lab .leader-action b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:#f3e4ca}#squad-lab .count-chip{font-size:10px;color:#f3e4ca;align-self:center;text-shadow:0 1px 3px #000}
 #squad-lab .labels{position:absolute;inset:0;pointer-events:none;z-index:1}#squad-lab .tag{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;font-size:10px;white-space:normal;line-height:1.12;max-width:115px;min-height:23px;overflow:hidden;text-align:center;padding:3px 4px;background:linear-gradient(180deg,#302b22bb,#201e19e8);border:0;border-bottom:1px solid #806a47;border-radius:0;text-shadow:0 1px 2px #000}
-#squad-lab .tag.lead{color:#f3d9a6;border-color:#d7b57d;font-weight:650;background:linear-gradient(180deg,#564530e6,#201e19e6)}
+#squad-lab .tag{letter-spacing:0;text-transform:none;font-family:'Dune Inter',Arial,sans-serif;overflow-wrap:anywhere;max-width:none}#squad-lab .tag.lead{color:#f3d9a6;border-color:#d7b57d;font-weight:650;background:linear-gradient(180deg,#564530e6,#201e19e6)}
 #squad-lab .status[hidden]{display:none!important}#squad-lab .status{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);padding:12px;background:#201e19;color:#f3e4ca;z-index:4}
 #squad-lab dialog{color:#f7f1e8;background:linear-gradient(120deg,#514a39,#24231e 35%,#3b3427 87%,#282820);border:1px solid #ad9262;border-radius:7px;width:min(560px,92%);max-height:90%;padding:0;box-shadow:inset 0 0 0 3px #201e19,0 8px 22px #0009;overflow:auto}#squad-lab .dhead{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(90deg,#22231e,#2e2a21);border-bottom:1px solid #806a47;padding:10px 14px;gap:8px}#squad-lab .dhead h2{margin:0}#squad-lab .dhead button{font-size:23px;margin:0;width:40px;padding:0}#squad-lab .dbody{padding:10px 14px;display:grid;gap:8px}#squad-lab .dbody p{margin:0;line-height:1.4}#squad-lab .dfoot{display:flex;justify-content:flex-end;border-top:1px solid #806a47;padding:6px 12px}#squad-lab .dfoot button{background:var(--lab-primary) center/100% 100% no-repeat;border:0;color:#211d16;min-width:100px;font-weight:650}#squad-lab .dossier{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;background:#201e19;border-block:1px solid #806a47}#squad-lab .dossier .hero-cell{position:relative;display:grid;grid-template-rows:80px auto auto;gap:2px;text-align:center;min-width:0;padding:4px 2px;background:var(--lab-niche) center/100% 100% no-repeat;--r5-s:68px}#squad-lab .dossier .hero-cell .hpt{position:absolute;inset:4px 0 auto;height:76px;width:100%;--s:66px}#squad-lab .dossier .hero-cell .nm{grid-row:2;font-size:11px;line-height:1.1}#squad-lab .dossier .hero-cell .value{grid-row:3;color:#e0c49b;font-size:11px;font-weight:650}#squad-lab .ability{padding:10px 12px;background:#201e19;border-left:3px solid #b29b6e}#squad-lab .ability h3{margin:0 0 6px;color:#f3e4ca;font-size:15px}#squad-lab .lead-options{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}#squad-lab .lead-options button{margin:0;padding:5px 3px;white-space:normal;font-size:10px}#squad-lab .lead-options button[aria-pressed=true]{border-color:#d7b57d;background:#655538}
 #squad-lab dialog::backdrop{background:#14130eaa}#squad-lab dialog button{min-height:42px;padding:0 10px;margin:3px}#squad-lab dialog h2{font:400 23px/1 Georgia,serif;margin:0 0 12px;color:#f3e4ca}
@@ -83,27 +84,24 @@ class SquadLabStage extends Stage3D{
   super({cls:'lab-canvas',kind:'hero'});this.actors=new Map();this.showcase=true;this.motionClip='Long_Breathe_and_Look_Around';this.labStart=performance.now();const S=this.scene;
   S.clearColor=new B3.Color4(.48,.40,.31,1);S._maxL=4;
   if(ENV_HDR){try{S.environmentTexture=B3.CubeTexture.CreateFromPrefilteredData(ENV_HDR,S);S.environmentIntensity=.45;}catch(e){console.warn(e);}}
-  const hemi=new B3.HemisphericLight('fill',V3(0,1,0),S);hemi.intensity=.50;hemi.diffuse=col3('#d5c4aa');hemi.groundColor=col3('#40332a');
-  const key=new B3.DirectionalLight('key',V3(-.5,-.8,-.6),S);key.position=V3(5,8,7);key.intensity=2.6;key.diffuse=col3('#ffe2b8');
-  key.autoUpdateExtends=false;key.orthoLeft=-7;key.orthoRight=7;key.orthoTop=6;key.orthoBottom=-6;key.shadowMinZ=.5;key.shadowMaxZ=25;
-  const rim=new B3.DirectionalLight('rim',V3(.35,-.3,1),S);rim.intensity=1.65;rim.diffuse=col3('#e9c9a0');
-  this.shadows=new B3.ShadowGenerator(1024,key);this.shadows.bias=.0007;this.shadows.normalBias=.018;this.shadows.usePercentageCloserFiltering=this.engine.webGLVersion>=2;
+  // Reuse the production terrain, sky, rock props and sunlight, not an image plane.
+  buildEnv(this,'canyon',true,{scene:S,shadows:null,pbr:false});
+  const hemi=S.lights.find(l=>l instanceof B3.HemisphericLight);hemi.intensity=.68;hemi.diffuse=col3('#e2c3a0');hemi.groundColor=col3('#443124');
+  const key=this.sun;key.direction=V3(-.45,-.75,-.55).normalize();key.position=V3(6,10,8);key.intensity=2.1;key.diffuse=col3('#ffe2b8');key.orthoLeft=-8;key.orthoRight=8;key.orthoTop=7;key.orthoBottom=-7;key.shadowMinZ=.1;key.shadowMaxZ=30;
+  const rim=new B3.DirectionalLight('rim',V3(.35,-.3,1),S);rim.intensity=1.5;rim.diffuse=col3('#e9c9a0');
+  this.shadows.bias=.0007;this.shadows.normalBias=.018;
   withCtx({scene:S,shadows:null,pbr:true},()=>{
    const stone=mat3('#82694d',{roughness:.91,noSheen:true});stone.albedoTexture=dynTex(groundCanvas('sand'),4,false);
-   const floor=mk(bBox(30,.14,32),stone,0,-.08,-7,false);floor.receiveShadows=true;floor.isPickable=false;
+   const floor=mk(bBox(15,.20,9),stone,0,-.055,0,false);floor.receiveShadows=true;floor.isPickable=false;
    const walls=mat3('#6e523b',{roughness:.94,noSheen:true});walls.albedoTexture=stone.albedoTexture;
    const trim=mat3('#514135',{roughness:.85,noSheen:true});
-   // Real sandstone loggia: the art plate is a distant view THROUGH the opening, not the room floor.
-   for(const x of [-4.6,4.6]){mk(bBox(.85,5.6,1.35),walls,x,2.8,-3.9,false);mk(bBox(1.15,.24,1.6),trim,x,.12,-3.9,false);mk(bBox(1.08,.22,1.6),trim,x,4.75,-3.9,false);}
-   mk(bBox(12,.65,1.35),walls,0,5.35,-3.9,false);
-   for(const x of [-6.0,6.0])mk(bBox(2.0,5.6,4.2),walls,x,2.8,-5.1,false);
-   mk(bBox(14,.46,.32),walls,0,.23,-7.0,false);mk(bBox(14,.09,.46),trim,0,.49,-7.0,false);
+   // Low physical terrace edge; keep the horizon open.
+   mk(bBox(15,.22,1.2),walls,0,-.09,-4.75,false);mk(bBox(15,.13,.8),trim,0,-.12,-5.65,false);
+   for(const x of [-6.9,6.9]){mk(bBox(.8,.40,2.5),walls,x,.20,-3.0,false);mk(bBox(.94,.10,2.65),trim,x,.44,-3.0,false);}
    const shadowTex=dynTex(glowCanvas(),0,true);const shadowMat=this.contactMat=basic3('#000000',{alpha:.48,double:true});shadowMat.opacityTexture=shadowTex;shadowMat.disableDepthWrite=true;shadowMat.zOffset=-2;
-   const art=basic3('#000000',{fog:false,double:true});const url=assetUrl('img/hero-factions/frem.webp');if(!url)throw Error('Missing approved background');
-   const plate=this.plate=mk(bPlane(1,1),art,0,2.5,-10,false);plate.isPickable=false;plate.billboardMode=B3.Mesh.BILLBOARDMODE_ALL;
-   const tex=this.plateTex=new B3.Texture(url,S,false,true,B3.Texture.TRILINEAR_SAMPLINGMODE);tex.wrapU=tex.wrapV=B3.Texture.CLAMP_ADDRESSMODE;art.emissiveTexture=tex;
+   // No billboard/image foreground or background: existing terrain provides depth.
   });
-  this.look({bloomW:.04,bloomT:1.4,exposure:1.12,vig:.85,glow:0});if(this.glow&&this.plate)this.glow.addExcludedMesh(this.plate);
+  this.look({bloomW:.04,bloomT:1.4,exposure:1.10,vig:.75,glow:0});if(this.glow){this.glow.addExcludedMesh(this.sky);this.glow.addExcludedMesh(this.ground);}
   this.camera.fov=.65;
   this.attach(host,true);
   this.cv.addEventListener('click',e=>{if(!this.isCur())return;const r=this.cv.getBoundingClientRect();const hit=S.pick(e.clientX-r.left,e.clientY-r.top,m=>!!m.metadata?.labId&&m.isEnabled());if(hit?.hit)remove(hit.pickedMesh.metadata.labId);});
@@ -119,10 +117,9 @@ class SquadLabStage extends Stage3D{
  }
  paused(){return document.hidden;}
  idleMode(){return 'idle';}
- onResize(){this.layout();this.fitPlate();}
- layout(){const E=this.engine,w=Math.max(1,E.getRenderWidth()),h=Math.max(1,E.getRenderHeight()),ar=w/h,fold=root.classList.contains('fold'),tan=Math.tan(this.camera.fov/2);const order=visualOrder.filter(i=>i<selected.length),actors=order.map(i=>({i,a:this.actors.get(selected[i])})).filter(v=>v.a?.extent);if(!actors.length){this.camera.position.set(0,1.4,5.3);this.camera.setTarget(V3(0,1,0));return;}const target=fold?.90:.92;const depth=i=>positions[i][1];const widthAt=(v,d)=>Math.max((v.a.extent.width+.09)/(2*tan*ar*(d-depth(v.i))),Math.min(.17,64/w));const total=d=>actors.reduce((s,v)=>s+widthAt(v,d),0)+Math.max(0,actors.length-1)*.025;let dist=fold?3.9:4.7;const maxHeight= Math.max(...actors.map(v=>v.a.extent.height));dist=Math.max(dist,maxHeight/(2*tan*(fold?.79:.70))+.65);for(let n=0;n<100&&total(dist)>target;n++)dist+=.10;this.camera.position.set(0,1.38,dist);this.camera.setTarget(V3(0,1.06,0));const span=total(dist);let edge=.5-span/2;for(const v of actors){const width=widthAt(v,dist),cx=edge+width/2;edge+=width+.025;const x=(cx-.5)*2*tan*ar*(dist-depth(v.i))-v.a.extent.center;v.a.base.set(x,0,depth(v.i));v.a.face=0;v.a.root.position.copyFrom(v.a.base);v.a.labelX=cx;v.a.labelWidth=Math.max(42,width*w-4);if(v.a.contact){v.a.contact.position.set(x,.012,depth(v.i));v.a.contact.setEnabled(true);}}this.layoutInfo={distance:dist,span,fold,width:w,height:h,actors:actors.map(v=>({id:v.a.def.id,extent:v.a.extent,center:v.a.labelX,width:v.a.labelWidth}))};}
- fitPlate(){if(!this.plate)return;const ar=this.engine.getRenderWidth()/Math.max(1,this.engine.getRenderHeight()), h=2*(this.camera.position.z+10)*Math.tan(this.camera.fov/2)*1.13, size=this.plateTex.getSize(), texAr=size.width/Math.max(1,size.height)||1;const height=Math.max(h,h*ar/texAr);this.plate.scaling.set(height*texAr,height,1);this.plate.position.y=2.05;}
- tick(now,t){if(!this.camera)return;this.fitPlate();
+ onResize(){this.layout();}
+ layout(){const E=this.engine,w=Math.max(1,E.getRenderWidth()),h=Math.max(1,E.getRenderHeight()),ar=w/h,fold=root.classList.contains('fold'),tan=Math.tan(this.camera.fov/2);const order=visualOrder.filter(i=>i<selected.length),actors=order.map(i=>({i,a:this.actors.get(selected[i])})).filter(v=>v.a?.extent);if(!actors.length){this.camera.position.set(0,1.4,5.3);this.camera.setTarget(V3(0,1,0));return;}const target=fold?.87:.89;const depth=i=>positions[i][1]-(i>0&&this.actors.get(selected[i])?.extent.width>1.45?.50:0);const widthAt=(v,d)=>{const ex=v.a.extent;const dynamicPad=ex.width>1.45?1.26:1.10;return Math.max((ex.width*dynamicPad+.09)/(2*tan*ar*Math.max(1,d-depth(v.i)-.15)),Math.min(.17,64/w));};const total=d=>actors.reduce((s,v)=>s+widthAt(v,d),0)+Math.max(0,actors.length-1)*.025;let dist=fold?3.9:4.7;const maxHeight= Math.max(...actors.map(v=>v.a.extent.height));dist=Math.max(dist,maxHeight/(2*tan*(fold?.79:.70))+.65);for(let n=0;n<100&&total(dist)>target;n++)dist+=.10;this.camera.position.set(0,1.38,dist);this.camera.setTarget(V3(0,1.06,0));const span=total(dist);let edge=.5-span/2;for(const v of actors){const width=widthAt(v,dist),cx=edge+width/2;edge+=width+.025;const x=(cx-.5)*2*tan*ar*(dist-depth(v.i))-v.a.extent.center;v.a.base.set(x,.045,depth(v.i));v.a.face=0;v.a.root.position.copyFrom(v.a.base);v.a.labelX=cx;v.a.labelWidth=Math.max(42,width*w-5);if(v.a.contact){v.a.contact.position.set(x,.052,depth(v.i));v.a.contact.setEnabled(true);}}this.layoutInfo={distance:dist,span,fold,width:w,height:h,actors:actors.map(v=>({id:v.a.def.id,extent:v.a.extent,center:v.a.labelX,width:v.a.labelWidth}))};}
+ tick(now,t){if(!this.camera)return;
   selected.forEach(id=>{const a=this.actors.get(id);if(a)poseHuman(this,a,now,(now-this.labStart)/1000,1);});
  }
  post(){const E=this.engine,S=this.scene,vp=this.camera.viewport.toGlobal(E.getRenderWidth(),E.getRenderHeight());

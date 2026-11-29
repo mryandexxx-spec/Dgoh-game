@@ -21,7 +21,7 @@ try{
  const info=await page.evaluate(()=>window.__squadLab.inspect());
  const fullPower=await page.$eval('#lab-power',e=>e.textContent);assert.ok(/[0-9]/.test(fullPower));assert.ok(await page.$eval('#lab-enemy-power',e=>/[0-9]/.test(e.textContent)));
  assert.equal(await page.$eval('#squad-lab h1',e=>e.textContent),'Подготовка к бою');assert.equal(await page.$('#squad-lab .status'),null);
- assert.equal(info.actors.length,5);assert.equal(info.canvas,1);
+ assert.equal(info.actors.length,5);assert.equal(info.canvas,1);assert.ok(await page.evaluate(()=>!!window.__squadLab.stage.ground&&!!window.__squadLab.stage.sky&&!window.__squadLab.stage.plate),'production 3D terrain and sky, no art plate');
  assert.ok(info.actors.every(a=>a.meshes>0));assert.equal(info.actors.filter(a=>a.authored).length,4,'authored model count');
  assert.ok(info.actors[0].position[2]>info.actors[1].position[2]);
  assert.ok(info.layout.actors.every(a=>a.extent.source==='mesh'),'mesh extents measured');

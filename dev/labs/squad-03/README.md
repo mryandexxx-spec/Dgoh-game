@@ -20,3 +20,6 @@ R3 green both viewports, real mesh touch PASS. Art rejected: rightmost actor cli
 
 ## R5
 R4 green but art rejected: overlap, seam, B unused, dense roster and basic dialogs. R5 measures mesh extents in initial pose (fallback explicitly reported), lays out staggered positions with projected width and label gaps, adjusts camera distance independently for A/B, adds sandstone 3D loggia framing the existing distant art, rebalances lights, uses larger two-column roster and dossier/ability panels. The extents are a framing heuristic, not exact animated silhouettes; visual review still mandatory. Tests assert measured extents, separated labels and closer B camera, plus existing touch and power checks. No model changes, main unchanged.
+
+## R6 alternative scene
+R5.1 green; 844/667 screenshots reviewed, labels separated and B camera closer. Still visually clipped broad coat and a picture-like loggia. R6 reuses production canyon terrain, sky, props, lighting and shadows via buildEnv, adds a low physical sandstone terrace, eliminates the image plate, reserves dynamic-width padding and pushes wide nonleader figures deeper, and slightly widens stage. This is a bounded visual alternative; R5.1 remains a fallback. Model assets unchanged; exact animated silhouette fit not guaranteed, evaluate real frames. No main merge/deploy.
