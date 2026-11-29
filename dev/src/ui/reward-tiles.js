@@ -51,11 +51,13 @@ function battleRewardTiles(root) {
         const label=txt.replace(/^\+\s*[\d≈–\-.,\s]+/,'').trim();
         if(label)tile.querySelector('.rwc').textContent=label;
       } else if(e.kind==='seal')tile.querySelector('.rwc').textContent='Печать Ландсраада';
+      if(e.kind==='shard'&&/присоединяется|открыт/i.test(txt))tile.setAttribute('aria-label',txt);
       if(e.kind!=='shard'&&e.kind!=='frag')tile.querySelector('.rwq').textContent='+'+e.q;
       grid.appendChild(tile);
     }
     // First-clear, conversion, hero unlock, etc. must not disappear as text.
-    if(/первые 3★|персонаж открыт|присоединяется|\(повтор\)/i.test(txt))li.classList.add('br-receipt-note');
+    // The first-three-star bonus has its own footer and unlock its badge.
+    if(/\(повтор\)/i.test(txt))li.classList.add('br-receipt-note');
     else li.remove();
   }
   for(const ul of [...list.querySelectorAll('ul')])if(!ul.children.length)ul.remove();
@@ -68,7 +70,8 @@ function battleRewardTiles(root) {
   if(count)count.textContent=grid.children.length+' позиций';
 }
 function tileize(root) {
-  if(root.matches?.('.br-result'))return battleRewardTiles(root);
+  const battle=root.matches?.('.br-result')?root:root.closest?.('.br-result');
+  if(battle)return battleRewardTiles(battle);
   for (const ul of root.querySelectorAll('ul')) {
     if (ul.dataset.tiled) continue; ul.dataset.tiled = 1;
     const tiles = [];

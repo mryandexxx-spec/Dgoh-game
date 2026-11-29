@@ -233,7 +233,7 @@ for (const [token,name] of [
   styles=styles.replace(token,()=>asset.pwa);
 }
 for (const [token,name] of [
-  ['__BR_STAR__','ui/battle-result/star.webp'],['__BR_SLAB__','ui/shop/slab.png'],
+  ['__BR_STAR__','ui/battle-result/star.webp'],['__BR_FEAT__','ui/conquest/icon-feat.webp'],['__BR_SLAB__','ui/shop/slab.png'],
   ['__BR_SOL__','ui/shop/sol.png'],['__BR_PRIMARY__','ui/shop/button-primary.png'],
   ...['core','lens','frame','fitting','lining','seal'].map(p=>['__BR_PART_'+p.toUpperCase()+'__','ui/shop/postrelease/part-'+p+'.webp']),
 ]) {

@@ -1,6 +1,6 @@
 
 /* GLOBAL-REWORK/BATTLE-RESULTS R3.1; only live battle settlements, never GE2/shop. */
-#battle .br-result{--br-star:url('__BR_STAR__');--br-slab:url('__BR_SLAB__');--br-primary:url('__BR_PRIMARY__');--br-sol:url('__BR_SOL__');--br-part-core:url('__BR_PART_CORE__');--br-part-lens:url('__BR_PART_LENS__');--br-part-frame:url('__BR_PART_FRAME__');--br-part-fitting:url('__BR_PART_FITTING__');--br-part-lining:url('__BR_PART_LINING__');--br-part-seal:url('__BR_PART_SEAL__');position:fixed;inset:0;display:block;padding:0;overflow:hidden;background:none;color:#f7f1e8;font:400 14px 'Dune Inter',Inter,Arial,sans-serif;isolation:isolate;z-index:45}
+#battle .br-result{--br-star:url('__BR_STAR__');--br-feat:url('__BR_FEAT__');--br-slab:url('__BR_SLAB__');--br-primary:url('__BR_PRIMARY__');--br-sol:url('__BR_SOL__');--br-part-core:url('__BR_PART_CORE__');--br-part-lens:url('__BR_PART_LENS__');--br-part-frame:url('__BR_PART_FRAME__');--br-part-fitting:url('__BR_PART_FITTING__');--br-part-lining:url('__BR_PART_LINING__');--br-part-seal:url('__BR_PART_SEAL__');position:fixed;inset:0;display:block;padding:0;overflow:hidden;background:none;color:#f7f1e8;font:400 14px 'Dune Inter',Inter,Arial,sans-serif;isolation:isolate;z-index:45}
 #battle .br-result [hidden]{display:none!important}
 #battle:is(.squad3d,.raid3d):has(.br-result) .bwrap{visibility:hidden;pointer-events:none}
 #battle .br-result .br-cinema{position:absolute;inset:0;display:grid;grid-template-rows:minmax(56px,25%) minmax(0,1fr) 64px;align-items:center;text-align:center;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:radial-gradient(ellipse at 50% 40%,#1a170a0a 10%,#11120fd9 86%),linear-gradient(0deg,#11120fe6,transparent 52%,#14140eb8);overflow:hidden}
@@ -104,3 +104,20 @@
 @media(max-width:540px){#battle .br-result .br-grid{grid-template-columns:repeat(3,minmax(0,1fr))}#battle .br-result .br-actions{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}#battle .br-result .br-settlement{grid-template-rows:72px minmax(0,1fr) auto}#battle .br-result .br-raid,#battle .br-result .br-loss{grid-template-columns:1fr}}
 #battle .br-result.br-low *,#battle .br-result.br-low *:before,#battle .br-result.br-low *:after{animation:none!important;transition:none!important}
 @media(prefers-reduced-motion:reduce){#battle .br-result *,#battle .br-result *:before,#battle .br-result *:after{animation:none!important;transition:none!important}}
+
+/* Existing real arena stays visible, no second renderer or camera allocation.
+   The short optical push-in obeys the player's existing camera preference. */
+#battle:has(.br-result.br-camera[data-phase=cinema]) > #bgc{animation:br-camera 2.35s ease-out both;transform-origin:50% 54%}
+@keyframes br-camera{from{transform:scale(1)}to{transform:scale(1.055)}}
+@media(prefers-reduced-motion:reduce){#battle:has(.br-result.br-camera[data-phase=cinema]) > #bgc{animation:none!important}}
+#battle .br-result .br-feat-medal,#battle .br-result .br-emblem{background-image:var(--br-feat)}
+#battle .br-result .br-worm-medal{background:none;filter:none}
+#battle .br-result .br-worm-medal .wormbadge{height:48px;width:48px;margin:0}
+#battle .br-result .br-worm-medal .wormbadge svg{width:100%;height:100%}
+#battle .br-result[data-tone=raid] .br-settlement,#battle .br-result[data-tone=loss] .br-settlement{background:linear-gradient(0deg,#201e19 0,transparent 70px,transparent calc(100% - 68px),#201e19 100%),linear-gradient(90deg,#201e1977 0%,#201e19b8 46%,#201e19 55%)}
+#battle .br-result .br-loss-scene{background:linear-gradient(0deg,#171817d9,transparent 100%)}
+#battle .br-result .br-damage{background:linear-gradient(90deg,#40392a99,transparent)}
+/* Mirror the plain right-hand edge over the purchase-only coin socket. */
+#battle .br-result[data-tone=win] .br-actions .btn.go{position:relative;isolation:isolate;background:var(--br-primary) center/100% 100% no-repeat,#d4b77f}
+#battle .br-result[data-tone=win] .br-actions .btn.go:before{content:'';position:absolute;inset:0 auto 0 0;width:17%;background:var(--br-primary) right center/588.24% 100% no-repeat;transform:scaleX(-1);mask-image:linear-gradient(to right,transparent,#000 38%);z-index:-1;pointer-events:none}
+#battle .br-result[data-tone=win] .br-actions .btn.go:active{filter:brightness(.92)}

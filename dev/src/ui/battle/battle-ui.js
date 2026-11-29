@@ -93,6 +93,7 @@ function startBattle(i) {
 }
 let LAUNCH_WAIT = false, B3_TRIED = false;
 function launch(cfg) {
+  armBattleResultAudio();
   if (cfg.mode === 'baron_legend' && (!cfg.prepared?.ok || !cfg.prepared.battle || !Number.isInteger(cfg.prepared.stageIndex))) return;
   if (cfg.mode === 'story_unlock' && (!cfg.prepared?.ok || !cfg.prepared.battle ||
       !STORY_UNLOCK_EVENTS[cfg.prepared.eventId] ||
@@ -644,6 +645,50 @@ function finish() {
   }
   return true;
 }
+// R3.1: optional original sound; no save fields, random draws or audio loop.
+let BR_AUDIO=null;
+const BR_AUDIO_NODES=new Set();
+function battleResultSoundEnabled(){try{return localStorage.getItem('dune-result-sound')==='1';}catch{return false;}}
+function armBattleResultAudio(){
+  if(!battleResultSoundEnabled()||reduceMotion())return;
+  try {
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)return;
+    if(!BR_AUDIO||BR_AUDIO.state==='closed')BR_AUDIO=new AC();
+    if(BR_AUDIO.state==='suspended')void BR_AUDIO.resume().catch(()=>{});
+  }catch{}
+}
+function stopBattleResultAudio(){
+  for(const entry of BR_AUDIO_NODES){try{entry.osc.stop();entry.osc.disconnect();entry.gain.disconnect();}catch{}}
+  BR_AUDIO_NODES.clear();
+  if(BR_AUDIO?.state==='running')void BR_AUDIO.suspend().catch(()=>{});
+}
+function toggleBattleResultSound(){
+  const enabled=!battleResultSoundEnabled();
+  try{localStorage.setItem('dune-result-sound',enabled?'1':'0');}catch{}
+  if(enabled)armBattleResultAudio();else stopBattleResultAudio();
+}
+function playBattleResultAudio(stars){
+  if(!stars||!battleResultSoundEnabled()||BR_AUDIO?.state!=='running')return;
+  try {
+    const c=BR_AUDIO,t=c.currentTime;
+    const note=(f,when,len,volume,type='sine')=>{
+      const osc=c.createOscillator(),gain=c.createGain(),entry={osc,gain};
+      osc.type=type;osc.frequency.value=f;
+      gain.gain.setValueAtTime(.0001,when);
+      gain.gain.exponentialRampToValueAtTime(volume,when+.012);
+      gain.gain.exponentialRampToValueAtTime(.0001,when+len);
+      osc.connect(gain);gain.connect(c.destination);BR_AUDIO_NODES.add(entry);
+      osc.onended=()=>{BR_AUDIO_NODES.delete(entry);osc.disconnect();gain.disconnect();};
+      osc.start(when);osc.stop(when+len+.02);
+    };
+    for(let i=0;i<stars;i++){
+      const when=t+.35+i*.47,f=[220,277.18,329.63][i];
+      note(f,when,.46,.075);note(f*2.01,when,.28,.022,'triangle');note(f*3.48,when,.17,.012);
+    }
+    if(stars===3)for(const f of [220,329.63,440])note(f,t+1.6,.65,.025);
+  }catch(e){stopBattleResultAudio();errLog('battle-result-sound',e);}
+}
 // R3.1 presentation is intentionally downstream of the verified settlement.
 function battleResultArt(el, html, btns, cfg, won, xpG, raidResult) {
   const source = document.createElement('div');
@@ -661,6 +706,7 @@ function battleResultArt(el, html, btns, cfg, won, xpG, raidResult) {
   const victory = raidResult ? raidResult.killed : won;
   const tone = neutral ? 'raid' : victory ? 'win' : 'loss';
   const low = reduceMotion() || gfxLevel() === 'low';
+  let camera=false;try{camera=!low&&!!BT?.arena&&!JSON.parse(localStorage.getItem('dune-cine-off')||'true');}catch{}
   const modeName = {camp:'Кампания',conq:'Джихад',trial:'Испытание',raid:'Рейд',journey:'Путешествие',story_unlock:'Событие',baron_legend:'Восхождение'}[cfg.mode] || 'Бой';
   const earned = victory && !!source.querySelector('li .amt[data-info]');
   const finalTitle = neutral ? 'Попытка завершена' : originalTitle === 'Победа' && earned ? 'Награды получены' : originalTitle;
@@ -670,6 +716,7 @@ function battleResultArt(el, html, btns, cfg, won, xpG, raidResult) {
   el.dataset.tone = tone;
   el.dataset.phase = 'result';
   if(low) el.classList.add('br-low');
+  if(camera)el.classList.add('br-camera');
   el.innerHTML = '<section class="br-cinema" role="dialog" aria-modal="true" aria-label="Итог боя" hidden><h2></h2><div class="br-hero"></div><p class="br-caption"></p><button type="button" class="br-skip">Пропустить ›</button></section>'
     +'<div class="box br-settlement" role="dialog" aria-modal="true" aria-labelledby="br-title"><header class="br-head"><span class="br-medal" aria-hidden="true"></span><div class="br-head-copy"><h3 id="br-title"></h3><p></p></div><div class="br-rating"></div></header><main class="br-main"></main><footer class="acts br-actions">'+btns+'</footer></div>';
   const cinema = el.querySelector('.br-cinema'), box = el.querySelector('.br-settlement');
@@ -680,6 +727,8 @@ function battleResultArt(el, html, btns, cfg, won, xpG, raidResult) {
   box.querySelector('#br-title').textContent = finalTitle;
   box.querySelector('.br-head-copy p').textContent = modeName + (cfg.title ? ' · '+cfg.title : '');
   if(stars) box.querySelector('.br-rating').innerHTML = starRow(true);
+  else if(raidResult){const medal=box.querySelector('.br-medal');medal.classList.add('br-worm-medal');medal.innerHTML=WORM_BADGE;source.querySelector('.wormbadge')?.remove();}
+  else if(victory)box.querySelector('.br-medal').classList.add('br-feat-medal');
   if(neutral) {
     const pct = Math.max(0, Math.min(100, raidResult.progress*100));
     main.classList.add('br-raid');
@@ -708,7 +757,7 @@ function battleResultArt(el, html, btns, cfg, won, xpG, raidResult) {
   }
   const reveal=()=>{
     if(!el.isConnected||el.dataset.phase!=='cinema')return;
-    clearTimeout(el.brTimer);el.brTimer=0;
+    clearTimeout(el.brTimer);el.brTimer=0;stopBattleResultAudio();
     cinema.hidden=true;box.hidden=false;el.dataset.phase='result';
   };
   if(!low) {
@@ -716,7 +765,8 @@ function battleResultArt(el, html, btns, cfg, won, xpG, raidResult) {
     cinema.querySelector('.br-skip').addEventListener('click',e=>{e.stopPropagation();reveal();});
     cinema.addEventListener('click',reveal);
     el.brTimer=setTimeout(reveal, stars?2350:neutral||victory?1500:1250);
-  }
+    if(stars)playBattleResultAudio(stars);
+  }else stopBattleResultAudio();
 }
 function finishLive() {
   if (!BT || BT.done) return false; BT.done = true; clearTimeout(BT.timer);
@@ -808,13 +858,13 @@ function finishLive() {
   // A rendering fault must not turn a verified payout into a failed settlement.
   if(el.nodeType===1) {
     try { battleResultArt(el,html,btns,cfg,won,xpG,raidResult); }
-    catch(e) { clearTimeout(el.brTimer);el.className='result '+(won?'won':'lost');el.removeAttribute('data-phase');el.removeAttribute('data-tone');el.innerHTML=`<div class="box" role="dialog" aria-modal="true"><div class="mousewrap">${MOUSE_SVG(!won)}</div>${html}<div class="acts" style="justify-content:center">${btns}</div></div>`;errLog('battle-result-art',e); }
+    catch(e) { clearTimeout(el.brTimer);stopBattleResultAudio();el.className='result '+(won?'won':'lost');el.removeAttribute('data-phase');el.removeAttribute('data-tone');el.innerHTML=`<div class="box" role="dialog" aria-modal="true"><div class="mousewrap">${MOUSE_SVG(!won)}</div>${html}<div class="acts" style="justify-content:center">${btns}</div></div>`;errLog('battle-result-art',e); }
   }
   const bt = $('#battle'); bt.classList.add('fin');   // фаза 7, шаг 7: пауза бесконечных анимаций под результатом (#battle пересоздаётся в launch)
   bt.appendChild(el);
   return true;
 }
-function leaveBattle() { const result=$('#battle .br-result');if(result?.brTimer)clearTimeout(result.brTimer);battleMark(null); if (BT) clearTimeout(BT.timer); if (BT && BT.arena) BT.arena.dispose(); const pref = BT && { autoPref: BT.autoPref, speedPref: BT.speedPref }; set_BT(pref); closeOverlay(); render(); }
+function leaveBattle() { const result=$('#battle .br-result');if(result?.brTimer)clearTimeout(result.brTimer);stopBattleResultAudio();battleMark(null); if (BT) clearTimeout(BT.timer); if (BT && BT.arena) BT.arena.dispose(); const pref = BT && { autoPref: BT.autoPref, speedPref: BT.speedPref }; set_BT(pref); closeOverlay(); render(); }
 
 
 // BH9.9: a single validated battle, fixed player progression and actual wave engine.
@@ -839,4 +889,4 @@ function launchStoryUnlock(prepared) {
   return true;
 }
 
-export { startBattle, launch, launchBaronLegend, launchStoryUnlock, DLG, playDialog, renderDialog, dlgNext, dlgEnd, later, safeRun, FX_ICONS, fxTurns, fxIcon, LEAD_F, leaderFor, bPop, bPopClose, fxListHtml, openFxPop, openUnitPop, step, curTargets, ensureCur, useAbil, abilPop, doAct, actShow, ultCinematic, FORM, AB_ICONS, iconFor, unitHtml, renderBattle, playFX, finish, leaveBattle };
+export { battleResultSoundEnabled, toggleBattleResultSound, startBattle, launch, launchBaronLegend, launchStoryUnlock, DLG, playDialog, renderDialog, dlgNext, dlgEnd, later, safeRun, FX_ICONS, fxTurns, fxIcon, LEAD_F, leaderFor, bPop, bPopClose, fxListHtml, openFxPop, openUnitPop, step, curTargets, ensureCur, useAbil, abilPop, doAct, actShow, ultCinematic, FORM, AB_ICONS, iconFor, unitHtml, renderBattle, playFX, finish, leaveBattle };
