@@ -184,6 +184,8 @@ function advanceWave(B) {
 // returns true if target still alive & hit landed
 function hit(B, att, tgt, dt, m, opts = {}) {
   if (!tgt.alive || B.over) return false;
+  // Non-damaging abilities cannot be resolved as a hit. Protect combat state from NaN.
+  if (!['blade','fast','laser','voice','poison'].includes(dt) || !Number.isFinite(m) || m <= 0) return false;
   (B.shots ||= []).push({ a: att.uid, t: tgt.uid, dt });
   if (tgt.glOn && !tgt.glUsed) tgt.ultM = Math.min(100, tgt.ultM + 6);
   const eva = tgt.eva + (tgt.fx.evaUp ? .3 : 0) + (dt === 'blade' && tgt.def.evaBlade ? tgt.def.evaBlade : 0);

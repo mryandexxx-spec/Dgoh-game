@@ -29,10 +29,13 @@ function startTurn(B, u) {
     if(B.atreides)creditAtreidesVoiceDenial(B,u);
     delete u.fx.voiced; decFx(u);
     const allies = living(B, u.side).filter(x => x !== u);
-    if (allies.length) {
+    // Voice forces one direct basic attack, not a support command or recursive assist.
+    // A non-damaging basic has no valid direct attack; the controlled unit loses its action.
+    const basic = u.def.basic;
+    if (allies.length && basic?.dt && Number.isFinite(basic.m) && basic.m > 0) {
       const t = allies[Math.floor(B.rng() * allies.length)];
       log(B, `Голос подчиняет ${u.def.sn}: удар по своему — ${t.def.sn}!`, 'ctrl');
-      hit(B, u, t, u.def.basic.dt === 'laser' ? 'fast' : u.def.basic.dt, u.def.basic.m);
+      hit(B, u, t, basic.dt === 'laser' ? 'fast' : basic.dt, basic.m);
     } else log(B, `${u.def.sn} борется с Голосом и теряет ход.`, 'ctrl');
     return { skip: true };
   }
@@ -201,7 +204,7 @@ function act(B, u, key, targetUid, choice) {
   if (ab.tgt === 'enemy' && damaging && lastTarget && lastTarget.alive && u.alive && !B.over) {
     const t = lastTarget;
     const ch = t.fx.counter ? 1 : t.counterChance;
-    if (ch && B.rng() < ch) {
+    if (ch && t.def.basic?.dt && Number.isFinite(t.def.basic.m) && t.def.basic.m > 0 && B.rng() < ch) {
       log(B, `${t.def.sn} контратакует!`);
       const bd = t.def.basic.dt === 'laser' ? 'fast' : t.def.basic.dt;
       const ok = hit(B, t, u, bd, t.def.basic.m * .8);

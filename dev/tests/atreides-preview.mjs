@@ -1,7 +1,7 @@
 // ABIL-01D/A real engine experimental cohort. Run with node; no assets or browser needed.
 // Uses existing kit coefficients plus the R3 core/base command pilot, NOT final R2/R3 matrix.
 import assert from 'node:assert/strict';
-import { createBattle,nextActor,advanceWave } from '../src/logic/battle/engine.js';
+import { createBattle,nextActor,advanceWave,hit } from '../src/logic/battle/engine.js';
 import { startTurn,act,endTurn } from '../src/logic/battle/turns.js';
 import { aiPlan } from '../src/logic/battle/ai.js';
 import { CH } from '../src/data/chars.js';
@@ -33,16 +33,30 @@ console.log('Atreides resolver all active levels:',resolvedCount);
  assert.equal(plan.kind,'jessicaOrder');assert.equal(plan.enhanced,true);assert.equal(B.atreides.sides.A.points,0);
  endTurn(B,j);
 }
+// Regression: Voice on a support-only basic used to corrupt ally HP/shield to NaN.
+for(const enabled of [false,true]){
+ const B=createBattle(squad(['jessica'],7),squad(['baron_legend','feyd'],7),{seed:31,atreidesR3:enabled});
+ const baron=B.units.find(u=>u.def.id==='baron_legend'),feyd=B.units.find(u=>u.def.id==='feyd');
+ const initial=[feyd.hp,feyd.shield];
+ baron.fx.voiced=1;
+ assert.equal(startTurn(B,baron).skip,true);
+ assert.deepEqual([feyd.hp,feyd.shield],initial,'Voice must not execute a non-damaging basic');
+ endTurn(B,baron);
+ assert.equal(hit(B,baron,feyd,undefined,undefined),false,'invalid direct hit rejected');
+ assert.deepEqual([feyd.hp,feyd.shield],initial);
+}
 function run(A,seed,enabled,level,opponents=H){
  const B=createBattle(squad(A,level),squad(opponents,level),{seed,atreidesR3:enabled});
  let turns=0;
  while(!B.over&&turns<400){turns++;const u=nextActor(B),s=startTurn(B,u);
   if(!s.skip&&!B.over){const p=aiPlan(B,u);act(B,u,p.key,p.target?.uid,enabled?atreidesPreviewChoice(B,u,p.key,p.target?.uid):undefined);}
   endTurn(B,u);
+  for(const x of B.units)for(const stat of ['hp','shield','tm','dmg','spd'])assert.ok(Number.isFinite(x[stat]),'Non-finite '+stat+' '+x.def.id+' seed='+seed+' turn='+turns+' actor='+u.def.id+' action='+B.lastKey);
   if(B.wavePending)advanceWave(B);
   if(B.atreides)for(const x of Object.values(B.atreides.sides)){assert.ok(x.points>=0&&x.points<=x.cap);assert.equal(x.stats.initial+x.stats.earned-x.stats.spent-x.stats.reset,x.points);}
  }
  const stats=B.atreides?.sides.A.stats;
+ if(!B.over)console.log('TIMEOUT detail',JSON.stringify({seed,level,enabled,A,opponents,units:B.units.filter(x=>x.alive).map(x=>({id:x.def.id,hp:x.hp,maxHp:x.maxHp,shield:x.shield,fx:x.fx,cd:x.cd,tm:x.tm})),tail:B.log.slice(-12)}));
  return {winner:B.over||'timeout',turns,stats};
 }
 const aggregate=(rows)=>({n:rows.length,wins:rows.filter(x=>x.winner==='A').length,timeouts:rows.filter(x=>x.winner==='timeout').length,meanTurns:rows.reduce((a,x)=>a+x.turns,0)/rows.length,commands:rows.reduce((a,x)=>a+Object.values(x.stats?.commands||{}).reduce((b,n)=>b+n,0),0),causes:rows.reduce((a,x)=>{for(const [k,n] of Object.entries(x.stats?.causes||{}))a[k]=(a[k]||0)+n;return a;},{})});
