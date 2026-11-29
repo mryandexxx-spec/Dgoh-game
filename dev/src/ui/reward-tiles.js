@@ -24,7 +24,51 @@ function rwTile(k, q, id, o = {}) {
 }
 const rwGrid = (list, o = {}) => `<div class="rwgrid${o.sm ? ' sm' : ''}">${list.map(([k, q, id], i) => rwTile(k, q, id, { ...o, i })).join('')}</div>`;
 // turn "+<amt> caption" result lines into tiles, keep other lines as text
+function battleRewardTiles(root) {
+  const list=root.querySelector('.br-rewards');
+  if(!list||list.dataset.tiled)return;
+  list.dataset.tiled='1';
+  const grid=document.createElement('div');grid.className='rwgrid br-grid';
+  for(const li of [...list.querySelectorAll('ul > li')]) {
+    const amts=[...li.querySelectorAll('.amt[data-info]')], txt=li.textContent.trim();
+    if(!amts.length||!txt.startsWith('+'))continue;
+    const entries=[];
+    for(const a of amts) {
+      const [kind,id]=a.dataset.info.split(':');
+      if((kind==='shard'&&!CH[id])||(kind==='frag'&&!ITEMS[id]))break;
+      const q=a.textContent.replace(/[^\d≈–\-.,\s]/g,'').trim().replace(/\s+/g,' ');
+      if(!q)break;
+      entries.push({kind,id,q,part:a.closest('[data-br-part]')?.dataset.brPart});
+    }
+    // Leave any unknown receipt intact rather than dropping part of the payout.
+    if(entries.length!==amts.length)continue;
+    for(const e of entries) {
+      const t=document.createElement('template');
+      t.innerHTML=rwTile(e.kind,e.q,e.id,{i:Math.min(grid.children.length,5),unlock:e.kind==='shard'&&/открыт|присоединяется/i.test(txt)});
+      const tile=t.content.firstElementChild;
+      if(e.part)tile.dataset.brPart=e.part;
+      if(e.kind==='frag') {
+        const label=txt.replace(/^\+\s*[\d≈–\-.,\s]+/,'').trim();
+        if(label)tile.querySelector('.rwc').textContent=label;
+      } else if(e.kind==='seal')tile.querySelector('.rwc').textContent='Печать Ландсраада';
+      if(e.kind!=='shard'&&e.kind!=='frag')tile.querySelector('.rwq').textContent='+'+e.q;
+      grid.appendChild(tile);
+    }
+    // First-clear, conversion, hero unlock, etc. must not disappear as text.
+    if(/первые 3★|персонаж открыт|присоединяется|\(повтор\)/i.test(txt))li.classList.add('br-receipt-note');
+    else li.remove();
+  }
+  for(const ul of [...list.querySelectorAll('ul')])if(!ul.children.length)ul.remove();
+  if(SHCONV>0){const n=SHCONV;set_SHCONV(0);clearTimeout(SHCONV_T);
+    grid.insertAdjacentHTML('beforeend',rwTile('wring',n,null,{i:Math.min(grid.children.length,5)}));
+    const p=document.createElement('p');p.className='sub rwconv';p.textContent='Осколки героев на 7★ обменены на водяные кольца';list.appendChild(p);
+  }
+  if(grid.children.length)list.prepend(grid);
+  const count=root.querySelector('.br-count');
+  if(count)count.textContent=grid.children.length+' позиций';
+}
 function tileize(root) {
+  if(root.matches?.('.br-result'))return battleRewardTiles(root);
   for (const ul of root.querySelectorAll('ul')) {
     if (ul.dataset.tiled) continue; ul.dataset.tiled = 1;
     const tiles = [];

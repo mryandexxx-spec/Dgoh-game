@@ -232,6 +232,15 @@ for (const [token,name] of [
   if(!asset||asset.pwa!==asset.art||styles.split(token).length!==2)throw new Error('R3.1 campaign artwork missing or ambiguous: '+name);
   styles=styles.replace(token,()=>asset.pwa);
 }
+for (const [token,name] of [
+  ['__BR_STAR__','ui/battle-result/star.webp'],['__BR_SLAB__','ui/shop/slab.png'],
+  ['__BR_SOL__','ui/shop/sol.png'],['__BR_PRIMARY__','ui/shop/button-primary.png'],
+  ...['core','lens','frame','fitting','lining','seal'].map(p=>['__BR_PART_'+p.toUpperCase()+'__','ui/shop/postrelease/part-'+p+'.webp']),
+]) {
+  const asset=ASSETS.find(a=>a.name===name);
+  if(!asset||asset.pwa!==asset.art||styles.split(token).length!==2)throw Error('BATTLE-RESULTS artwork missing: '+name);
+  styles=styles.replace(token,()=>asset.pwa);
+}
 const { code: code0, meta } = await js(), b3 = await babylonChunk();
 // номер версии: dev/version.json (правится вручную при выкатке) + хеш сборки (он же версия кэша SW); выводится в лобби (ui/views/lobby.js APP_VER)
 const VNUM = JSON.parse(fs.readFileSync(path.join(ROOT, 'version.json'), 'utf8')).v;
