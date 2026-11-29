@@ -89,6 +89,12 @@ export function commandsFor(plan) {
   if (plan.paths.some(p=>reentryPaths.has(p)))
     for(const artifact of ARTIFACTS)
       add('tests/ci/battle-reentry-acceptance.mjs',[artifact]);
+  // SQUAD: actual mounted shared scene and real mode gates in both compiled formats.
+  if(plan.paths.some(p=>[
+    'dev/src/ui/overlays/squad-select.js','dev/src/render3d/scenes/hero.js',
+    'dev/src/styles/squad-art.css','dev/tests/ci/squad-art-browser.mjs',
+  ].includes(p)))
+    for(const artifact of ARTIFACTS)add('tests/ci/squad-art-browser.mjs',[artifact]);
   // Only HUD/shared UI changes require the HUD-specific Chromium acceptance.
   if (plan.systems.includes('ui') && uiHudAcceptanceForPaths(plan.paths))
     for (const artifact of ARTIFACTS)

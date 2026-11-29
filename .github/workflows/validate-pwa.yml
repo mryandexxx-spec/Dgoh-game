@@ -507,6 +507,14 @@ jobs:
           name: dune-shop-art-${{ github.run_number }}
           path: dev/shop-art-shots/
           if-no-files-found: ignore
+      - name: Upload SQUAD runtime visual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dune-squad-art-${{ github.run_number }}
+          path: dev/dist/squad-art-shots/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Upload the only production build
         uses: actions/upload-artifact@v4
         with:
