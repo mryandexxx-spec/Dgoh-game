@@ -38,6 +38,7 @@ try{
    assert.ok(await run('B3.EngineStore.Instances.filter(e=>!e.isDisposed).length===1'));
    assert.ok(await run("!!SQUAD_ART_STAGE.ground&&!!SQUAD_ART_STAGE.sky"));
    assert.ok(await page.evaluate(()=>!document.querySelector('#sq-art .scene img,#sq-art .scene .sqfig')));
+   assert.equal(await page.$('#overlay .hc'),null,'squad roster cannot masquerade as hero detail root');
    for(const cid of selected)assert.equal(await page.$('[data-sqadd="'+cid+'"]'),null);
    assert.ok(await labels());
    await page.evaluate(()=>{window.__squadStage=SQUAD_ART_STAGE;window.__squadCanvas=SQUAD_ART_STAGE.cv;window.__squadDistance=SQUAD_ART_STAGE.layoutInfo.distance;});
@@ -66,7 +67,7 @@ try{
    for(const cid of selected)await tap('[data-sqadd="'+cid+'"]',true);await ready();
    // Actual character-card transition (same action as long-press, no save mutation).
    await run("set_DETAIL_BACK(()=>renderSquadSel());openDetail("+JSON.stringify(id)+")");
-   await page.waitForFunction(()=>!SQUAD_ART_STAGE&&!!document.querySelector('#overlay .csheet'),{timeout:30000});
+   await page.waitForFunction(()=>!SQUAD_ART_STAGE&&!!document.querySelector('#overlay .csheet.hc'),{timeout:30000});
    await run('const __sqBack=DETAIL_BACK;set_DETAIL_BACK(null);__sqBack()');await ready();
    assert.equal(await run('B3.EngineStore.Instances.filter(e=>!e.isDisposed).length'),1);
    if(gfx==='low'){const before=await run('SQUAD_ART_STAGE.motionElapsed');await new Promise(r=>setTimeout(r,350));assert.equal(await run('SQUAD_ART_STAGE.motionElapsed'),before,'low/reduced motion clock');}

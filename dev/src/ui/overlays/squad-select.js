@@ -71,7 +71,7 @@ function renderSquadSel() {
   const canGo=a.length && !(SQ.mode === 'camp' && reqMissing(SQ.i, a).length) && !(SQ.mode === 'trial' && a.length < TRIAL_SQ) && !(scripted && !jSelectedReady(JK(), SQ.i, a));
   const action=SQ.mode==='raid'?'Атаковать':SQ.mode==='trial'&&a.length<TRIAL_SQ?'Нужно '+TRIAL_SQ+' героев':'Бой';
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const card=id=>{const d=CH[id],p=prog(id),u=used.has(id);return `<button class="hc sqcard ${u?'used':''}" data-sqadd="${id}" ${u?'disabled':''} title="${esc(d.n)}">${ptRound(d,p,{registry:true})}<span class="nm">${esc(short(id))}</span><span class="sq-roster-value">${u?'уже атаковал':fmt(unitPower(d,p))}${SQ.mode==='conq'?' · '+cqSta(id)+'%':''}</span></button>`;};
+  const card=id=>{const d=CH[id],p=prog(id),u=used.has(id);return `<button class="sq-roster-card sqcard ${u?'used':''}" data-sqadd="${id}" ${u?'disabled':''} title="${esc(d.n)}">${ptRound(d,p,{registry:true})}<span class="nm">${esc(short(id))}</span><span class="sq-roster-value">${u?'уже атаковал':fmt(unitPower(d,p))}${SQ.mode==='conq'?' · '+cqSta(id)+'%':''}</span></button>`;};
   const tags=displayIds.map((id,k)=>`<button class="tag ${k===0&&a.length?'lead':''}" data-sq-actor="${id}" ${scripted&&k===a.length?'disabled aria-label="Сюжетный союзник"':`data-sqrm="${k}" aria-label="Убрать ${esc(short(id))}"`} title="${esc(short(id))}">${k===0&&a.length?'Л · ':''}${esc(short(id))}${scripted&&k===a.length?' · сюжет':''}</button>`).join('');
   const fallback=displayIds.length?'Подготовка 3D-сцены…':'Выберите героев из списка слева';
   const el=$('#overlay');
