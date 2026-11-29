@@ -32,7 +32,13 @@ try {
    await page.waitForSelector('#battle .br-result');
    assert.ok(await run("BT.done && loadSave.writer.check().ok"));
    const settled=await run("localStorage.getItem('dune-goh-v1')");
-   if(gfx==='med'){assert.equal(await page.$eval('.br-result',e=>e.dataset.phase),'cinema');assert.equal(await page.$$eval('.br-cinema .br-star.earned',e=>e.length),3);await page.waitForFunction(()=>[...document.querySelectorAll('.br-cinema .br-star.earned .br-star-on')].every(e=>Number(getComputedStyle(e).opacity)>.9),{timeout:2200});await screenshot('stars');}
+   if(gfx==='med'){assert.equal(await page.$eval('.br-result',e=>e.dataset.phase),'cinema');assert.equal(await page.$$eval('.br-cinema .br-star.earned',e=>e.length),3);// Validate real authored animation timelines, not a narrow GPU wall-clock window.
+    const timings=await page.evaluate(()=>[...document.querySelectorAll('.br-cinema .br-star.earned .br-star-on')].map(e=>{const a=e.getAnimations().find(a=>a.animationName==='br-stamp');return a?{delay:a.effect.getTiming().delay,duration:a.effect.getTiming().duration,fill:a.effect.getTiming().fill}:null}));
+    assert.deepEqual(timings,[350,820,1290].map(delay=>({delay,duration:620,fill:'both'})));
+    // A real arena frame with the earned stars at their authored final pose.
+    // Sampling the CSS timeline for a screenshot does not alter settlement or the transition timer.
+    await page.evaluate(()=>{for(const e of document.querySelectorAll('.br-cinema .br-star.earned .br-star-on')){const a=e.getAnimations().find(a=>a.animationName==='br-stamp');a.finish();} });
+    await screenshot('stars');}
    // Natural completion is tested independently from the immediate native skip.
    await page.waitForFunction(()=>document.querySelector('#battle .br-result')?.dataset.phase==='result',{timeout:10000});await layout();await screenshot('campaign-win');
    assert.ok(await page.$$eval('.br-grid .rwt',e=>e.length>=3));
