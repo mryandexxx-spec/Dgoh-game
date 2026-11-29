@@ -20,7 +20,11 @@ try{
   const ready=()=>page.waitForFunction(()=>{const s=SQUAD_ART_STAGE;return !!(s?.alive&&s.isCur()&&s.scene.isReady()&&s.w===s.cv.clientWidth&&s.h===s.cv.clientHeight&&s.ids.every(id=>s.actors.has(id))&&[...document.querySelectorAll('#sq-art [data-sq-actor]')].every(e=>e.style.left));},{timeout:60000});
   const shot=async label=>{await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:path.join(out,w+'-'+label+'.png')});};
   const tap=async(sel,scroll=false)=>{
-   const p=await page.$eval(sel,(e,scroll)=>{if(scroll)e.scrollIntoView({block:'center',inline:'nearest'});const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return{x,y,ok:r.width>0&&r.height>0&&!e.disabled&&e.contains(document.elementFromPoint(x,y))};},scroll);
+   if(scroll)await page.$eval(sel,e=>e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+   // The roster is rebuilt after each selection. Wait for the new DOM and
+   // scroll geometry to settle BEFORE measuring a native pointer target.
+   await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+   const p=await page.$eval(sel,e=>{const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,hit=document.elementFromPoint(x,y);return{x,y,ok:r.width>0&&r.height>0&&!e.disabled&&e.contains(hit),hit:hit?.closest('button')?.outerHTML.slice(0,200)};});
    assert.ok(p.ok,'Native hit '+sel+' '+JSON.stringify(p));await page.touchscreen.tap(p.x,p.y);
   };
   const labels=()=>page.evaluate(()=>{const b=document.querySelector('#sq-art .scene').getBoundingClientRect(),r=[...document.querySelectorAll('#sq-art [data-sq-actor]')].map(e=>e.getBoundingClientRect()).sort((a,b)=>a.left-b.left);return r.every((v,i)=>v.left>=b.left-1&&v.right<=b.right+1&&(!i||v.left>=r[i-1].right-1));});
@@ -64,7 +68,17 @@ try{
    await tap('[data-sq-art-dialog="clear"]');await tap('#sq-art dialog .dfoot [data-sq-art-close]');assert.equal(await run('sqArr().length'),selected.length);
    await tap('[data-sq-art-dialog="clear"]');await tap('#sq-art dialog [data-sqclear]');
    await page.waitForFunction(()=>sqArr().length===0);assert.ok(await page.$eval('[data-sqgo]',e=>e.disabled));await ready();await shot('empty');
-   for(const cid of selected)await tap('[data-sqadd="'+cid+'"]',true);await ready();
+   const restored=[];
+   for(const cid of selected){
+    assert.deepEqual(await run('sqArr().slice()'),restored,'before adding '+cid);
+    assert.ok(await page.$('[data-sqadd="'+cid+'"]'),'eligible unselected hero '+cid+' missing from roster');
+    await tap('[data-sqadd="'+cid+'"]',true);
+    restored.push(cid);
+    await page.waitForFunction(expected=>JSON.stringify(sqArr())===JSON.stringify(expected),{timeout:8000},restored);
+    await ready();
+    assert.deepEqual(await run('sqArr().slice()'),restored,'exact native addition '+cid);
+    assert.equal(await page.$('[data-sqadd="'+cid+'"]'),null);
+   }
    // Actual character-card transition (same action as long-press, no save mutation).
    await run("set_DETAIL_BACK(()=>renderSquadSel());openDetail("+JSON.stringify(id)+")");
    await page.waitForFunction(()=>!SQUAD_ART_STAGE&&!!document.querySelector('#overlay .csheet.hc'),{timeout:30000});
@@ -80,7 +94,7 @@ try{
    await run("S.raid={tier:0,hp:RAID_TIERS[0].hp,maxHp:RAID_TIERS[0].hp,used:['paul'],log:[]};S.raidPick=['paul','duncan'];openSquadSel('raid',0)");await ready();assert.ok(await run('!sqArr().includes("paul")'));assert.equal(await page.$eval('[data-sqadd="paul"]',e=>e.disabled),true);await shot('raid');await close();
    assert.equal(await run('loadSave.writer.check().ok'),true);assert.deepEqual(errors,[]);
    results.push({w,h,gfx,modes:5,selected,errors});
-  }catch(e){await shot('failure').catch(()=>{});results.push({w,h,gfx,error:String(e),errors});throw e;}finally{await page.close();}
+  }catch(e){await shot('failure').catch(()=>{});const state=await page.evaluate(()=>({mode:typeof SQ!=='undefined'?SQ:null,selected:typeof SQ!=='undefined'&&SQ?sqArr().slice():[],roster:[...document.querySelectorAll('#sq-art [data-sqadd]')].map(b=>b.dataset.sqadd),scroll:document.querySelector('#sq-art .rgrid')?.scrollTop})).catch(()=>null);console.error('SQUAD failure state',JSON.stringify(state));results.push({w,h,gfx,error:String(e),errors,state});throw e;}finally{await page.close();}
  }
  // Degraded mode: no WebGL, selection still works without any portrait substitution.
  const page=await browser.newPage();
