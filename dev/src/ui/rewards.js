@@ -59,7 +59,7 @@ function accXP(n) { return accGain(n).map(L => `<b class="acclv">Уровень 
 // Transient level-up presentation queue is not part of S; B5a must roll back
 // additions from a denied reward transaction without adding an ESM edge.
 accXP.pendingQueue = accGain.pendingQueue;
-function fragLines(list) {
+function fragLines(list, options = {}) {
   const agg = {};
   for (const [id,q] of list) agg[id] = (agg[id] || 0) + q;
   const partNames = {core:'Сердечник',lens:'Линза',frame:'Каркас',fitting:'Крепление',lining:'Подкладка',seal:'Печать'};
@@ -71,7 +71,9 @@ function fragLines(list) {
     const title = complete ? 'Готовое снаряжение: ' + item.n
       : parts ? 'Фрагменты «' + (partNames[parts[2]] || parts[2]) + '» — ' + item.n
       : 'Универсальные фрагменты: ' + item.n;
-    return `+${amt('frag',q,'frag:' + item.id)} ${itemIcon(item,18)} ${title}`;
+    const quantity=amt('frag',q,'frag:' + item.id);
+    const marked=options.battle&&parts?`<span data-br-part="${parts[2]}">${quantity}</span>`:quantity;
+    return `+${marked} ${itemIcon(item,18)} ${title}`;
   }).filter(Boolean);
 }
 

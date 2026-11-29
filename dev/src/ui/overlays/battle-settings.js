@@ -4,7 +4,7 @@ import { showCeleb } from './celebrate.js';
 import { noteDrop, renderNotes } from '../notifications.js';
 import { showLevelUp } from './levelup.js';
 import { CINE_OFF } from '../../logic/cinematic-preference.js';
-import { bPop, bPopClose, doAct, finish, launch, leaveBattle, renderBattle } from '../battle/battle-ui.js';
+import { bPop, bPopClose, doAct, finish, launch, leaveBattle, renderBattle, battleResultSoundEnabled, toggleBattleResultSound } from '../battle/battle-ui.js';
 import { closeInfo } from './info.js';
 import { render } from '../router.js';
 import { toast } from '../common.js';
@@ -25,6 +25,7 @@ function openBattleSettings() {
       <button class="btn bsb" data-bsspeed="1"><b>Скорость ×${BT.speed}</b><small>нажмите, чтобы сменить</small></button>
       <button class="btn bsb" data-bslog="1"><b>Журнал боя</b><small>${BT.showLog ? 'показан' : 'скрыт'}</small></button>
       <button class="btn bsb" data-bscine="1"><b>Наезд камеры</b><small>${CINE_OFF() ? 'выключен — камера неподвижна' : 'включён на особых и мощных умениях'}</small></button>
+      <button class="btn bsb" data-bsresultsound="1"><b>Звук итогов боя</b><small>${battleResultSoundEnabled() ? 'включён' : 'выключен'}</small></button>
       <button class="btn bsb" data-bsdlg="1"><b>Диалоги перед боем</b><small>${S.skipDlg ? 'выключены' : 'включены'}</small></button>
       ${gfxRow()}
       ${battleFpsRow()}
@@ -71,6 +72,7 @@ function meta2Click(d) {
   if (d.bsgfx) { if (d.bsgfx !== readGfx().p) { setGfx(d.bsgfx); $('#bpop').remove(); BT.pop = false; openBattleSettings(); toast('Применится со следующего боя'); } return true; }
   if (d.bsfps) { const n = Number(d.bsfps); if (n === 30 || n === 60) { setBattleFps(n); $('#bpop').remove(); BT.pop = false; openBattleSettings(); } return true; }
   if (d.bscine) { try { localStorage.setItem('dune-cine-off', JSON.stringify(!CINE_OFF())); } catch (e) {} $('#bpop').remove(); BT.pop = false; openBattleSettings(); return true; }
+  if (d.bsresultsound) { toggleBattleResultSound(); $('#bpop').remove(); BT.pop = false; openBattleSettings(); return true; }
   if (d.bsdlg) { S.skipDlg = !S.skipDlg; persist(); $('#bpop').remove(); BT.pop = false; openBattleSettings(); return true; }
   if (d.bsreplay) { $('#bpop').remove(); BT.pop = false; BT.resume = null; replayBattle(); return true; }
   if (d.bsquit) { $('#bpop').remove(); BT.pop = false; BT.resume = null; clearTimeout(BT.timer); BT.B.over = 'B'; finish(); return true; }

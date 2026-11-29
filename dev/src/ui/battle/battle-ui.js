@@ -93,6 +93,7 @@ function startBattle(i) {
 }
 let LAUNCH_WAIT = false, B3_TRIED = false;
 function launch(cfg) {
+  armBattleResultAudio();
   if (cfg.mode === 'baron_legend' && (!cfg.prepared?.ok || !cfg.prepared.battle || !Number.isInteger(cfg.prepared.stageIndex))) return;
   if (cfg.mode === 'story_unlock' && (!cfg.prepared?.ok || !cfg.prepared.battle ||
       !STORY_UNLOCK_EVENTS[cfg.prepared.eventId] ||
@@ -644,10 +645,133 @@ function finish() {
   }
   return true;
 }
+// R3.1: optional original sound; no save fields, random draws or audio loop.
+let BR_AUDIO=null;
+const BR_AUDIO_NODES=new Set();
+function battleResultSoundEnabled(){try{return localStorage.getItem('dune-result-sound')==='1';}catch{return false;}}
+function armBattleResultAudio(){
+  if(!battleResultSoundEnabled()||reduceMotion())return;
+  try {
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)return;
+    if(!BR_AUDIO||BR_AUDIO.state==='closed')BR_AUDIO=new AC();
+    if(BR_AUDIO.state==='suspended')void BR_AUDIO.resume().catch(()=>{});
+  }catch{}
+}
+function stopBattleResultAudio(){
+  for(const entry of BR_AUDIO_NODES){try{entry.osc.stop();entry.osc.disconnect();entry.gain.disconnect();}catch{}}
+  BR_AUDIO_NODES.clear();
+  if(BR_AUDIO?.state==='running')void BR_AUDIO.suspend().catch(()=>{});
+}
+function toggleBattleResultSound(){
+  const enabled=!battleResultSoundEnabled();
+  try{localStorage.setItem('dune-result-sound',enabled?'1':'0');}catch{}
+  if(enabled)armBattleResultAudio();else stopBattleResultAudio();
+}
+function playBattleResultAudio(stars){
+  if(!stars||!battleResultSoundEnabled()||BR_AUDIO?.state!=='running')return;
+  try {
+    const c=BR_AUDIO,t=c.currentTime;
+    const note=(f,when,len,volume,type='sine')=>{
+      const osc=c.createOscillator(),gain=c.createGain(),entry={osc,gain};
+      osc.type=type;osc.frequency.value=f;
+      gain.gain.setValueAtTime(.0001,when);
+      gain.gain.exponentialRampToValueAtTime(volume,when+.012);
+      gain.gain.exponentialRampToValueAtTime(.0001,when+len);
+      osc.connect(gain);gain.connect(c.destination);BR_AUDIO_NODES.add(entry);
+      osc.onended=()=>{BR_AUDIO_NODES.delete(entry);osc.disconnect();gain.disconnect();};
+      osc.start(when);osc.stop(when+len+.02);
+    };
+    for(let i=0;i<stars;i++){
+      const when=t+.35+i*.47,f=[220,277.18,329.63][i];
+      note(f,when,.46,.075);note(f*2.01,when,.28,.022,'triangle');note(f*3.48,when,.17,.012);
+    }
+    if(stars===3)for(const f of [220,329.63,440])note(f,t+1.6,.65,.025);
+  }catch(e){stopBattleResultAudio();errLog('battle-result-sound',e);}
+}
+// R3.1 presentation is intentionally downstream of the verified settlement.
+function battleResultArt(el, html, btns, cfg, won, xpG, raidResult) {
+  const source = document.createElement('div');
+  source.innerHTML = html;
+  const titleNode = source.querySelector('h3');
+  const originalTitle = titleNode?.textContent || (won ? 'Победа' : 'Поражение');
+  titleNode?.remove();
+  const oldStars = source.querySelector('.stars');
+  const stars = oldStars ? Math.min(3, (oldStars.firstChild?.textContent.match(/★/g) || []).length) : 0;
+  oldStars?.remove();
+  const xpLine = source.querySelector('.xpl');
+  const xpText = xpLine?.textContent || (xpG ? '+' + fmt(xpG) + ' опыта аккаунта' : '');
+  xpLine?.remove();
+  const neutral = !!raidResult && !raidResult.killed;
+  const victory = raidResult ? raidResult.killed : won;
+  const tone = neutral ? 'raid' : victory ? 'win' : 'loss';
+  const low = reduceMotion() || gfxLevel() === 'low';
+  let camera=false;try{camera=!low&&!!BT?.arena&&!JSON.parse(localStorage.getItem('dune-cine-off')||'true');}catch{}
+  const modeName = {camp:'Кампания',conq:'Джихад',trial:'Испытание',raid:'Рейд',journey:'Путешествие',story_unlock:'Событие',baron_legend:'Восхождение'}[cfg.mode] || 'Бой';
+  const earned = victory && !!source.querySelector('li .amt[data-info]');
+  const finalTitle = neutral ? 'Попытка завершена' : originalTitle === 'Победа' && earned ? 'Награды получены' : originalTitle;
+  const firstBonus = cfg.mode === 'camp' && [...source.querySelectorAll('li')].some(li=>li.textContent.includes('первые 3★'));
+  const starRow = (small=false) => '<div class="br-stars'+(small?' br-mini':'')+'" role="img" aria-label="'+stars+' из 3 звёзд">'+[0,1,2].map(i=>'<span class="br-star '+(i<stars?'earned':'')+'" style="--br-delay:'+(350+i*470)+'ms"><i class="br-star-off"></i><i class="br-star-on"></i></span>').join('')+(small?'<b>'+stars+'/3</b>':'')+'</div>';
+  el.classList.add('br-result');
+  el.dataset.tone = tone;
+  el.dataset.phase = 'result';
+  if(low) el.classList.add('br-low');
+  if(camera)el.classList.add('br-camera');
+  el.innerHTML = '<section class="br-cinema" role="dialog" aria-modal="true" aria-label="Итог боя" hidden><h2></h2><div class="br-hero"></div><p class="br-caption"></p><button type="button" class="br-skip">Пропустить ›</button></section>'
+    +'<div class="box br-settlement" role="dialog" aria-modal="true" aria-labelledby="br-title"><header class="br-head"><span class="br-medal" aria-hidden="true"></span><div class="br-head-copy"><h3 id="br-title"></h3><p></p></div><div class="br-rating"></div></header><main class="br-main"></main><footer class="acts br-actions">'+btns+'</footer></div>';
+  const cinema = el.querySelector('.br-cinema'), box = el.querySelector('.br-settlement');
+  const main = box.querySelector('.br-main');
+  cinema.querySelector('h2').textContent = neutral?'Попытка завершена':victory?(raidResult?'Червь повержен':'Победа'):'Поражение';
+  cinema.querySelector('.br-hero').innerHTML = stars ? starRow() : neutral ? '<strong class="br-cinematic-damage">'+fmt(raidResult.damage)+'</strong>' : victory ? '<span class="br-emblem" aria-hidden="true"></span>' : '<strong class="br-regret">В этот раз победа не за нами</strong>';
+  cinema.querySelector('.br-caption').textContent = stars ? stars+' из 3 звёзд' : neutral ? 'Нанесённый урон' : victory ? 'Бой завершён' : '';
+  box.querySelector('#br-title').textContent = finalTitle;
+  box.querySelector('.br-head-copy p').textContent = modeName + (cfg.title ? ' · '+cfg.title : '');
+  if(stars) box.querySelector('.br-rating').innerHTML = starRow(true);
+  else if(raidResult){const medal=box.querySelector('.br-medal');medal.classList.add('br-worm-medal');medal.innerHTML=WORM_BADGE;source.querySelector('.wormbadge')?.remove();}
+  else if(victory)box.querySelector('.br-medal').classList.add('br-feat-medal');
+  if(neutral) {
+    const pct = Math.max(0, Math.min(100, raidResult.progress*100));
+    main.classList.add('br-raid');
+    main.innerHTML = '<section class="br-damage"><small>Урон за попытку</small><strong>'+fmt(raidResult.damage)+'</strong><span><b>'+raidResult.contribution.toFixed(1)+'%</b> здоровья босса</span></section><section class="br-raid-data"><div class="br-progress-title"><span>Прогресс рейда</span><b>'+pct.toFixed(1)+'%</b></div><div class="br-meter" role="progressbar" aria-label="Прогресс рейда" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+pct+'"><i style="width:'+pct+'%"></i></div><div class="br-stats"><div><small>Осталось здоровья</small><b>'+fmt(raidResult.hp)+'</b></div><div><small>Опыт аккаунта</small><b>+'+fmt(xpG)+'</b></div></div><p>Урон засчитан. Эти бойцы больше не атакуют в этом рейде.</p><div class="br-level"></div></section>';
+    // Keep level-up notices generated by the existing account XP function.
+    for(const n of source.querySelectorAll('.acclv')) main.querySelector('.br-level').appendChild(n);
+  } else if(!victory) {
+    main.classList.add('br-loss');
+    main.innerHTML = '<section class="br-loss-scene"><h4>В этот раз победа не за нами.</h4></section><section class="br-loss-data"></section>';
+    const details = main.querySelector('.br-loss-data');
+    const refund = cfg.mode === 'camp' ? [...source.querySelectorAll('li')].find(li=>li.textContent.startsWith('Возвращено')) : null;
+    if(refund) {refund.classList.add('br-refund');details.appendChild(refund);}
+    details.append(...source.childNodes);
+    if(xpText){const p=document.createElement('p');p.textContent=xpText;details.appendChild(p);}
+  } else {
+    main.classList.add('br-win');
+    main.innerHTML='<div class="br-line"><strong>Получено за бой</strong><span class="br-count"></span></div><section class="br-rewards" aria-label="Полученные награды"></section><div class="br-note"><span class="br-xp"></span><span class="br-bonus"></span></div>';
+    main.querySelector('.br-rewards').append(...source.childNodes);
+    main.querySelector('.br-xp').textContent=xpText;
+    main.querySelector('.br-bonus').textContent=firstBonus?'Первые 3 звезды · бонус получен':'';
+  }
+  // Existing data-* actions retain their original routing and costs.
+  const actions=box.querySelector('.br-actions');
+  if(cfg.mode==='camp') {
+    for(const key of ['tocamp','toroster','again','cnext']) { const b=actions.querySelector('[data-'+key+']');if(b)actions.appendChild(b); }
+  }
+  const reveal=()=>{
+    if(!el.isConnected||el.dataset.phase!=='cinema')return;
+    clearTimeout(el.brTimer);el.brTimer=0;stopBattleResultAudio();
+    cinema.hidden=true;box.hidden=false;el.dataset.phase='result';
+  };
+  if(!low) {
+    box.hidden=true;cinema.hidden=false;el.dataset.phase='cinema';
+    cinema.querySelector('.br-skip').addEventListener('click',e=>{e.stopPropagation();reveal();});
+    cinema.addEventListener('click',reveal);
+    el.brTimer=setTimeout(reveal, stars?2350:neutral||victory?1500:1250);
+    if(stars)playBattleResultAudio(stars);
+  }else stopBattleResultAudio();
+}
 function finishLive() {
   if (!BT || BT.done) return false; BT.done = true; clearTimeout(BT.timer);
   const B = BT.B, won = B.over === 'A', cfg = BT.cfg;
-  let html, btns = `<button class="btn go" data-leave="1">Дальше</button>`;
+  let html, raidResult = null, btns = `<button class="btn go" data-leave="1">Дальше</button>`;
   if (won && cfg.mode !== 'trial') statInc('wins');
   if (cfg.mode === 'trial') { if (won) statInc('wins'); ({ html, btns } = trialFinish(B, cfg, won)); }
   else if (cfg.mode === 'conq') ({ html, btns } = cqFinish(B, cfg, won));
@@ -656,11 +780,12 @@ function finishLive() {
     const boss = B.units.find(x => x.def.boss), dmg = B.bossStartHp - Math.max(0, boss.hp);
     statInc('raidDmg', dmg); const R = S.raid; R.hp = Math.max(0, R.hp - dmg); R.used.push(...cfg.squad); R.log.unshift({ squad: cfg.squad, dmg });
     S.raidPick = [];
+    raidResult = { damage:dmg, hp:R.hp, contribution:dmg/R.maxHp*100, progress:raidPct(), killed:R.hp<=0 };
     if (R.hp <= 0) {
       const rw = raidReward(R.tier, 1, true); S.teeth += rw.teeth; S.plast += rw.pl; S.solari += rw.sol; S.cry += rw.cry; S.folio += rw.folio; S.seal += rw.seal; S.wol += rw.wol; S.raidKills[R.tier] = true; statInc('raidKills'); if (R.tier === 2) S.unlocks.title.raid3 = 1; S.raid = null;
       const rf = raidFrags(R.tier, 1); grantFrags(rf);
       const artifacts = ['ix_plate', 'holtz_conductor', 'tleilax_matrix'][R.tier]; const cr = [5, 4, 3][R.tier]; S[artifacts] = (S[artifacts] || 0) + cr;
-      html = `${WORM_BADGE}<h3>Червь повержен</h3><ul><li>+${amt(artifacts, cr)} артефактов</li><li>Урон этой попытки: ${fmt(dmg)}</li><li>+${amt('teeth', rw.teeth)} зубов червя</li><li>+${amt('pl', rw.pl)} +${amt('sol', rw.sol)} +${amt('cry', rw.cry)}</li><li>+${amt('folio', rw.folio)} +${amt('seal', rw.seal)}${rw.wol ? ` +${amt('wol', rw.wol)} Вода жизни!` : ''}</li>${fragLines(rf).map(l => `<li>${l}</li>`).join('')}${R.tier < 2 ? `<li>Открыт ярус Т${R.tier + 2}</li>` : ''}</ul>`;
+      html = `${WORM_BADGE}<h3>Червь повержен</h3><ul><li>+${amt(artifacts, cr)} артефактов</li><li>Урон этой попытки: ${fmt(dmg)}</li><li>+${amt('teeth', rw.teeth)} зубов червя</li><li>+${amt('pl', rw.pl)} +${amt('sol', rw.sol)} +${amt('cry', rw.cry)}</li><li>+${amt('folio', rw.folio)} +${amt('seal', rw.seal)}${rw.wol ? ` +${amt('wol', rw.wol)} Вода жизни!` : ''}</li>${fragLines(rf, {battle:true}).map(l => `<li>${l}</li>`).join('')}${R.tier < 2 ? `<li>Открыт ярус Т${R.tier + 2}</li>` : ''}</ul>`;
     } else html = `<h3>${dmg ? 'Червь ушёл в песок' : 'Отряд поглощён'}</h3><ul><li>Урон: ${fmt(dmg)} (${(dmg / R.maxHp * 100).toFixed(1)}% рейда)</li><li>Осталось: ${fmt(R.hp)} здоровья, пройдено ${(raidPct() * 100).toFixed(1)}%</li><li>Эти бойцы больше не атакуют в этом рейде.</li></ul>`;
     btns = `<button class="btn go" data-leave="1">К рейду</button>`;
   } else if (cfg.mode === 'story_unlock') {
@@ -707,7 +832,7 @@ function finishLive() {
       const lines = [`+${amt('sol', sol)} соляриев`, `+${amt('pl', pl)} пластали`, `+${amt('cry', cry)} камней су${cry > CRY_WIN ? ' (первые 3★)' : ''}`];
       lines.push(`+${amt('folio', folio)} фолиантов`); if (rid) lines.push(`+${amt('rid', rid)} ридулианских кристаллов`); if (signals) lines.push(`+${amt(signals, 1)} сигнал памяти`); if (sealT) lines.push(`+${amt('seal', sealT)} Печать Ландсраада`);
       for (const [id, k] of drops) lines.push(`+${amt('shard', k, 'shard:' + id)} ${CH[id].sn}${grantShards(id, k) ? ' — персонаж открыт!' : ''}`);
-      lines.push(...fragLines(items));
+      lines.push(...fragLines(items, {battle:true}));
       html = `<h3>Победа</h3><div class="stars">${starStr(st, 3)}</div><ul>${lines.map(l => `<li>${l}</li>`).join('')}</ul>`;
     } else {
       enRefund(nodeEn(i), nodeCost(i) - 1);
@@ -730,11 +855,16 @@ function finishLive() {
   if (!won && !btns.includes('data-toroster')) btns += `<button class="btn" data-toroster="1">К персонажам<small>усилить отряд</small></button>`;
   el.className = 'result ' + (won ? 'won' : 'lost');
   el.innerHTML = `<div class="box" role="dialog" aria-modal="true"><div class="mousewrap">${MOUSE_SVG(!won)}</div>${html}<div class="acts" style="justify-content:center">${btns}</div></div>`;
+  // A rendering fault must not turn a verified payout into a failed settlement.
+  if(el.nodeType===1) {
+    try { battleResultArt(el,html,btns,cfg,won,xpG,raidResult); }
+    catch(e) { clearTimeout(el.brTimer);stopBattleResultAudio();el.className='result '+(won?'won':'lost');el.removeAttribute('data-phase');el.removeAttribute('data-tone');el.innerHTML=`<div class="box" role="dialog" aria-modal="true"><div class="mousewrap">${MOUSE_SVG(!won)}</div>${html}<div class="acts" style="justify-content:center">${btns}</div></div>`;errLog('battle-result-art',e); }
+  }
   const bt = $('#battle'); bt.classList.add('fin');   // фаза 7, шаг 7: пауза бесконечных анимаций под результатом (#battle пересоздаётся в launch)
   bt.appendChild(el);
   return true;
 }
-function leaveBattle() { battleMark(null); if (BT) clearTimeout(BT.timer); if (BT && BT.arena) BT.arena.dispose(); const pref = BT && { autoPref: BT.autoPref, speedPref: BT.speedPref }; set_BT(pref); closeOverlay(); render(); }
+function leaveBattle() { const result=$('#battle .br-result');if(result?.brTimer)clearTimeout(result.brTimer);stopBattleResultAudio();battleMark(null); if (BT) clearTimeout(BT.timer); if (BT && BT.arena) BT.arena.dispose(); const pref = BT && { autoPref: BT.autoPref, speedPref: BT.speedPref }; set_BT(pref); closeOverlay(); render(); }
 
 
 // BH9.9: a single validated battle, fixed player progression and actual wave engine.
@@ -759,4 +889,4 @@ function launchStoryUnlock(prepared) {
   return true;
 }
 
-export { startBattle, launch, launchBaronLegend, launchStoryUnlock, DLG, playDialog, renderDialog, dlgNext, dlgEnd, later, safeRun, FX_ICONS, fxTurns, fxIcon, LEAD_F, leaderFor, bPop, bPopClose, fxListHtml, openFxPop, openUnitPop, step, curTargets, ensureCur, useAbil, abilPop, doAct, actShow, ultCinematic, FORM, AB_ICONS, iconFor, unitHtml, renderBattle, playFX, finish, leaveBattle };
+export { battleResultSoundEnabled, toggleBattleResultSound, startBattle, launch, launchBaronLegend, launchStoryUnlock, DLG, playDialog, renderDialog, dlgNext, dlgEnd, later, safeRun, FX_ICONS, fxTurns, fxIcon, LEAD_F, leaderFor, bPop, bPopClose, fxListHtml, openFxPop, openUnitPop, step, curTargets, ensureCur, useAbil, abilPop, doAct, actShow, ultCinematic, FORM, AB_ICONS, iconFor, unitHtml, renderBattle, playFX, finish, leaveBattle };

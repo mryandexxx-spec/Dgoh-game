@@ -89,6 +89,9 @@ export function commandsFor(plan) {
   if (plan.paths.some(p=>reentryPaths.has(p)))
     for(const artifact of ARTIFACTS)
       add('tests/ci/battle-reentry-acceptance.mjs',[artifact]);
+  // BATTLE-RESULTS: scoped live settlement and all outcome layouts.
+  if(plan.paths.some(p=>['dev/src/ui/battle/battle-ui.js','dev/src/ui/reward-tiles.js','dev/src/styles/battle-result-art.css','dev/tests/ci/battle-result-art-browser.mjs'].includes(p)))
+    for(const artifact of ARTIFACTS)add('tests/ci/battle-result-art-browser.mjs',[artifact]);
   // SQUAD: actual mounted shared scene and real mode gates in both compiled formats.
   if(plan.paths.some(p=>[
     'dev/src/ui/overlays/squad-select.js','dev/src/render3d/scenes/hero.js',

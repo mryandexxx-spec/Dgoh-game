@@ -80,6 +80,10 @@ try {
   await page.waitForFunction(() => BT?.done && !!document.querySelector('.result'), { timeout:15000 });
   const afterRetreat = await detail();
   assert.equal(afterRetreat.status,'owned','retreat must keep verified writer authority');
+  // The committed result is mounted before the independent cinematic finishes.
+  // Wait for the actual visible action; do not bypass the result or skip the
+  // native retreat -> campaign -> reentry regression.
+  await page.waitForSelector('#battle .result [data-tocamp]', {visible:true,timeout:15000});
   await click('[data-tocamp]');
   const afterExit = await detail();
   assert.equal(afterExit.inDom,false,'battle DOM must be removed on retreat');
