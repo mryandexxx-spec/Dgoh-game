@@ -73,7 +73,8 @@ try {
    // Natural completion is tested independently from the immediate native skip.
    await page.waitForFunction(()=>document.querySelector('#battle .br-result')?.dataset.phase==='result',{timeout:10000});await layout();await settledShot('campaign-win');await quantities();
    assert.ok(await page.$$eval('.br-grid .rwt',e=>e.length>=3));
-   assert.ok(await page.$eval('.br-rewards',e=>e.querySelectorAll('.rwt').length>6||e.scrollHeight<=e.clientHeight+1),'ordinary reward list may not scroll');
+   const receipt=await page.$eval('.br-rewards',e=>({tiles:e.querySelectorAll('.rwt').length,height:e.clientHeight,scroll:e.scrollHeight,children:[...e.children].map(c=>({class:c.className,tag:c.tagName,height:c.getBoundingClientRect().height,text:c.textContent.slice(0,180)}))}));
+    assert.ok(receipt.tiles>6||receipt.scroll<=receipt.height+1,'ordinary reward list may not scroll: '+JSON.stringify(receipt));
    assert.equal(await run("localStorage.getItem('dune-goh-v1')"),settled);
    await run("finish()");assert.equal(await run("localStorage.getItem('dune-goh-v1')"),settled);
    await run("leaveBattle();startBattle(3)");
@@ -95,10 +96,11 @@ try {
    await run("leaveBattle()");
    // Render all remaining outcome presentations from committed-style receipts,
    // with no mutation of the writer, to cover small viewports and edge lists.
-   for(const [label,mode,won,stars,raid] of [['one','camp',true,1,null],['two','conq',true,2,null],['trial','trial',true,3,null],['journey','journey',true,0,null],['raid','raid',false,0,{damage:124800,hp:322064,contribution:12.4,progress:.68,killed:false}],['boss','raid',true,0,{damage:124800,hp:0,contribution:12.4,progress:1,killed:true}],['many','camp',true,3,null]]){
+   for(const [label,mode,won,stars,raid] of [['one','camp',true,1,null],['two','conq',true,2,null],['trial','trial',true,3,null],['journey','journey',true,0,null],['raid','raid',false,0,{damage:124800,hp:322064,contribution:12.4,progress:.68,killed:false}],['boss','raid',true,0,{damage:124800,hp:0,contribution:12.4,progress:1,killed:true}],['ordinary-notes','camp',true,3,null],['many','camp',true,3,null]]){
     await page.evaluate(({mode,won,stars,raid,label})=>{const host=document.createElement('div');host.id='battle';host.className='battle';const el=document.createElement('div');el.className='result '+(won?'won':'lost');document.querySelector('#overlay').appendChild(host);
       const lines=['+'+amt('sol',2400),'+'+amt('pl',320),'+'+amt('cry',15),'+'+amt('folio',4),'+'+amt('seal',1)];
       if(label==='many')lines.push(...lines,...lines);
+      if(label==='ordinary-notes')lines.push('+'+amt('wol',1),'Осколки героев на 7★ обменены на водяные кольца','Уровень аккаунта повышен');
       const markup='<h3>'+(raid?.killed?'Червь повержен':'Победа')+'</h3>'+(stars?'<div class="stars">'+starStr(stars,3)+'</div>':'')+'<ul>'+lines.map(l=>'<li>'+l+'</li>').join('')+'</ul>';
       battleResultArt(el,markup,'<button class="btn go" data-leave="1">Дальше</button>',{mode,title:'Проверка результата'},won,30,raid);
       host.appendChild(el);
@@ -106,9 +108,13 @@ try {
     await skip();await layout();await settledShot(label);
     if(!raid||raid.killed){
       const expected=[['sol','+2 400'],['pl','+320'],['cry','+15'],['folio','+4'],['seal','+1']];
-      await quantities(label==='many'?[...expected,...expected,...expected]:expected);
+      await quantities(label==='many'?[...expected,...expected,...expected]:label==='ordinary-notes'?[...expected,['wol','+1']]:expected);
     }
     if(raid&&!raid.killed){assert.ok(await page.$('.br-raid-data .br-meter'));assert.ok(await page.$eval('.br-raid-data',e=>e.scrollHeight<=e.clientHeight+1));}
+    if(label==='ordinary-notes'){
+      const d=await page.$eval('.br-rewards',e=>({single:e.classList.contains('br-single'),height:e.clientHeight,scroll:e.scrollHeight,notes:e.textContent.includes('Уровень аккаунта повышен'),tiles:e.querySelectorAll('.rwt').length}));
+      assert.ok(d.single&&d.tiles===6&&d.notes&&d.scroll<=d.height+1,JSON.stringify(d));
+    }
     if(label==='many')assert.ok(await page.$eval('.br-rewards',e=>e.scrollHeight>e.clientHeight));
     await page.evaluate(()=>document.querySelector('#battle')?.remove());
    }
