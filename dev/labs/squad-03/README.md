@@ -23,3 +23,6 @@ R4 green but art rejected: overlap, seam, B unused, dense roster and basic dialo
 
 ## R6 alternative scene
 R5.1 green; 844/667 screenshots reviewed, labels separated and B camera closer. Still visually clipped broad coat and a picture-like loggia. R6 reuses production canyon terrain, sky, props, lighting and shadows via buildEnv, adds a low physical sandstone terrace, eliminates the image plate, reserves dynamic-width padding and pushes wide nonleader figures deeper, and slightly widens stage. This is a bounded visual alternative; R5.1 remains a fallback. Model assets unchanged; exact animated silhouette fit not guaranteed, evaluate real frames. No main merge/deploy.
+
+## R7
+R6 CI green; 844/667 A/B visual review: full silhouettes visible, separate labels, real depth; canyon too saturated and low-poly, narrow A still small. R7 keeps R6 as fallback; reuses production desert vista instead of canyon, regrades terrain/sky toward approved warm sandstone tones, physical terrace with distant framing pylons, adjusts key/rim and formation depth/spacing, keeps wide-actor padding. Labels softened; no model edits. Check actual shots, existing tests and owner decision; no integration or deploy.
