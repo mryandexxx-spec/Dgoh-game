@@ -83,8 +83,9 @@ try {
   // The committed result is mounted before the independent cinematic finishes.
   // Wait for the actual visible action; do not bypass the result or skip the
   // native retreat -> campaign -> reentry regression.
-  await page.waitForSelector('#battle .result [data-tocamp]', {visible:true,timeout:15000});
-  await click('[data-tocamp]');
+  await page.waitForSelector('#battle .result[data-phase="result"] [data-tocamp]:not([disabled])', {visible:true,timeout:15000});
+  await click('#battle .result[data-phase="result"] [data-tocamp]:not([disabled])');
+  await page.waitForFunction(()=>!document.querySelector('#battle')&&!BT?.B,{timeout:15000});
   const afterExit = await detail();
   assert.equal(afterExit.inDom,false,'battle DOM must be removed on retreat');
   assert.equal(afterExit.battle,false,'stale battle must not block re-entry');

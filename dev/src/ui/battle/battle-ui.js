@@ -802,7 +802,7 @@ function battleResultArt(el, html, btns, cfg, won, xpG, raidResult) {
   el.addEventListener('pointercancel',()=>{cinemaPointer=false;},true);
   el.addEventListener('click',e=>{
     if(el.dataset.phase!=='result'||!e.target.closest('.br-actions button'))return;
-    if(Number.isFinite(revealedAt)&&(cinemaPointer||((e.detail>0||e.pointerType)&&actionPointerAt<revealedAt)||performance.now()-revealedAt<300)){
+    if(Number.isFinite(revealedAt)&&((e.detail>0||e.pointerType)&&(cinemaPointer||actionPointerAt<revealedAt)||e.target.closest('.br-actions button').disabled)){
       e.preventDefault();e.stopImmediatePropagation();
     }
     cinemaPointer=false;
@@ -811,7 +811,12 @@ function battleResultArt(el, html, btns, cfg, won, xpG, raidResult) {
     if(!el.isConnected||el.dataset.phase!=='cinema')return;
     revealedAt=performance.now();
     clearTimeout(el.brTimer);el.brTimer=0;stopBattleResultAudio();
+    // Expose the transition lock as actual disabled controls, not a silent
+    // click filter. Keep any originally disabled actions disabled.
+    const readyButtons=[...actions.querySelectorAll('button:not(:disabled)')];
+    for(const button of readyButtons)button.disabled=true;
     cinema.hidden=true;box.hidden=false;el.dataset.phase='result';
+    setTimeout(()=>{if(el.isConnected&&el.dataset.phase==='result')for(const button of readyButtons)button.disabled=false;},300);
   };
   if(!low) {
     box.hidden=true;cinema.hidden=false;el.dataset.phase='cinema';

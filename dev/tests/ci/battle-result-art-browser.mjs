@@ -89,6 +89,7 @@ try {
        return el.isConnected&&localStorage.getItem('dune-goh-v1')===before;
      });
      assert.ok(retained,'late cinematic click must not navigate or mutate save');
+     await page.waitForSelector('#battle .br-result[data-phase="result"] [data-tocamp]:not([disabled])',{visible:true,timeout:5000});
    }
    assert.ok(await page.$('.br-refund'));
    await run("leaveBattle()");
