@@ -139,15 +139,23 @@ const MAX_LVL = 85, WATER_BASE = 360, WATER_SEC = 240, CANDLE_BASE = 288, CANDLE
 const enCapStep = () => Math.floor((S && S.acc ? S.acc.lvl : 1) / 10), WMAX = () => WATER_BASE + 15 * enCapStep(), CMAX = () => CANDLE_BASE + 10 * enCapStep();
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII'];
 const RW_NAME = { wring: 'водяных колец', jt: 'трофеев Джихада', core: 'устаревших голосов предков', ...Object.fromEntries(Object.entries(MEM_MATS).map(([k, m]) => [k, m.label.toLowerCase()])), rid: 'ридулианских кристаллов', candle: 'Огней Хроник', sol: 'соляриев', cry: 'камней су', folio: 'фолиантов', seal: 'Печать Ландсраада', wol: 'Вода жизни', pl: 'пластали', teeth: 'зубов червя', water: 'Воды' };
+// Shared thresholds for the random roll and read-only source projection.
+const campShardRule = ch => ({zero:ch?.4:.5,oneEnd:ch?.78:.8,secondary:.3});
+const campSealChance = n => n.camp === 'C' ? .08 : n.lvl >= 8 ? .04 : 0;
+const campRidRange = n => n.camp === 'C' ? [8,15] : [0,0];
 function rollShards(n, ch) {   // never more than 2 shards per attempt
-  const r = Math.random(), a = r < (ch ? .4 : .5) ? 0 : r < (ch ? .78 : .8) ? 1 : 2, b = a < 2 && Math.random() < .3 ? 1 : 0;
+  const rule=campShardRule(ch);
+  const r = Math.random(), a = r < rule.zero ? 0 : r < rule.oneEnd ? 1 : 2, b = a < 2 && Math.random() < rule.secondary ? 1 : 0;
   return [[n.drops[0], a], [n.drops[1], b]].filter(x => x[1] > 0);
 }
 // Целевой фарм сигналов с гарантией после серии неудач. Счётчики хранятся в сейве.
-function signalDrop(n) {
-  const hit = Object.entries(SIGNAL_NODES).find(([key, cfg]) =>
+function campSignalRule(n) {
+  return Object.entries(SIGNAL_NODES).find(([key, cfg]) =>
     cfg.camps.includes(n.camp) && n.lvl >= (cfg.minLvl || 0) &&
     n.c + 1 >= (cfg.minChapter || 1) && n.c + 1 <= (cfg.maxChapter || 99));
+}
+function signalDrop(n) {
+  const hit = campSignalRule(n);
   if (!hit) return null;
   const [key, cfg] = hit;
   S.signalPity ??= {};
@@ -164,9 +172,9 @@ function campRewardBase(i, st) {
 function campReward(i, st, preview = false) {
   const n = NODES[i], ch = n.camp === 'C', L = n.lvl;
   return { ...campRewardBase(i,st),
-    seal: Math.random() < (ch ? .08 : L >= 8 ? .04 : 0) ? 1 : 0, rid: ch ? 8 + Math.floor(Math.random() * 8) : 0,
+    seal: Math.random() < campSealChance(n) ? 1 : 0, rid: ch ? campRidRange(n)[0] + Math.floor(Math.random() * (campRidRange(n)[1] - campRidRange(n)[0] + 1)) : 0,
     core: 0, signals: preview ? null : signalDrop(n), drops: rollShards(n, ch), items: rollItems(i) };
 }
 
 
-export { raidRareWeek, raidRareQuote, raidRareClaim, RAID_REWARD, REFILL_AMT, REFILL_MAX, CRY_WIN, CRY_3STAR, CRY_JOURNEY, refillPrice, todayKey, refillN, refillCost, SHOP, ROSTER_IDS, RAID_SCENES, enemyProg, SHARDS_NEXT, STAR_COST, LVL_COST, GEAR_COST, MAX_LVL, MAX_GEAR, WATER_BASE, WATER_SEC, BATTLE_WATER, CANDLE_BASE, CANDLE_SEC, CANDLE_COST, CANDLE_REFILL, enCapStep, WMAX, CMAX, ROMAN, RW_NAME, rollShards, campReward, campRewardBase };
+export { raidRareWeek, raidRareQuote, raidRareClaim, RAID_REWARD, REFILL_AMT, REFILL_MAX, CRY_WIN, CRY_3STAR, CRY_JOURNEY, refillPrice, todayKey, refillN, refillCost, SHOP, ROSTER_IDS, RAID_SCENES, enemyProg, SHARDS_NEXT, STAR_COST, LVL_COST, GEAR_COST, MAX_LVL, MAX_GEAR, WATER_BASE, WATER_SEC, BATTLE_WATER, CANDLE_BASE, CANDLE_SEC, CANDLE_COST, CANDLE_REFILL, enCapStep, WMAX, CMAX, ROMAN, RW_NAME, rollShards, campReward, campRewardBase, campShardRule, campSealChance, campRidRange, campSignalRule };
