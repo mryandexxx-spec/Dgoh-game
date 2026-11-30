@@ -5810,9 +5810,9 @@ body:has(#overlay .cq-nodebox) > .toast{visibility:hidden;pointer-events:none}
 .find-r6 .right{min-height:0;padding:5px 9px 6px;display:grid;grid-template-rows:44px 44px minmax(0,1fr) 47px;gap:3px;background:linear-gradient(90deg,#262720cc,#1c1e19)}
 .find-r6 .right.no-filter{grid-template-rows:44px minmax(0,1fr) 47px}
 .find-r6 .right.no-filter .filters{display:none}
-.find-r6 .rhead{display:flex;align-items:center;justify-content:space-between;gap:5px}
-.find-r6 .rhead h2{font:400 18px/1.05 Georgia,serif;color:#f7e8ce;margin:0}
-.find-r6 .rhead small{color:#c6baaa;font-size:11px}
+.find-r6 .find-rhead{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.find-r6 .find-rhead h2{font:400 18px/1.05 Georgia,serif;color:#f7e8ce;margin:0}
+.find-r6 .find-rhead small{color:#c6baaa;font-size:11px}
 .find-r6 .filters{display:flex;border-bottom:1px solid #8874556b}
 .find-r6 .filters button{flex:1;min-height:44px;border:0;border-radius:0;background:transparent;font-size:11px;color:#c5bdaf;padding:0 4px;position:relative}
 .find-r6 .filters button.sel{font-weight:bold;color:#f5e4c4}
@@ -5830,7 +5830,7 @@ body:has(#overlay .cq-nodebox) > .toast{visibility:hidden;pointer-events:none}
 .find-r6 .actions button{height:44px}
 .find-r6 .actions .num{min-width:38px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;font-size:13px;font-weight:bold;border:0;background:#282820}
 .find-r6 .actions .num small{font-size:9px;color:#c5baa5;margin-top:3px}
-.find-r6 .rhead .loot{min-height:44px;padding:0 6px;font-size:10px;white-space:nowrap}
+.find-r6 .find-rhead .loot{min-height:44px;padding:0 6px;font-size:10px;white-space:nowrap}
 .find-r6 .actions .step{width:44px;flex:none;font-size:18px}
 .find-r6 .actions .find-secondary-action{min-width:44px;padding:0 9px;font-size:11px}
 .find-r6 .actions .primary{flex:1;min-width:0;font-size:12px;line-height:1.15}
@@ -5873,7 +5873,7 @@ body:has(#overlay .cq-nodebox) > .toast{visibility:hidden;pointer-events:none}
 .find-r6 .root .item-icon{width:48px;height:48px}
 .find-r6 .root .find{font-size:10px}
 .find-r6 .root small{font-size:10px}
-.find-r6 .rhead h2{font-size:16px}
+.find-r6 .find-rhead h2{font-size:16px}
 .find-r6 .source{grid-template-columns:33px minmax(0,1fr) auto;gap:5px;padding:4px 5px}
 .find-r6 .source .stamp{width:31px;height:32px}
 .find-r6 .source b{font-size:11px}
@@ -5936,9 +5936,9 @@ body:has(#overlay .cq-nodebox) > .toast{visibility:hidden;pointer-events:none}
 .find-r6 .primary{color:#fff3dc;text-shadow:0 1px 3px #281a0b,0 0 4px #241808;font-weight:650;letter-spacing:.05px;box-shadow:0 2px 4px #0006}
 .find-r6 .primary:disabled{background:linear-gradient(#3c382d,#2d2c24);border:1px solid #675b44;color:#b9ae98;box-shadow:none}
 .find-r6 .right{padding:5px 7px;background:linear-gradient(130deg,#2c2b22,#1e211b 80%);grid-template-rows:44px 38px minmax(0,1fr) 47px;gap:3px}
-.find-r6 .rhead h2{font:600 16px/1.08 Inter,-apple-system,Arial,sans-serif;letter-spacing:-.25px;color:#f2e4cd}
-.find-r6 .rhead small{font-size:10px;color:#c2b5a0}
-.find-r6 .rhead .loot{background:linear-gradient(#423b2c,#292a21);border-color:#7a684b;color:#e4cda7;font-weight:600}
+.find-r6 .find-rhead h2{font:600 16px/1.08 Inter,-apple-system,Arial,sans-serif;letter-spacing:-.25px;color:#f2e4cd}
+.find-r6 .find-rhead small{font-size:10px;color:#c2b5a0}
+.find-r6 .find-rhead .loot{background:linear-gradient(#423b2c,#292a21);border-color:#7a684b;color:#e4cda7;font-weight:600}
 .find-r6 .filters{border-bottom-color:#7c694c99}
 .find-r6 .filters button{min-height:38px;font-weight:500}
 .find-r6 .filters button.sel:after{height:3px}
@@ -5986,7 +5986,7 @@ body:has(#overlay .cq-nodebox) > .toast{visibility:hidden;pointer-events:none}
 .find-r6 .part b{font-size:11px}
 .find-r6 .part small{font-size:9px}
 .find-r6 .assemble .price{font-size:10px}
-.find-r6 .rhead h2{font-size:15px}
+.find-r6 .find-rhead h2{font-size:15px}
 .find-r6 .source{gap:4px;padding:4px 5px;grid-template-columns:33px minmax(0,1fr) auto}
 .find-r6 .source b{font-size:11px}
 .find-r6 .source .chance{font-size:11px;min-width:27px}
@@ -6064,9 +6064,9 @@ body:has(#overlay .cq-nodebox) > .toast{visibility:hidden;pointer-events:none}
 .find-r6 .assemble .primary{font-size:12px}
 .find-r6 .assemble .primary:disabled{font-size:11px}
 .find-r6 .right{padding:6px 9px 7px;background:linear-gradient(90deg,#24231e,#1b1c19);border:0;box-shadow:none;grid-template-rows:41px 44px minmax(0,1fr) 44px;gap:3px;min-width:0}
-.find-r6 .rhead h2{font:400 21px/1 Georgia,serif;color:#fff2db}
-.find-r6 .rhead small{font-size:11px;color:#d0c3ae}
-.find-r6 .rhead .loot{height:40px;min-height:40px;background:var(--slab) center/100% 100% no-repeat;border:0;font-size:11px;padding:0 10px}
+.find-r6 .find-rhead h2{font:400 21px/1 Georgia,serif;color:#fff2db}
+.find-r6 .find-rhead small{font-size:11px;color:#d0c3ae}
+.find-r6 .find-rhead .loot{height:40px;min-height:40px;background:var(--slab) center/100% 100% no-repeat;border:0;font-size:11px;padding:0 10px}
 .find-r6 .filters{background:transparent;border-bottom:1px solid #c7a57680}
 .find-r6 .filters button{font-size:11px;color:#c4beb2;min-height:44px}
 .find-r6 .filters button.sel{font-weight:600;color:#f4e8d1}
@@ -6163,9 +6163,9 @@ body:has(#overlay .cq-nodebox) > .toast{visibility:hidden;pointer-events:none}
 .find-r6 .assemble .price{font-size:10px}
 .find-r6 .assemble .primary:disabled{font-size:10px}
 .find-r6 .right{padding:5px 6px 6px;grid-template-rows:40px 44px minmax(0,1fr) 44px;gap:3px}
-.find-r6 .rhead h2{font-size:19px}
-.find-r6 .rhead small{font-size:10px}
-.find-r6 .rhead .loot{padding:0 6px;font-size:10px}
+.find-r6 .find-rhead h2{font-size:19px}
+.find-r6 .find-rhead small{font-size:10px}
+.find-r6 .find-rhead .loot{padding:0 6px;font-size:10px}
 .find-r6 .source{grid-template-columns:37px minmax(0,1fr) 42px;gap:5px;padding:3px 5px;min-height:48px}
 .find-r6 .source .stamp{width:37px;height:39px;font-size:10px}
 .find-r6 .source b{font-size:11px}
@@ -6218,7 +6218,7 @@ body:has(#overlay .cq-nodebox) > .toast{visibility:hidden;pointer-events:none}
 .find-r6 .branches:before,.find-r6 .branches:after{border-width:1px;border-color:#d7b57d}
 .find-r6 .branches:before{bottom:7px}
 .find-r6 .branches:after{top:7px}
-.find-r6 .strip .slot,.find-r6 .strip .summary,.find-r6 .part,.find-r6 .part:has(.good):not(.sel),.find-r6 .overview .slot,.find-r6 .source,.find-r6 .source.sel,.find-r6 .rhead .loot,.find-r6 .actions .step,.find-r6 .actions .find-secondary-action,.find-r6 .actions .num{background:linear-gradient(180deg,#22221d35,#191a1740),var(--surface-material) center/cover no-repeat;border:1px solid #77674b;border-image:var(--slab) 16 / 5px stretch;border-radius:0;box-shadow:none;outline:0}
+.find-r6 .strip .slot,.find-r6 .strip .summary,.find-r6 .part,.find-r6 .part:has(.good):not(.sel),.find-r6 .overview .slot,.find-r6 .source,.find-r6 .source.sel,.find-r6 .find-rhead .loot,.find-r6 .actions .step,.find-r6 .actions .find-secondary-action,.find-r6 .actions .num{background:linear-gradient(180deg,#22221d35,#191a1740),var(--surface-material) center/cover no-repeat;border:1px solid #77674b;border-image:var(--slab) 16 / 5px stretch;border-radius:0;box-shadow:none;outline:0}
 .find-r6 .strip .slot,.find-r6 .strip .summary{border-image-width:4px;background:linear-gradient(180deg,#27251f,#23241e);padding:3px 5px}
 .find-r6 .strip .slot.sel,.find-r6 .strip .summary.sel{background:linear-gradient(180deg,#473b27,#2c2a21);border-image:var(--slabsel) 16 / 4px stretch;box-shadow:inset 0 -2px #d7b57d}
 .find-r6 .strip .slot .item-icon{width:32px;height:32px}
@@ -6241,9 +6241,9 @@ body:has(#overlay .cq-nodebox) > .toast{visibility:hidden;pointer-events:none}
 .find-r6 .assemble .primary:disabled{background:var(--buttonoff) center/100% 100% no-repeat;color:#c5bca9;opacity:1}
 .find-r6 .assemble .primary:disabled:before{content:"—";font-size:12px;color:#aa9d87}
 .find-r6 .right{padding:5px 9px 5px;grid-template-rows:37px 44px minmax(0,1fr) 44px;gap:2px;background:#1f201b}
-.find-r6 .rhead h2{font-size:21px}
-.find-r6 .rhead small{font-size:11px}
-.find-r6 .rhead .loot{height:36px;min-height:36px;border-image-width:5px;background:linear-gradient(#29271e,#25251e);padding:0 9px}
+.find-r6 .find-rhead h2{font-size:21px}
+.find-r6 .find-rhead small{font-size:11px}
+.find-r6 .find-rhead .loot{height:36px;min-height:36px;border-image-width:5px;background:linear-gradient(#29271e,#25251e);padding:0 9px}
 .find-r6 .filters button{font-size:12px}
 .find-r6 .sources{gap:4px;padding-right:2px}
 .find-r6 .source,.find-r6 .source.sel{grid-template-columns:52px minmax(0,1fr) 55px;gap:7px;min-height:46px;padding:3px 7px;background:linear-gradient(90deg,#26251f,#20211b);border-image-width:4px}
@@ -6293,8 +6293,8 @@ body:has(#overlay .cq-nodebox) > .toast{visibility:hidden;pointer-events:none}
 .find-r6 .strip .slot span{font-size:9.5px}
 .find-r6 .strip .summary strong{font-size:11px}
 .find-r6 .right{padding:5px 6px 5px;grid-template-rows:36px 44px minmax(0,1fr) 44px;gap:2px}
-.find-r6 .rhead h2{font-size:19px}
-.find-r6 .rhead small{font-size:10px}
+.find-r6 .find-rhead h2{font-size:19px}
+.find-r6 .find-rhead small{font-size:10px}
 .find-r6 .filters button{font-size:11px}
 .find-r6 .source,.find-r6 .source.sel{min-height:44px;grid-template-columns:43px minmax(0,1fr) 41px;gap:5px;padding:3px 5px}
 .find-r6 .source .stamp{height:36px;width:43px}
@@ -6351,9 +6351,9 @@ body:has(#overlay .cq-nodebox) > .toast{visibility:hidden;pointer-events:none}
 .find-r6 .assemble .primary:disabled{background:linear-gradient(#3c382e,#2a2922);border:1px solid #75634a;color:#c5b9a2;text-shadow:none}
 .find-r6 .actions .primary{font-weight:700;color:#fff4db;text-shadow:0 1px 2px #000}
 .find-r6 .actions .primary small{color:#201910;text-shadow:none}
-.find-r6 .rhead h2{font-size:22px;letter-spacing:-.3px}
-.find-r6 .rhead small{font-size:11px;color:#d4c6af}
-.find-r6 .rhead .loot{border:1px solid #806c4b;border-image:none;border-radius:3px;background:#302a21}
+.find-r6 .find-rhead h2{font-size:22px;letter-spacing:-.3px}
+.find-r6 .find-rhead small{font-size:11px;color:#d4c6af}
+.find-r6 .find-rhead .loot{border:1px solid #806c4b;border-image:none;border-radius:3px;background:#302a21}
 .find-r6 .filters button{font-size:12px}
 .find-r6 .filters button.sel{font-weight:650}
 .find-r6 .source,.find-r6 .source.sel{border-image:none;border:1px solid #5b5140;border-radius:3px;background:linear-gradient(90deg,#383026,#292922 65%,#24251f);padding:4px 7px;grid-template-columns:58px minmax(0,1fr) 83px;gap:7px;min-height:44px}
@@ -6400,7 +6400,7 @@ body:has(#overlay .cq-nodebox) > .toast{visibility:hidden;pointer-events:none}
 .find-r6 .source small,.find-r6 .source .extra{font-size:10px}
 .find-r6 .source .chance{font-size:13px}
 .find-r6 .source .chance.good{font-size:9px}
-.find-r6 .rhead h2{font-size:19px}
+.find-r6 .find-rhead h2{font-size:19px}
 .find-r6 .overview .slot .item-icon{width:55px;height:55px}
 .find-r6 .overview .slot b{font-size:11px}
 .find-r6 .overview .slot span{font-size:10px}
@@ -6478,9 +6478,9 @@ body:has(#overlay .cq-nodebox) > .toast{visibility:hidden;pointer-events:none}
 .find-r6 .actions .num{font-size:10px}
 .find-r6 .actions .num small{font-size:12px;font-weight:700;color:#e3c18b}
 .find-r6 .count-display{flex:none;width:25px;text-align:center;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;color:#f5e6ca}
-.find-r6 .rhead h2{font-size:21px;line-height:1.06;font-weight:600}
-.find-r6 .rhead small{font-size:11px;color:#c8bba6}
-.find-r6 .rhead .loot{height:44px;min-width:44px;background:linear-gradient(#3b3226,#28241e);border-color:#8b7450;color:#e9d4af}
+.find-r6 .find-rhead h2{font-size:21px;line-height:1.06;font-weight:600}
+.find-r6 .find-rhead small{font-size:11px;color:#c8bba6}
+.find-r6 .find-rhead .loot{height:44px;min-width:44px;background:linear-gradient(#3b3226,#28241e);border-color:#8b7450;color:#e9d4af}
 .find-r6 .filters button{min-height:44px;font-size:12px;color:#d2c7b7}
 .find-r6 .filters button.sel{color:#fff0d0}
 .find-r6 .filters{border-bottom-color:#b0925c70}
@@ -6546,8 +6546,8 @@ body:has(#overlay .cq-nodebox) > .toast{visibility:hidden;pointer-events:none}
 .find-r6 .count-display{width:22px;font-size:16px}
 .find-r6 .actions .find-secondary-action{padding:0 4px}
 .find-r6 .actions .primary{padding:0 3px}
-.find-r6 .rhead h2{font-size:18px}
-.find-r6 .rhead small{font-size:11px}
+.find-r6 .find-rhead h2{font-size:18px}
+.find-r6 .find-rhead small{font-size:11px}
 .find-r6 .source,.find-r6 .source.sel{grid-template-columns:71px minmax(0,1fr) 76px;gap:5px;padding:3px 4px;min-height:44px}
 .find-r6 .source b{font-size:11.5px;line-height:1.09}
 .find-r6 .source small,.find-r6 .source .extra{font-size:10px;line-height:1.1}
@@ -6642,7 +6642,7 @@ body:has(#overlay .cq-nodebox) > .toast{visibility:hidden;pointer-events:none}
 .find-r6 .r6 .buttons .primary{background:linear-gradient(180deg,#51371b80,#271b10ae),var(--surface-material) center/cover no-repeat;box-shadow:inset 0 1px #e6bc7e55,0 1px 3px #0008}
 .find-r6 .r6 .dhero{background:radial-gradient(ellipse at 12% 45%,#71512e80,transparent 70%)}
 /* In-game host and legacy CSS isolation. */
-.find-r6.sheet{width:min(100%,1000px);height:100%;max-width:none;max-height:none;min-height:0;margin:0;padding:0;border:0;border-radius:0;font:13px/1.2 'Dune Inter',Arial,sans-serif;color:#f7f1e8;overflow:hidden;position:relative;box-shadow:none;background:#181714}.find-r6 button{font-family:inherit;line-height:1.15;letter-spacing:normal;min-height:44px;touch-action:manipulation}.find-r6 header{position:static;height:auto;min-width:0}.find-r6 .overlay{position:absolute;inset:0;z-index:5}.find-r6 .overlay[hidden]{display:none}.find-r6 .source{height:auto;min-height:44px}.find-r6 .rhead>div{min-width:0}.find-r6 .rhead h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0}.find-r6 .rhead small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.find-r6 .wallet img{flex:none}.find-r6 .good{color:#bfdfa7}.find-r6 .warn{color:#f3c385}.find-r6 .resource-strip{grid-template-columns:1fr;align-items:center;padding:0 12px;color:#dac7ab}.find-r6 .resource-left{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;overflow:auto;text-align:center}.find-r6 .resource-left .item-icon,.find-r6 .resource-left .part-icon,.find-r6 .resource-left .ico{width:100px;height:100px;object-fit:contain}.find-r6 .resource-left h2{font-size:20px;margin:0}.find-r6 .resource-left p{font-size:12px;margin:0}.find-r6 .resource-left .primary{width:100%}.find-r6 .resource-left .primary small{display:block}.find-r6 .source .stamp img{width:100%;height:100%;object-fit:contain}.find-r6 .source .stamp{max-height:40px}.find-r6 .ready-panel{overflow:auto}.find-r6 .actions .primary{min-width:0;flex:1}.find-r6 .source .chance{overflow-wrap:anywhere}.find-r6 .statusline button{min-height:44px}.find-r6 .set-mode .source{cursor:pointer}.find-r6 .actions button[hidden]{display:none}.find-r6 .r6 .buttons button{min-height:44px}.find-r6 .r6 #find-cancel{min-width:44px}.find-r6 .resource-left .resource-amount{font-size:19px;color:#e4c995}.find-r6 .resource-left .resource-note{color:#c8bba5}.find-r6 .actions .primary small{display:block}.find-r6 .root .item-icon,.find-r6 .part .part-icon{object-fit:contain}.find-r6 .slot .item-icon{object-fit:contain}.find-r6 .resource-left .portrait{width:100px;height:100px}.find-r6 .source .chance{font-size:12px}.find-r6 .source small{white-space:normal}.find-r6 .recipe{overflow:hidden}.find-r6 .resource-left{min-height:0}.find-r6 .resource-left .item-icon{max-height:38%}.find-r6 .assemble .price button{min-height:24px;padding:0 3px}.find-r6 .source .stamp{display:grid;place-items:center}.find-r6 .source .stamp .ico{width:32px;height:32px}.find-r6 .root .desc{overflow:hidden}
+.find-r6.sheet{width:min(100%,1000px);height:100%;max-width:none;max-height:none;min-height:0;margin:0;padding:0;border:0;border-radius:0;font:13px/1.2 'Dune Inter',Arial,sans-serif;color:#f7f1e8;overflow:hidden;position:relative;box-shadow:none;background:#181714}.find-r6 button{font-family:inherit;line-height:1.15;letter-spacing:normal;min-height:44px;touch-action:manipulation}.find-r6 header{position:static;height:auto;min-width:0}.find-r6 .overlay{position:absolute;inset:0;z-index:5}.find-r6 .overlay[hidden]{display:none}.find-r6 .source{height:auto;min-height:44px}.find-r6 .find-rhead>div{min-width:0}.find-r6 .find-rhead h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0}.find-r6 .find-rhead small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.find-r6 .wallet img{flex:none}.find-r6 .good{color:#bfdfa7}.find-r6 .warn{color:#f3c385}.find-r6 .resource-strip{grid-template-columns:1fr;align-items:center;padding:0 12px;color:#dac7ab}.find-r6 .resource-left{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;overflow:auto;text-align:center}.find-r6 .resource-left .item-icon,.find-r6 .resource-left .part-icon,.find-r6 .resource-left .ico{width:100px;height:100px;object-fit:contain}.find-r6 .resource-left h2{font-size:20px;margin:0}.find-r6 .resource-left p{font-size:12px;margin:0}.find-r6 .resource-left .primary{width:100%}.find-r6 .resource-left .primary small{display:block}.find-r6 .source .stamp img{width:100%;height:100%;object-fit:contain}.find-r6 .source .stamp{max-height:40px}.find-r6 .ready-panel{overflow:auto}.find-r6 .actions .primary{min-width:0;flex:1}.find-r6 .source .chance{overflow-wrap:anywhere}.find-r6 .statusline button{min-height:44px}.find-r6 .set-mode .source{cursor:pointer}.find-r6 .actions button[hidden]{display:none}.find-r6 .r6 .buttons button{min-height:44px}.find-r6 .r6 #find-cancel{min-width:44px}.find-r6 .resource-left .resource-amount{font-size:19px;color:#e4c995}.find-r6 .resource-left .resource-note{color:#c8bba5}.find-r6 .actions .primary small{display:block}.find-r6 .root .item-icon,.find-r6 .part .part-icon{object-fit:contain}.find-r6 .slot .item-icon{object-fit:contain}.find-r6 .resource-left .portrait{width:100px;height:100px}.find-r6 .source .chance{font-size:12px}.find-r6 .source small{white-space:normal}.find-r6 .recipe{overflow:hidden}.find-r6 .resource-left{min-height:0}.find-r6 .resource-left .item-icon{max-height:38%}.find-r6 .assemble .price button{min-height:24px;padding:0 3px}.find-r6 .source .stamp{display:grid;place-items:center}.find-r6 .source .stamp .ico{width:32px;height:32px}.find-r6 .root .desc{overflow:hidden}
 
 .find-r6 [hidden]{display:none!important}.find-r6 .ge2-focus{display:block;min-height:0;padding:7px 10px}.find-r6 .ge2-focus-name{margin:0}.find-r6 .ge2-metrics{display:flex;justify-content:space-between;gap:8px;font-size:12px}.find-r6 .ge2-metrics b{display:inline;font-size:14px}.find-r6 .dialog.r6.ge2-box{max-width:none;transform:none}.find-r6 .dialog .ge2-tiles{overflow:visible;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));min-height:0}.find-r6 .dialog .ge2-actions{display:flex;position:static}.find-r6 .ditem>svg,.find-r6 .ditem>.ico,.find-r6 .ditem>.itm{width:42px;height:42px;object-fit:contain}.find-r6 .r6 .dcontent{overscroll-behavior:contain}.find-r6 .ge2-progress{font-size:12px;margin:3px 0}.find-r6 .root h2{margin:0}
 
@@ -6658,9 +6658,22 @@ body:has(#overlay .cq-nodebox) > .toast{visibility:hidden;pointer-events:none}
 .find-r6 .find-mission-locked .find-source-status,.find-r6 .find-mission-funds .find-source-status{color:#efb881;font-weight:650}
 .find-r6 .find-mission-battle-only .find-source-status{color:#e4c28d}
 .find-r6 .find-mission-sim-ready .find-source-status{color:#bfdfa7}
-.find-r6 .rhead .loot{flex:none;white-space:normal;max-width:108px;line-height:1.15;font-size:11px;padding:0 6px}
-@media(max-width:720px){.find-r6 .rhead .loot{max-width:82px;font-size:10px}.find-r6 .actions .find-secondary-action{padding:0 4px}.find-r6 .find-action-status{padding:3px 4px}}
+.find-r6 .find-rhead .loot{flex:none;white-space:normal;max-width:108px;line-height:1.15;font-size:11px;padding:0 6px}
+@media(max-width:720px){.find-r6 .find-rhead .loot{max-width:82px;font-size:10px}.find-r6 .actions .find-secondary-action{padding:0 4px}.find-r6 .find-action-status{padding:3px 4px}}
 
 /* FIND-E: receipts are informational, never a touch shield over the footer. */
 body:has(.find-r6) > .toast,body:has(.find-r6) > .toast *{pointer-events:none}
 body:has(.find-r6) > .toast{bottom:calc(58px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 24px)}
+
+/* FIND-E2: an independent fixed header row, not the wrapping roster .rhead. */
+.find-r6 .right{grid-template-rows:44px 44px minmax(0,1fr) 44px}
+.find-r6 .right.no-filter{grid-template-rows:44px minmax(0,1fr) 44px}
+.find-r6 .set-mode .right.no-filter,.find-r6 .ready-mode .right.no-filter{grid-template-rows:44px minmax(0,1fr)}
+.find-r6 .find-rhead{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:44px;align-items:center;gap:6px;min-width:0;min-height:0;height:44px;overflow:hidden;padding:0;margin:0}
+.find-r6 .find-rhead>div{min-width:0;max-width:100%;overflow:hidden}
+.find-r6 .find-rhead h2,.find-r6 .find-rhead small{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.find-r6 .find-rhead .loot{position:static;inset:auto;grid-column:2;grid-row:1;align-self:center;justify-self:end;width:100px;height:44px;min-height:44px;max-width:100px;white-space:normal}
+.find-r6 .find-rhead .fixture{justify-self:end;white-space:nowrap}
+.find-r6 .filters{margin:0;padding:0;min-height:0;height:44px;flex-wrap:nowrap}
+.find-r6 .filters button{min-width:0;flex:1}
+@media(max-width:740px){.find-r6 .find-rhead .loot{width:82px;max-width:82px}}
