@@ -28,3 +28,6 @@
 - `dev/tools/ci-artifact.mjs make`: создаёт проверяемый манифест.
 - `dev/tools/ci-artifact.mjs verify`: сверяет полный набор файлов и SHA-256.
 - `dev/tools/ci-artifact.mjs stage`: сверяет артефакт и копирует тестированный билд без изменения исходников.
+
+## CI-OPT Impact R1 — candidate
+The actual workflow is `validate-pwa.yml`, with one verified artifact and branch-backed Pages. Focused compiled checks execute after download/verification in the existing golden job, in parallel with UI and PWA; no test assertion or required gate is removed. Native focused writer tests have a single owner (`ui`), with legacy economy owner in `pwa`; strict dependencies have the independent `arch-strict` owner. Explicitly registered changed smoke tests select their actual job even under focused normalization. Full regression remains manual and owner-approved only. This is a bounded first optimization, not qualification of all semantic routes. Performance targets require real ordinary PR evidence.

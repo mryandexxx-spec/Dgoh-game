@@ -155,6 +155,9 @@ export function groupsFor(scope, paths=[]) {
        (systems.includes('ui') && uiBrowserCasesForPaths(paths).length))
       selected.add('ui');
     if(systems.includes('render3d')){selected.add('three-d');selected.add('three-d-desktop');}
+    // Direct edits to a registered smoke test must execute its actual job,
+    // even if the general path classifier picked a different subsystem.
+    for (const path of paths) for (const group of testGroups(path)||[]) selected.add(group);
     return JOBS.filter(k=>selected.has(k));
   }
   if(scope==='tests') {

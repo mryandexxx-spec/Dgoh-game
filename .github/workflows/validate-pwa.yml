@@ -119,8 +119,7 @@ jobs:
       - if: ${{ needs.plan.outputs.mode != 'reuse' && needs.plan.outputs.scope != 'ui-copy' && needs.plan.outputs.scope != 'focused' }}
         name: ECON-01 deterministic economy simulation contract (approved energy)
         run: node tests/economy/acceptance.mjs
-      - if: ${{ needs.plan.outputs.mode != 'reuse' }}
-        run: node tools/check-deps.mjs --strict
+      # The independent mandatory arch-strict job owns check-deps.
       - if: ${{ needs.plan.outputs.mode != 'reuse' && needs.plan.outputs.scope != 'ui-copy' && needs.plan.outputs.scope != 'focused' }}
         name: ARCH-01 Acorn import-boundary regression gate
         run: |
@@ -144,11 +143,6 @@ jobs:
           node tests/ci/econ01-daily-acceptance.mjs dist/artifact.html
       - if: ${{ needs.plan.outputs.mode != 'reuse' }}
         run: node tools/check-bundle.mjs dist/pwa/app.js
-      - name: CI-OPT-03 scoped compiled smoke + affected subsystem acceptance
-        if: ${{ needs.plan.outputs.scope == 'focused' && needs.plan.outputs.mode != 'reuse' }}
-        env:
-          CI_PLAN: ${{ needs.plan.outputs.decision }}
-        run: node tools/ci-focused.mjs
       - if: ${{ needs.plan.outputs.mode != 'reuse' && needs.plan.outputs.scope != 'ui-copy' && needs.plan.outputs.scope != 'focused' }}
         name: ARCH-02B1 fail-closed storage acceptance (PWA + artifact)
         run: |
@@ -500,21 +494,6 @@ jobs:
           node tests/ci/arch02c-b3-b1c-b3-mandatory-boot-acceptance.mjs dist/artifact.html
           node tests/golden/saves.mjs dist/pwa/index.html
           node tests/golden/saves.mjs dist/artifact.html
-      - name: Upload SHOP runtime visual evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: dune-shop-art-${{ github.run_number }}
-          path: dev/shop-art-shots/
-          if-no-files-found: ignore
-      - name: Upload SQUAD runtime visual evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: dune-squad-art-${{ github.run_number }}
-          path: dev/dist/squad-art-shots/
-          if-no-files-found: ignore
-          retention-days: 14
       - name: Upload the only production build
         uses: actions/upload-artifact@v4
         with:
@@ -544,7 +523,7 @@ jobs:
       # not unrelated 200-battle, character and 41-screen Golden regressions.
       # Unknown/mixed/graphics changes still use the original full suite.
       - run: npm ci
-        if: ${{ needs.plan.outputs.scope != 'economy' && needs.plan.outputs.scope != 'ui-copy' && needs.plan.outputs.scope != 'focused' }}
+        if: ${{ needs.plan.outputs.scope != 'economy' && needs.plan.outputs.scope != 'ui-copy' }}
       - uses: actions/download-artifact@v4
         with:
           name: dune-validated-build
@@ -568,6 +547,29 @@ jobs:
         run: |
           node tests/golden/saves.mjs dist/pwa/index.html
           node tests/golden/saves.mjs dist/artifact.html
+      # Independent post-build acceptance lets fast UI/PWA failures surface
+      # while selected long scenarios run, without rebuilding or certifying
+      # screenshots as production bytes. The existing golden gate covers both.
+      - name: CI-OPT-03 scoped compiled smoke + affected subsystem acceptance
+        if: ${{ needs.plan.outputs.scope == 'focused' && needs.plan.outputs.mode != 'reuse' }}
+        env:
+          CI_PLAN: ${{ needs.plan.outputs.decision }}
+        run: node tools/ci-focused.mjs
+      - name: Upload SHOP runtime visual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dune-shop-art-${{ github.run_number }}
+          path: dev/shop-art-shots/
+          if-no-files-found: ignore
+      - name: Upload SQUAD runtime visual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dune-squad-art-${{ github.run_number }}
+          path: dev/dist/squad-art-shots/
+          if-no-files-found: ignore
+          retention-days: 14
 
   pwa:
     name: PWA update + offline + boot fallback
@@ -618,17 +620,7 @@ jobs:
         run: |
           node tests/ci/ui-copy-dom-smoke.mjs dist/pwa/index.html
           node tests/ci/ui-copy-dom-smoke.mjs dist/artifact.html
-      # Storage/core changes alone require native Chromium Web Locks continuity;
-      # visual, content and CI changes do not launch the native lock suite.
-      - name: CI-OPT-03 storage native Chromium writer startup
-        if: ${{ needs.plan.outputs.scope == 'focused' && contains(needs.plan.outputs.decision, '"storage"') }}
-        run: node tests/ci/arch02c-b3-b1c-b3-native-auto-chromium.mjs
-      - name: CI-OPT-03 storage native Chromium two-tab isolation
-        if: ${{ needs.plan.outputs.scope == 'focused' && contains(needs.plan.outputs.decision, '"storage"') }}
-        run: node tests/ci/arch02c-b3-b1b-real-multitab-chromium.mjs
-      - name: CI-OPT-03 storage native Chromium import recovery
-        if: ${{ needs.plan.outputs.scope == 'focused' && contains(needs.plan.outputs.decision, '"storage"') }}
-        run: node tests/ci/arch02c-b3-b2-a2-real-chromium.mjs
+      # Native focused/full writer tests have one owner: the UI/native job below.
       # Fast's full 36-minute duplicate is now manual-only. Economy retains its existing writer gate.
       # Keep real native Web Locks and recovery acceptance on the *same*
       # immutable build in the mandatory PWA job instead.
