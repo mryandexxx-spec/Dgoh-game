@@ -270,3 +270,44 @@ assert.deepEqual(parseArtCases(['--cases=utility,shop']),['shop','utility']);
 for(const args of [['--cases='],['--cases=bad'],['--cases=shop,shop'],['--cases=shop','--other']])assert.throws(()=>parseArtCases(args));
 assert.throws(()=>artCasesForPaths(['dev/tests/ci/shop-art/unknown.mjs']),/Unregistered/);
 console.log('PASS independent ART scenario contracts: exact owner, mixed union, shared and unknown fail-closed.');
+
+
+// CI-OPT-C positive proof: actual historical #369 event branch, not a filename exemption.
+{
+ const {compareEventSource}=await import('../../tools/ci-event-proof.mjs');
+ const {EVENT_NODE_PROOF}=await import('../../tools/ci-event-policy.mjs');
+ const pre="document.addEventListener('click', e => { const d=e.target.dataset; ";
+ const old="if (d.node !== undefined) { closeInfo(true); if (BT && BT.B) leaveBattle(); return openSquadSel('camp', +d.node); }";
+ const current="if (d.node !== undefined) { const i=Number(d.node); if(!Number.isInteger(i)||!NODES[i]||!nodeOpen(i))return; closeInfo(true); if (BT && BT.B) leaveBattle(); return openSquadSel('camp', i); }";
+ const suffix=" if(d.sim!==undefined)return openSim(+d.sim); });";
+ const a=pre+old+suffix,b=pre+current+suffix;
+ assert.equal(compareEventSource(a,b),EVENT_NODE_PROOF);
+ assert.equal(compareEventSource(b,b.replace('||!nodeOpen(i)','&& !nodeOpen(i)')),EVENT_NODE_PROOF);
+ for(const bad of [
+  b.replace('const d=e.target.dataset','const d=window.dataset'),
+  b.replace('d.node !== undefined','d.node != null'),
+  b.replace('!nodeOpen(i)','!nodeOpen(i)||persist()'),
+  b.replace('closeInfo(true)','closeInfo(false)'),
+  b.replace("openSquadSel('camp', i)","openSquadSel('raid', i)"),
+  b.replace('return openSquadSel','openSquadSel'),
+  b.replace('openSim(+d.sim)','openSim(1)'),
+  b+'\n// mixed outside branch',
+  'import x from "./new.js";'+b,
+  b.replace('!NODES[i]','!NODES[d.node]'),
+ ])assert.equal(compareEventSource(a,bad),null,bad);
+ const paths=['dev/src/ui/events.js'];
+ const broad=classify(paths,{focused:true});
+ const narrow={...broad,art_event_proof:EVENT_NODE_PROOF};
+ const art=plan=>commandsFor(plan).filter(([f])=>f.endsWith('shop-art-browser.mjs')).map(([,args])=>args[1]);
+ assert.deepEqual(art(broad),['--cases='+ART_CASES.join(','),'--cases='+ART_CASES.join(',')]);
+ assert.deepEqual(art(narrow),['--cases=expedition,combat','--cases=expedition,combat']);
+ // Other focused, native, FIND and transaction checks are unchanged.
+ const withoutArt=plan=>commandsFor(plan).filter(([f])=>!f.endsWith('shop-art-browser.mjs'));
+ assert.deepEqual(withoutArt(narrow),withoutArt(broad));
+ const mixed={...classify([...paths,'dev/src/styles/roster-art.css'],{focused:true}),art_event_proof:EVENT_NODE_PROOF};
+ assert.deepEqual(art(mixed),['--cases=roster,expedition,combat','--cases=roster,expedition,combat']);
+ assert.throws(()=>validatePlan({...narrow,art_event_proof:'unknown'}),/Invalid ART event proof/);
+ assert.throws(()=>validatePlan({...classify(['dev/src/ui/views/shop.js'],{focused:true}),art_event_proof:EVENT_NODE_PROOF}),/Invalid ART event proof/);
+ assert.notEqual(proofScopeKey('focused',paths),proofScopeKey('focused',paths,EVENT_NODE_PROOF));
+ console.log('PASS byte-exact semantic ART event proof, mixed union and receipt scope binding');
+}
