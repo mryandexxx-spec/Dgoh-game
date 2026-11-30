@@ -868,7 +868,16 @@ try{
       await page.screenshot({path:path.join(shots,width+'-global06-'+label+'.png')});
     };
     await run("closeInfo(true);closeOverlay();S.skipDlg=true;set_view('camp');render();toast('GLOBAL-06 previous screen receipt');openSquadSel('camp',0)");
-    assert.ok(await page.$eval('.toast',e=>getComputedStyle(e).visibility==='hidden'&&getComputedStyle(e).pointerEvents==='none'),'previous screen receipt must not obscure squad');
+    const priorReceipt=await page.$eval('.toast',els=>els.map(e=>({origin:e.dataset.combatOrigin,visibility:getComputedStyle(e).visibility,pointer:getComputedStyle(e).pointerEvents,text:e.textContent})));
+     assert.ok(priorReceipt.length===0||priorReceipt.every(x=>x.visibility==='hidden'&&x.pointer==='none'),'previous screen receipt must not obscure squad: '+JSON.stringify(priorReceipt));
+     // A freshly issued warning in the new selector must still be visible.
+     await run("toast('GLOBAL-06 current squad warning')");
+     const currentReceipt=await page.$eval('.toast',e=>({origin:e.dataset.combatOrigin,visibility:getComputedStyle(e).visibility,pointer:getComputedStyle(e).pointerEvents}));
+     assert.deepEqual(currentReceipt,{origin:'squad',visibility:'visible',pointer:'none'});
+     // Exercise reopening while an old receipt is still tagged as squad.
+     await run("openSquadSel('camp',0)");
+     const reopenedReceipt=await page.$eval('.toast',els=>els.map(e=>({visibility:getComputedStyle(e).visibility,pointer:getComputedStyle(e).pointerEvents})));
+     assert.ok(reopenedReceipt.every(x=>x.visibility==='hidden'&&x.pointer==='none'),'previous selector receipt must not obscure a new selector');
     await page.waitForFunction(()=>!!document.querySelector('#sq-art.has3d')&&SQUAD_ART_STAGE?.scene.isReady(),{timeout:45000});
     await combatShot('squad-ready','.sqsel');
     const chosen=await run('sqArr().slice()');
