@@ -78,14 +78,27 @@ export default async function archive({page,width,height,shots,run,click,scrollT
     // Verified feat claim with a deterministic first-tier win counter.
     await run("S.stats.wins=25;S.feats.wins=0;persist();set_view('feats');render()");
     const featSelector='[data-featclaim="wins"]';
-    await page.$eval(featSelector,e=>e.scrollIntoView({block:'center'}));
+    // Font/layout and screenshot preparation can move a deep feat row.
+    // Finish them first, then scroll the current connected row immediately
+    // before the single native click. Do not retry a claim or bypass hit testing.
+    await page.waitForSelector(featSelector,{visible:true,timeout:15000});
+    const revealFeat=()=>page.evaluate(async sel=>{
+      await document.fonts.ready;
+      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      const el=document.querySelector(sel);
+      if(!el||!el.isConnected)throw Error('Missing current feat action '+sel);
+      el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+      await new Promise(r=>requestAnimationFrame(r));
+    },featSelector);
+    await revealFeat();
     await archiveShot('feat-ready','.feats');
+    await revealFeat();
     await click(featSelector);
     await archiveShot('feat-receipt','#rwwin');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('dune-goh-v1')).feats.wins),1);
     await click('#rwwin [data-rwok]');
     assert.equal(await page.$eval(featSelector,e=>e.disabled),true);
-    await page.$eval(featSelector,e=>e.scrollIntoView({block:'center'}));
+    await revealFeat();
     await archiveShot('feat-claimed','.feats');
     // The corner inbox is the existing notification queue, not a new
     // persistence feature. Suppression on archive views must not drop items.
