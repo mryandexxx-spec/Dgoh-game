@@ -58,19 +58,37 @@ for(const a of battles){
 const robot=source('shard','robot').filter(r=>r.id.startsWith('conq:node:'));
 assert.equal(robot.length,battles.filter(a=>a.s===4).length);
 assert.ok(robot.every(r=>r.chance===.25&&r.quantity===2));
-const cache=allNodes.find(a=>a.type==='cache');
-assert.ok(cache);
-const expected=json('cqGoods('+JSON.stringify(cache.key)+',S.conq)');
-const erasmus=source('shard','erasmus').find(r=>r.nodeKey===cache.key&&r.offerIndex===0);
-assert.equal(erasmus.quantity,expected[0].rw[0][1]);
-assert.equal(erasmus.price,expected[0].cost[1]);
+// Slots 0/1 are always consumables; the three other lots rotate by week/node.
+// Verify the complete actual reward assortment, not an assumed slot index.
+const caches=allNodes.filter(a=>a.type==='cache');
+assert.ok(caches.length);
+let sample=null, checked=0;
+for(const node of caches){
+  const offers=json('cqGoods('+JSON.stringify(node.key)+',S.conq)');
+  for(const [index,offer] of offers.entries()){
+    if(!offer.rw)continue;
+    for(const [kind,qty,hero] of offer.rw){
+      const targetKind=kind==='shard'?'shard':'resource', targetId=kind==='shard'?hero:kind;
+      const row=source(targetKind,targetId).find(r=>r.nodeKey===node.key&&r.offerIndex===index);
+      assert.ok(row,'missing actual cache offer '+node.key+':'+index);
+      assert.equal(row.quantity,qty);
+      assert.equal(row.price,offer.cost[1]);
+      assert.equal(row.currency,offer.cost[0]);
+      assert.equal(row.available,false);
+      checked++;
+      if(!sample)sample={node,index,targetKind,targetId,currency:offer.cost[0]};
+    }
+  }
+}
+assert.ok(checked>0&&sample);
 assert.equal(run('JSON.stringify(S)'),C0);
 assert.equal(run('JSON.stringify(CQ_MEMO)'),memo0);
-g.ctx.__cacheKey=cache.key;
-run('S.conq.done[__cacheKey]=1; S.cry=100000');
-assert.equal(source('shard','erasmus').find(r=>r.nodeKey===cache.key&&r.offerIndex===0).available,true);
-run('S.conq.buy[__cacheKey]=[0]');
-assert.equal(source('shard','erasmus').find(r=>r.nodeKey===cache.key&&r.offerIndex===0).reason,'sold');
+g.ctx.__cacheKey=sample.node.key;g.ctx.__cacheIndex=sample.index;
+run('S.conq.done[__cacheKey]=1; S.cry=1000000; S.solari=1000000');
+const selectedOffer=()=>source(sample.targetKind,sample.targetId).find(r=>r.nodeKey===sample.node.key&&r.offerIndex===sample.index);
+assert.equal(selectedOffer().available,true);
+run('S.conq.buy[__cacheKey]=[__cacheIndex]');
+assert.equal(selectedOffer().reason,'sold');
 const first=battles.find(a=>a.L===0);
 g.ctx.__firstKey=first.key;
 run('S.conq.done[__firstKey]=3');
