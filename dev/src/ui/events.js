@@ -53,8 +53,8 @@ import { STORY_UNLOCK_EVENTS } from '../data/bh94-unlock-events.js';
 import { eventStatus } from '../logic/bh94-story-events.js';
 import { baronBH9EventModel } from '../logic/baron-bh9-event.js';
 import { SCRAP, scrapAutoPick, scrapQuote } from '../logic/recycler.js';
-import { cqWeek, cqTrack, cqStatic, cqChest, CQ_GOODS } from '../logic/conquest.js';
-import { CQ_DIFF, CQ_TROPHY } from '../data/conquest-data.js';
+import { cqWeek, cqTrack, cqStatic, cqChest, CQ_GOODS, cqLayout, cqGoods, cqOpen, cqDifficultyAccess } from '../logic/conquest.js';
+import { CQ_DIFF, CQ_TROPHY, CQ_SECT, CQ_EN } from '../data/conquest-data.js';
 import { RAID_REWARD, CRY_JOURNEY, REFILL_AMT, REFILL_MAX, CANDLE_REFILL, WATER_SEC, CANDLE_SEC, refillN, refillCost, CMAX } from '../logic/economy.js';
 
 // FIND-C2b: late composition at the existing events seam, after every
@@ -154,7 +154,7 @@ function findModeSources(ref) {
   const chosen=current&&Object.prototype.hasOwnProperty.call(CQ_DIFF,saved.diff)?saved.diff:null;
   for(const difficulty of chosen?[chosen]:Object.keys(CQ_DIFF)){
     const diff=CQ_DIFF[difficulty], score=chosen?(saved.stars||0)+(saved.pts||0):0;
-    const gate=rollback?'clock':(S.acc?.lvl||1)<diff.acc?'account':!chosen?'difficulty':null;
+    const gate=rollback?'clock':(S.acc?.lvl||1)<diff.acc?'account':!chosen&&!cqDifficultyAccess(difficulty)?'requirements':!chosen?'difficulty':null;
     for(const step of cqTrack()){
       const token=(step.kind==='st'?'s':'c')+step.i, claimed=chosen&&!!saved.tk?.[token];
       const reason=gate||(claimed?'claimed':score<step.at?'progress':null);
@@ -167,6 +167,44 @@ function findModeSources(ref) {
           rows.push({...desc,minQty:q,maxQty:q+Math.max(0,...extras),chance:q?1:random.length/rw.any.length,random:!!random.length});
         }
       }
+    }
+    // Once a difficulty is chosen, use the actual deterministic weekly map
+    // and exact cache assortment rather than mode-level possible sources.
+    if(chosen&&(ref.kind==='shard'||ref.kind==='resource')){
+      const C=saved;
+      for(let sector=0;sector<CQ_SECT.length;sector++){
+        const layout=cqLayout(sector,C);
+        for(const a of layout){
+          const done=!!C.done?.[a.key], selected=C.route?.[sector]?.[a.L];
+          const open=cqOpen(a,C,layout);
+          const reason=gate||(selected&&selected!==a.key&&!done?'route':!open?'locked':null);
+          const common={kind:'conquest',route:'conq',difficulty,sector,nodeKey:a.key,
+            nodeType:a.type,sectorTitle:CQ_SECT[sector].n,oneTime:true};
+          if(a.type==='cache'){
+            for(const [index,offer] of cqGoods(a.key,C).entries()){
+              const hit=offer.rw?.find(match);
+              if(!hit)continue;
+              const bought=!!C.buy?.[a.key]?.includes(index);
+              const why=reason||(bought?'sold':!done?'open-cache':getRes(offer.cost[0])<offer.cost[1]?'funds':null);
+              rows.push({...common,id:'conq:cache:'+a.key+':'+index,title:'Тайник · '+offer.n,
+                offerIndex:index,quantity:hit[1],currency:offer.cost[0],price:offer.cost[1],
+                available:!why,reason:why,canNavigate:open});
+            }
+          }else if(a.fight){
+            const list=[['sol',Math.round((1500+a.lvl*40)*diff.mult)],['jt',CQ_TROPHY[a.type]*diff.mult]];
+            if(a.type==='boss')list.push(['legacy_thread',2*diff.mult]);
+            if(a.type==='elite')list.push(['blood_echo',diff.mult]);
+            const energy=C.en;
+            const why=reason||(done?'claimed':Number.isFinite(energy)&&energy<CQ_EN.fight?'energy':null);
+            const desc={...common,id:'conq:node:'+a.key,title:'Первая победа · '+a.key,
+              available:!why,reason:why,canNavigate:open,energy:'resolve',cost:CQ_EN.fight};
+            reward(desc,list);
+            if(sector===4&&ref.kind==='shard'&&['robot','cymek'].includes(ref.id))
+              reward(desc,[['shard',diff.mult,ref.id]],.25);
+          }
+        }
+      }
+      continue;
     }
     for(const [i,G] of CQ_GOODS.entries()){
       const offer=G.mk(diff.mult), hit=offer.rw?.find(match);
@@ -184,7 +222,7 @@ function findModeSources(ref) {
     const C=current?saved:{wk,disks:[]};
     for(const item of openSquadSel.conquestClaimRules().cqShopOffer(C)){
       if(ref.id==='med'?!['med','med3'].includes(item.key):item.key!=='d:'+ref.id.slice(5))continue;
-      const balance=getRes('jt'),reason=rollback?'clock':item.sold?'sold':balance<item.price?'funds':null;
+      const balance=getRes('jt'),reason=rollback?'clock':!chosen?'difficulty':item.sold?'sold':balance<item.price?'funds':null;
       rows.push({id:'conq:shop:'+item.key,kind:'shop',route:'cqjbuy',market:'jihad',offerKey:item.key,currency:'jt',price:item.price,quantity:item.key==='med3'?3:1,chance:1,available:!reason,reason});
     }
   }

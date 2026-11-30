@@ -114,15 +114,16 @@ const CQ_GOODS = [
   { n: 'Фолианты ментата', mk: m => ({ cost: ['sol', 20000], rw: [['folio', 4 * m]] }) },
   { n: 'Ящик контрабандиста', d: 'Случайный диск, которого у вас ещё нет: 15% — легендарный, 45% — редкий.', ico: 'disk', mk: m => ({ cost: ['cry', 300], use: () => { const k = cqDiskPick('buy' + cq().disks.length, cqDropW('crate', cq().sec || 0), 1)[0]; if (!k) return 'Все диски уже собраны'; cqAddDisk(k); return `${cqRar(k).n} диск «${CQ_DISKS[k].n}»`; } }) },
 ];
-function cqGoods(key) {
-  const C = cq(), m = (CQ_DIFF[C.diff] || CQ_DIFF.easy).mult, r = sRng(ghash(C.wk + key + 'g')), rest = CQ_GOODS.slice(2), out = CQ_GOODS.slice(0, 2);
+function cqGoods(key, C = cq()) {
+  const m = (CQ_DIFF[C.diff] || CQ_DIFF.easy).mult, r = sRng(ghash(C.wk + key + 'g')), rest = CQ_GOODS.slice(2), out = CQ_GOODS.slice(0, 2);
   while (out.length < 5) out.push(rest.splice(Math.floor(r() * rest.length), 1)[0]);
   return out.map(g => ({ ...g, ...g.mk(m) }));
 }
 // ---- карта ----
 const CQ_MEMO = {}, CQ_MEMO_CLR = () => { for (const k in CQ_MEMO) delete CQ_MEMO[k]; };
-function cqLayout(s) {
-  const C = cq(), mk0 = C.wk + C.diff + ':v3:' + s; if (CQ_MEMO[mk0]) return CQ_MEMO[mk0];
+function cqLayout(s, snapshot = null) {
+  const C = snapshot || cq(), mk0 = C.wk + C.diff + ':v3:' + s;
+  if (!snapshot && CQ_MEMO[mk0]) return CQ_MEMO[mk0];
   const r = sRng(ghash(mk0)), nodes = [];
   CQ_LAYERS.forEach((n, L) => { for (let j = 0; j < n; j++) nodes.push({ key: `${s}-${L}-${j}`, s, L, j, y: (j + .5) / n, next: [] }); });
   const at = L => nodes.filter(x => x.L === L), near = (arr, y) => arr.slice().sort((p, q) => Math.abs(p.y - y) - Math.abs(q.y - y))[0];
@@ -149,7 +150,7 @@ function cqLayout(s) {
     if (boss) a.mods.push(`b${s}a`, `b${s}b`);
     for (let k = 0; k < nm; k++) a.mods.push(mk.splice(Math.floor(r() * mk.length), 1)[0]);
   }
-  return (CQ_MEMO[mk0] = nodes);
+  return snapshot ? nodes : (CQ_MEMO[mk0] = nodes);
 }
 const cqNode = key => cqLayout(+key.split('-')[0]).find(n => n.key === key);
 const cqFoes = a => a.enemy.map(id => ({ ...enemyProg(id, a.lvl), relic: a.relic, pow: a.pow, gl: a.type === 'boss' && id === 'erasmus' && cq().diff !== 'easy' }));
@@ -188,15 +189,15 @@ function cqCommitRoute(a) {
   const path = (C.route[a.s] ??= {});
   path[a.L] ??= a.key;
 }
-function cqOpen(a) {
-  const C = cq();
-  if (C.wk !== cqWeek() || !a || !C.diff || C.pick || a.s > C.open) return false;
-  if (C.done[a.key]) return true; // also preserves replay of pre-J1 completed paths
-  if (cqRouteBlocked(a)) return false;
+function cqOpen(a, snapshot = null, layout = null) {
+  const C = snapshot || cq();
+  if (C.wk !== cqWeek() || !a || !C.diff || C.pick || a.s > (C.open ?? 0)) return false;
+  if (C.done?.[a.key]) return true; // also preserves replay of pre-J1 completed paths
+  const route = C.route?.[a.s] || {};
+  if (route[a.L] && route[a.L] !== a.key) return false;
   if (a.L === 0) return true;
-  const route = cqRoute(a.s);
-  return cqLayout(a.s).some(p => p.L === a.L - 1 && p.next.includes(a.key) &&
-    C.done[p.key] && (!route[p.L] || route[p.L] === p.key));
+  return (layout || cqLayout(a.s,snapshot)).some(p => p.L === a.L - 1 && p.next.includes(a.key) &&
+    C.done?.[p.key] && (!route[p.L] || route[p.L] === p.key));
 }
 const cqTypeN = t => ({ boss: 'Босс сектора', elite: 'Элита', cache: 'Тайник контрабандистов', disk: 'Тайник с дисками', fight: 'Бой' })[t];
 function cqTrack() {       // [{at, kind: 'st'|'chest', i}] — 4 промежуточные награды перед каждым сундуком
