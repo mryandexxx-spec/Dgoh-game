@@ -86,6 +86,11 @@ function simFocus(key, context, r) {
         icon:itemIcon(item,36),gained:r.fr[frag]||0,owned,need,legacy,
         remaining:Math.max(0,need-owned-legacy)};
     }
+    const selected=openInfo.findSelection?.();
+    if(selected?.kind==='fragment'&&selected.id===item.id&&!recipe?.parts){
+      const owned=S.inv[item.id]||0,need=recipe.materials[0].count;
+      return {kind:'fragment',key:item.id,name:item.n,icon:itemIcon(item,36),breadcrumb:'Фрагменты предмета',gained:r.fr[item.id]||0,owned,need,legacy:0,remaining:Math.max(0,need-owned)};
+    }
     const owned = S.gearOwned?.[item.id] || 0;
     return {kind:'gear',key:'gear:' + item.id,name:item.n,icon:itemIcon(item,36),
       breadcrumb:CH[context.cid]?.sn + ' → Готовое снаряжение',

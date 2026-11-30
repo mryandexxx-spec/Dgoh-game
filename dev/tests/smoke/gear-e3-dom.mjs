@@ -100,7 +100,7 @@ try {
       const metrics=[...focus.querySelectorAll('.ge2-metrics b')].map(x=>Number(x.textContent.replace('+','')));
       const note=focus.querySelector('.ge2-progress')?.textContent || '';
       const footer=box.querySelector('.ge2-actions').getBoundingClientRect();
-      const tiles=box.querySelector('.ge2-tiles').getBoundingClientRect();
+      const tiles=box.querySelector('.dcontent').getBoundingClientRect();
       const outer=box.getBoundingClientRect();
       return {label,metrics,note,footerTop:footer.top,tilesBottom:tiles.bottom,
         width:outer.width,height:outer.height,viewportW:innerWidth,viewportH:innerHeight,

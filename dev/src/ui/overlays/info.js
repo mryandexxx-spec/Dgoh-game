@@ -43,7 +43,7 @@ function findLiveSources(kind,id) {
   const ref=resourceRef(kind,id);
   const offers=Object.keys(SHOPS).flatMap(market=>marketOffers(shopItems(market),shopLeft,getRes).map(o=>({...o,market})));
   const table = findTableSources(ref,{nodes:NODES,items:ITEMS,recipeFor,gearSources,nodeOpen,nodeTitle,nodeCost,nodeEn,
-    nodeItems:NODE_ITEMS,completeNodeItems:COMPLETE_NODE_ITEMS,completeRate:COMPLETE_RATE,nodeChance,
+    nodeScenes:NODE_SCENES,nodeItems:NODE_ITEMS,completeNodeItems:COMPLETE_NODE_ITEMS,completeRate:COMPLETE_RATE,nodeChance,
     campRewardBase,campShardRule,campSealChance,campRidRange,campSignalRule,cryWin:CRY_WIN,cryThreeStar:CRY_3STAR},
     {cleared:S.cleared,sealClaim:S.sealClaim,cryClaim:S.cryClaim,balance:getRes,offers});
   return resolveSources(ref,[()=>table,()=>openInfo.findExtraSources?.(ref) ?? []],{});
@@ -212,7 +212,7 @@ function findDialog(root,title,kicker,content,confirm='',label='Продолжи
   const overlay=root.querySelector('.overlay'),panels=[...root.children].filter(e=>e!==overlay),prev=document.activeElement;
   overlay.hidden=false;panels.forEach(e=>e.inert=true);
   overlay.innerHTML='<section class="dialog r6" role="dialog" aria-modal="true" aria-labelledby="find-dialog-title"><div class="dhead"><div><small>'+findEsc(kicker)+'</small><h2 id="find-dialog-title">'+findEsc(title)+'</h2></div><button id="find-cancel" data-finddismiss="1" aria-label="Закрыть">×</button></div><div class="dcontent">'+content+'</div><div class="buttons">'+(confirm?'<button data-finddismiss="1">Отмена</button>':'')+'<button class="primary" '+(confirm||'data-finddismiss="1"')+'>'+findEsc(label)+'</button></div></section>';
-  root.findQuote=quote;root.findClose=()=>{overlay.hidden=true;overlay.innerHTML='';panels.forEach(e=>e.inert=false);overlay.onkeydown=null;root.findQuote=null;if(prev?.isConnected&&!prev.disabled)prev.focus({preventScroll:true});const after=root.findAfterClose;root.findAfterClose=null;after?.();};
+  root.findQuote=quote;root.findClose=()=>{overlay.hidden=true;overlay.removeAttribute('id');overlay.innerHTML='';panels.forEach(e=>e.inert=false);overlay.onkeydown=null;root.findQuote=null;if(prev?.isConnected&&!prev.disabled)prev.focus({preventScroll:true});const after=root.findAfterClose;root.findAfterClose=null;after?.();};
   overlay.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();root.findClose();}if(e.key==='Tab'){const b=[...overlay.querySelectorAll('button:not(:disabled)')];if(e.shiftKey&&document.activeElement===b[0]){e.preventDefault();b.at(-1)?.focus();}else if(!e.shiftKey&&document.activeElement===b.at(-1)){e.preventDefault();b[0]?.focus();}}};
   overlay.querySelector('#find-cancel').focus({preventScroll:true});
 }
@@ -319,7 +319,7 @@ function findSimReceipt(title,receipt,spec,more){
   findDialog(root,title,'Награды · симуляция',content,'','К источникам');
   root.findAfterClose=()=>openInfo.findReceiptClosed?.();
   const box=root.querySelector('.dialog'),foot=box.querySelector('.buttons');
-  box.id='rwwin';box.classList.add('ge2-box');foot.classList.add('ge2-actions');
+  root.querySelector('.overlay').id='rwwin';box.classList.add('ge2-box');foot.classList.add('ge2-actions');
   foot.querySelector('button').setAttribute('data-rwok','1');
   if(more){const retry=document.createElement('button');retry.dataset.isim=spec;retry.textContent='Ещё';foot.prepend(retry);}
   return true;
@@ -342,6 +342,7 @@ openInfo.findPurchaseReceipt=findPurchaseReceipt;
 openInfo.findEquipReceipt=findEquipReceipt;
 openInfo.renderFindGear=renderFindGear;
 openInfo.resetFind=()=>{FIND_UI=null;};
+openInfo.findSelection=()=>FIND_UI?.type==='gear'?(FIND_UI.target||findGearContext(FIND_UI.cid,FIND_UI.slot)?.target):null;
 
 // ===== info popups =====
 function campRow(i, note) {
