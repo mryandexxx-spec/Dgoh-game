@@ -77,6 +77,9 @@ export function commandsFor(plan) {
     if(system==='content')for(const file of CONTENT_CASES)for(const artifact of ARTIFACTS)add(file,[artifact]);
   }
   if(plan.paths.some(p=>['dev/src/logic/battle/atreides.js','dev/src/logic/battle/atreides-preview.js','dev/tests/atreides-core.mjs','dev/tests/atreides-preview.mjs'].includes(p))){add('tests/atreides-core.mjs');add('tests/atreides-preview.mjs');}
+  // FIND-C1: source-only, read-only resolver contract.
+  if(plan.paths.some(p=>['dev/src/logic/find-core.js','dev/tests/ci/find-core.mjs'].includes(p)))
+    add('tests/ci/find-core.mjs');
   // Tiny source-level VFX contract: only run for shield-related changes,
   // not for every unrelated graphics refactor or model update.
   const shieldPaths = new Set([
