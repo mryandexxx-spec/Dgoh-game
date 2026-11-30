@@ -29,8 +29,8 @@ import { RING_RATE } from '../../logic/rewards.js';
 import { gearSources } from '../../logic/gear-sources.js';
 import { MEM_MATS, SIGNAL_NODES } from '../../data/memory-scrap.js';
 import { findTableSources } from '../../logic/find-providers.js';
-import { resourceRef, resolveSources } from '../../logic/find-core.js';
-import { recipeFor } from '../../logic/gear-crafting.js';
+import { resourceRef, resourceKey, resolveSources, gearRequirementView, gearSetPlan } from '../../logic/find-core.js';
+import { recipeFor, craftRequirements, craftAndEquip } from '../../logic/gear-crafting.js';
 import { COMPLETE_NODE_ITEMS, COMPLETE_RATE } from '../../logic/gear.js';
 import { campRewardBase, campShardRule, campSealChance, campRidRange, campSignalRule } from '../../logic/economy.js';
 import { marketOffers } from '../views/shop-catalog.js';
@@ -46,6 +46,64 @@ function findLiveSources(kind,id) {
     {cleared:S.cleared,sealClaim:S.sealClaim,cryClaim:S.cryClaim,balance:getRes,offers});
   return resolveSources(ref,[()=>table,()=>openInfo.findExtraSources?.(ref) ?? []],{});
 }
+
+// R6 runtime model: only real live state, no demo stock or reward rules.
+function findGearSnapshot() {
+  return {inventory:S.inv,parts:S.gearParts||{},owned:S.gearOwned||{},
+    currencies:{sol:S.solari,pl:S.plast}};
+}
+function findGearContext(cid,k,selection=null) {
+  const p=S.roster?.[cid];
+  if(!Object.prototype.hasOwnProperty.call(CH,cid)||!p||!Number.isInteger(k)||k<0||k>=6)return null;
+  const snapshot=findGearSnapshot(), ids=gearPlan(cid,p.gear);
+  const slots=ids.map((id,index)=>{
+    const it=ITEMS[id], recipe=gearRequirementView(id,{...snapshot,equipped:!!p.eq?.[index]},craftRequirements);
+    return {index,item:{...it},...recipe,completeStock:snapshot.owned[id]||0,
+      unlocked:!!p.stars};
+  });
+  const selected=slots[k];
+  const choices=[resourceRef('gear',selected.id),...selected.components.map(c=>c.target),
+    resourceRef('resource','sol'),resourceRef('resource','pl')];
+  const key=selection&&choices.some(c=>resourceKey(c)===resourceKey(selection))?selection:selected.target;
+  const set=p.stars?gearSetPlan(ids,p.eq||Array(6).fill(false),snapshot,craftAndEquip):{slots:[]};
+  return {cid,hero:CH[cid].sn,tier:p.gear,slot:k,slots,selected,target:key,
+    wallet:{sol:S.solari,pl:S.plast,water:S.water,candle:S.candle,teeth:S.teeth},
+    equipped:slots.filter(s=>s.action==='equipped').length,readySlots:set.slots,
+    sources:findLiveSources(key.kind,key.id)};
+}
+function findResourceContext(kind,id) {
+  const ref=resourceRef(kind,id);
+  let name,have,need=null,conversion=null;
+  if(kind==='shard'){
+    const p=S.roster?.[id];if(!CH[id]||!p)return null;
+    name=CH[id].n;have=p.shards;need=p.stars?nextShards(p):unlockNeed(CH[id]);
+    if(p.stars===7)conversion=RING_RATE;
+  }else if(kind==='gear'){
+    if(!Object.prototype.hasOwnProperty.call(ITEMS,id))return null;
+    name=ITEMS[id].n;have=S.gearOwned?.[id]||0;
+  }else if(kind==='fragment'){
+    const itemId=id.startsWith('frag:')?id.split(':')[1]:id;
+    const it=ITEMS[itemId], recipe=recipeFor(itemId);
+    if(!it||!recipe)return null;
+    const part=recipe.parts?.find(p=>p.materials[0].id===id);
+    if(recipe.parts?!part:recipe.materials[0].id!==id)return null;
+    name=it.n+(part?' · '+part.name:' · фрагменты');
+    have=S.inv?.[id]||0;need=part?part.materials[0].count:recipe.materials[0].count;
+  }else{
+    const R=RES_INFO[id]||MEM_MATS[id];
+    if(!R)return null;name=R.n;have=getRes(id);
+  }
+  return {ref,name,have,need,conversion,sources:findLiveSources(kind,id)};
+}
+// The R6 renderer and existing delegated actions consume these read models.
+openInfo.findGearContext=findGearContext;
+openInfo.findResourceContext=findResourceContext;
+openInfo.findGearSnapshot=findGearSnapshot;
+openInfo.findGearSetPlan=cid=>{
+  const p=S.roster?.[cid];
+  if(!Object.prototype.hasOwnProperty.call(CH,cid)||!p?.stars)return null;
+  return gearSetPlan(gearPlan(cid,p.gear),p.eq||Array(6).fill(false),findGearSnapshot(),craftAndEquip);
+};
 
 // ===== info popups =====
 function campRow(i, note) {

@@ -64,4 +64,17 @@ function gearRequirementView(id,snapshot,craftRequirements) {
   return {id,action,components,missing,cost:equipped||calc.complete?{sol:0,pl:0}:{...calc.currencies},
     target:first?resourceRef(first.kind==='fragment'?'fragment':'resource',first.id):resourceRef('gear',id)};
 }
-export { resourceRef, resourceKey, resolveSources, gearSourceProvider, gearRequirementView };
+// FIND-D1: single sequential plan on detached copies. A resource spent
+// on an earlier slot cannot make a later one appear independently affordable.
+function gearSetPlan(ids, equipped, snapshot, craftAndEquip) {
+  const inventory={...snapshot.inventory}, parts={...snapshot.parts},
+    currencies={...snapshot.currencies}, owned={...snapshot.owned}, slots=[];
+  const eq=[...equipped];
+  for(let k=0;k<ids.length;k++){
+    if(eq[k])continue;
+    const result=craftAndEquip(ids[k],inventory,parts,currencies,owned);
+    if(result.ok){eq[k]=true;slots.push(k);}
+  }
+  return {slots,equipped:eq,inventory,parts,currencies,owned};
+}
+export { resourceRef, resourceKey, resolveSources, gearSourceProvider, gearRequirementView, gearSetPlan };
