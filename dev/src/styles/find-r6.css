@@ -909,3 +909,7 @@
 .find-r6 .find-mission-sim-ready .find-source-status{color:#bfdfa7}
 .find-r6 .rhead .loot{flex:none;white-space:normal;max-width:108px;line-height:1.15;font-size:11px;padding:0 6px}
 @media(max-width:720px){.find-r6 .rhead .loot{max-width:82px;font-size:10px}.find-r6 .actions .find-secondary-action{padding:0 4px}.find-r6 .find-action-status{padding:3px 4px}}
+
+/* FIND-E: receipts are informational, never a touch shield over the footer. */
+body:has(.find-r6) > .toast,body:has(.find-r6) > .toast *{pointer-events:none}
+body:has(.find-r6) > .toast{bottom:calc(58px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 24px)}

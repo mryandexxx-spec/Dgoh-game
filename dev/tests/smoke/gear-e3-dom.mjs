@@ -135,7 +135,7 @@ try {
     const checkActions=async()=>{
       const checks=await page.$eval(root,e=>{
         const area=e.querySelector('.actions').getBoundingClientRect(), head=e.querySelector('header').getBoundingClientRect();
-        return [...e.querySelectorAll('.actions button')].map(b=>{const r=b.getBoundingClientRect();return {pos:getComputedStyle(b).position,contained:r.left>=area.left-2&&r.right<=area.right+2&&r.top>=area.top-2&&r.bottom<=area.bottom+2&&r.top>=head.bottom,hit:b.disabled||b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))};});
+        return [...e.querySelectorAll('.actions button')].map(b=>{const r=b.getBoundingClientRect();const target=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {pos:getComputedStyle(b).position,contained:r.left>=area.left-2&&r.right<=area.right+2&&r.top>=area.top-2&&r.bottom<=area.bottom+2&&r.top>=head.bottom,hit:b.disabled||b.contains(target),button:b.textContent,rect:[r.x,r.y,r.width,r.height],viewport:[innerWidth,innerHeight],hitElement:target?.outerHTML.slice(0,400),hitStack:document.elementsFromPoint(r.left+r.width/2,r.top+r.height/2).slice(0,5).map(x=>x.tagName+'#'+x.id+'.'+x.className)};});
       });
       assert.ok(checks.every(c=>c.pos!=='fixed'&&c.contained&&c.hit),width+': mission actions are contained and tappable '+JSON.stringify(checks));
     };
@@ -144,6 +144,9 @@ try {
     assert.equal(await page.$eval(root+' .actions [data-node]',b=>b.disabled),false);
     assert.equal(await page.$(root+' .actions [data-xsim]'),null);
     assert.match(await page.$eval(root+' .actions',e=>e.textContent),/Пройдите миссию на 3★/);
+    // A previous craft receipt can still be on screen when the next action is chosen.
+    await page.evaluate(()=>(0,eval)("toast('Проверка уведомления')"));
+    assert.equal(await page.$eval('body > .toast',e=>getComputedStyle(e).pointerEvents),'none');
     await checkActions();
     assert.match(await page.$eval(root+' [data-findloot]',e=>e.textContent),/Добыча миссии/);
     await page.click(root+' [data-findloot]');
