@@ -58,8 +58,9 @@ try {
     assert.equal(await page.$$eval('[data-gearpart]', els=>els.length),2, width + ': returned to recipe');
     await page.click('[data-findroot]');
     assert.ok(await page.$('#overlay2 .find-r6 .sources'), width + ': integrated whole-item search');
-    assert.equal(await page.$eval('.find-r6 .strip [data-findslot]',els=>els.length),6,width+': six slots');
-    assert.ok(await page.$eval('.find-r6 .root .item-icon',e=>e.complete&&e.naturalWidth>0),width+': approved gear art loaded');
+    assert.equal(await page.$$eval('#overlay2 .find-r6 .strip [data-findslot]',els=>els.length),6,width+': six slots');
+    await page.waitForFunction(()=>{const e=document.querySelector('#overlay2 .find-r6 .root .item-icon');return !!e&&e.complete&&e.naturalWidth>0;},{timeout:10000});
+    assert.ok(await page.$eval('#overlay2 .find-r6 .root .item-icon',e=>e.complete&&e.naturalWidth>0),width+': approved gear art loaded');
     await page.click('[data-craft]');
     const equipped = await page.evaluate(() => (0,eval)("prog('paul').eq[0]"));
     assert.equal(equipped,true,width + ': craft and equip works');
