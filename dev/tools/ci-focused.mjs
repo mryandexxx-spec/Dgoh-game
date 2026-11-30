@@ -80,6 +80,8 @@ export function commandsFor(plan) {
   // FIND-C1: source-only, read-only resolver contract.
   if(plan.paths.some(p=>['dev/src/logic/find-core.js','dev/tests/ci/find-core.mjs'].includes(p)))
     add('tests/ci/find-core.mjs');
+  if(plan.paths.some(p=>['dev/src/logic/find-providers.js','dev/src/logic/economy.js','dev/src/ui/overlays/info.js','dev/tests/ci/find-live-sources.mjs'].includes(p)))
+    for(const artifact of ARTIFACTS)add('tests/ci/find-live-sources.mjs',[artifact]);
   // Tiny source-level VFX contract: only run for shield-related changes,
   // not for every unrelated graphics refactor or model update.
   const shieldPaths = new Set([

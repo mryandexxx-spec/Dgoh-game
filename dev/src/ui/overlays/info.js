@@ -28,6 +28,23 @@ import { campaignMapPreset } from '../../data/campaign-map-presets.js';
 import { RING_RATE } from '../../logic/rewards.js';
 import { gearSources } from '../../logic/gear-sources.js';
 import { MEM_MATS, SIGNAL_NODES } from '../../data/memory-scrap.js';
+import { findTableSources } from '../../logic/find-providers.js';
+import { resourceRef } from '../../logic/find-core.js';
+import { recipeFor } from '../../logic/gear-crafting.js';
+import { COMPLETE_NODE_ITEMS, COMPLETE_RATE } from '../../logic/gear.js';
+import { campRewardBase, campShardRule, campSealChance, campRidRange, campSignalRule } from '../../logic/economy.js';
+import { marketOffers } from '../views/shop-catalog.js';
+
+// Lazily read current save and daily offers. No mutation, regeneration, RNG
+// or purchase authority here. UI R6 will consume this in FIND-D.
+function findLiveSources(kind,id) {
+  const ref=resourceRef(kind,id);
+  const offers=Object.keys(SHOPS).flatMap(market=>marketOffers(shopItems(market),shopLeft,getRes).map(o=>({...o,market})));
+  return findTableSources(ref,{nodes:NODES,items:ITEMS,recipeFor,gearSources,nodeOpen,nodeTitle,nodeCost,nodeEn,
+    nodeItems:NODE_ITEMS,completeNodeItems:COMPLETE_NODE_ITEMS,completeRate:COMPLETE_RATE,nodeChance,
+    campRewardBase,campShardRule,campSealChance,campRidRange,campSignalRule,cryWin:CRY_WIN,cryThreeStar:CRY_3STAR},
+    {cleared:S.cleared,sealClaim:S.sealClaim,cryClaim:S.cryClaim,balance:getRes,offers});
+}
 
 // ===== info popups =====
 function campRow(i, note) {
