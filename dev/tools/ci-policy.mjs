@@ -143,11 +143,26 @@ const TEST_GROUPS = {
   'smoke/bh97-procedural-mobile.mjs':['bh98-procedural'], 'smoke/bh99-public-journey.mjs':['bh98-procedural'],
   'smoke/md-ult1.mjs':['md-ult1'], 'smoke/arena-animation-recovery.mjs':['arena-animation'],
 };
-const testGroups = p => p.startsWith('dev/tests/') ? TEST_GROUPS[p.slice(10)] : null;
+export const testGroups = p => p.startsWith('dev/tests/') && Object.hasOwn(TEST_GROUPS,p.slice(10)) ? TEST_GROUPS[p.slice(10)] : null;
+// Positive evidence: all nonmetadata changes are already registered test scripts.
+// A mixed source/test change never takes this narrower path.
+export function directTestOnly(paths) {
+  const code=paths.filter(p=>!isDoc(p)&&p!=='dev/version.json');
+  return code.length>0 && code.every(p=>testGroups(p));
+}
+// Do not inherit group-level coverage from a different diff. Docs/version
+// do not change the required behavior; every other path remains significant.
+export function proofScopeKey(scope,paths) {
+  return JSON.stringify([scope,[...new Set(paths.filter(p=>!isDoc(p)&&p!=='dev/version.json'))].sort()]);
+}
 export function groupsFor(scope, paths=[]) {
   if(scope==='focused') {
     const systems=systemsForPaths(paths);
     const selected=new Set(RELEASE);
+    if(directTestOnly(paths)) {
+      for(const path of paths)for(const group of testGroups(path)||[])selected.add(group);
+      return JOBS.filter(k=>selected.has(k));
+    }
     // The existing browser-native safety checks live in the UI runner.
     // Select it for storage/conquest/PWA changes as well; individual steps
     // below have system-specific guards, while pure UI skips unrelated suites.
@@ -155,6 +170,9 @@ export function groupsFor(scope, paths=[]) {
        (systems.includes('ui') && uiBrowserCasesForPaths(paths).length))
       selected.add('ui');
     if(systems.includes('render3d')){selected.add('three-d');selected.add('three-d-desktop');}
+    // Direct edits to a registered smoke test must execute its actual job,
+    // even if the general path classifier picked a different subsystem.
+    for (const path of paths) for (const group of testGroups(path)||[]) selected.add(group);
     return JOBS.filter(k=>selected.has(k));
   }
   if(scope==='tests') {
@@ -190,18 +208,20 @@ export function classify(paths, { forceFull = false, campaignRegistry = false, v
     systemsForPaths(paths);
     scope='focused';
   }
-  return { mode: scope, scope, ...(scope==='focused'?{systems:systemsForPaths(paths)}:{}), groups: groupsFor(scope,paths), coverage: groupsFor(scope,paths), paths, reason: 'Scope: ' + scope };
+  return { mode: scope, scope, ...(scope==='focused'?{systems:systemsForPaths(paths),direct_test_only:directTestOnly(paths)}:{}), groups: groupsFor(scope,paths), coverage: groupsFor(scope,paths), paths, reason: 'Scope: ' + scope };
 }
 export function validatePlan(plan) {
   if (!plan || !['docs','release','pwa','economy','ui-copy','tests','campaign','focused','full','reuse'].includes(plan.mode)) throw Error('Missing/invalid CI mode');
   const required = groupsFor(plan.scope,plan.paths);
   if(plan.scope==='focused' && JSON.stringify(plan.systems)!==JSON.stringify(systemsForPaths(plan.paths)))throw Error('Forged focused subsystem mapping');
+  if(plan.scope==='focused' && Boolean(plan.direct_test_only)!==directTestOnly(plan.paths))throw Error('Forged direct test-only scope');
   const selected = plan.mode === 'reuse' ? ['build'] : groupsFor(plan.mode,plan.paths);
   if (JSON.stringify(plan.groups) !== JSON.stringify(selected)) throw Error('Invalid selected jobs');
   if (!Array.isArray(plan.coverage) || new Set(plan.coverage).size !== plan.coverage.length || plan.coverage.some(k => !JOBS.includes(k)) || required.some(k => !plan.coverage.includes(k))) throw Error('Incomplete validation coverage');
   if (plan.proof || plan.mode === 'reuse' || plan.mode !== plan.scope) {
     const p = plan.proof;
     if (!p || !Number.isSafeInteger(p.run_id) || p.run_id <= 0 || !/^[a-f0-9]{64}$/.test(plan.fingerprint || '') || p.behavior !== plan.behavior || required.some(k => !p.coverage.includes(k))) throw Error('Invalid reuse proof');
+    if (plan.scope==='focused' && p.scope_key!==proofScopeKey(plan.scope,plan.paths)) throw Error('Inherited coverage belongs to a different test scope');
     if (JSON.stringify(plan.coverage)!==JSON.stringify(p.coverage)) throw Error('Forged inherited coverage');
     if (!Number.isSafeInteger(p.artifact_id) || p.artifact_id<=0 || !/^sha256:[a-f0-9]{64}$/.test(p.artifact_digest||'')) throw Error('Missing immutable artifact proof');
     if (plan.mode === 'reuse' && p.fingerprint !== plan.fingerprint) throw Error('Artifact inputs changed');

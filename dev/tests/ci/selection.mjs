@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { classify,groupsFor,JOBS,validatePlan } from '../../tools/ci-policy.mjs';
+import { classify,groupsFor,JOBS,validatePlan,proofScopeKey } from '../../tools/ci-policy.mjs';
 import { inputs,inputsAt,changedPaths,campaignRegistryOnly } from '../../tools/ci-inputs.mjs';
 import { planForEvent } from '../../tools/ci-plan.mjs';
 import { checkGate } from '../../tools/ci-gate.mjs';
@@ -186,6 +186,7 @@ const focusedProof = {
   ...manualProof, scope: 'focused',
   paths: ['.github/workflows/validate-pwa.yml','dev/tools/ci-policy.mjs'],
   coverage: groupsFor('focused',['.github/workflows/validate-pwa.yml','dev/tools/ci-policy.mjs']),
+  scope_key: proofScopeKey('focused',['.github/workflows/validate-pwa.yml','dev/tools/ci-policy.mjs']),
 };
 const focusedManual = await planForEvent('workflow_dispatch',manualEvent,base,dir,{
   ...manualArgs,lookupMain:async()=>focusedProof,
@@ -236,7 +237,7 @@ assert.deepEqual(approvedFull.groups,JOBS);
  assert.throws(()=>checkGate(needs({...reused,proof:{...proof,fingerprint:'b'.repeat(64)}})));
  write('dev/version.json','{"v":2}');const version=commit(),versionKey=inputs(dir);
  assert.notEqual(versionKey.fingerprint,key.fingerprint);assert.equal(versionKey.behavior,key.behavior);
- const metadata=await planForEvent('pull_request',event,version,dir,{lookup:async()=>({...proof,exact:false})});
+ const metadata=await planForEvent('pull_request',event,version,dir,{lookup:async()=>({...proof,exact:false,scope_key:proofScopeKey('focused',['dev/version.json'])})});
  // Its cumulative diff contains only docs/version, so release remains minimal.
  assert.equal(metadata.mode,'release');assert.deepEqual(metadata.groups,groupsFor('release'));
  write('dev/src/game.js','const game=2;');const code=commit();assert.notEqual(inputs(dir).behavior,key.behavior);

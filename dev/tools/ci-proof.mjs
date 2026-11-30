@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { SCHEMA } from './ci-inputs.mjs';
-import { validatePlan } from './ci-policy.mjs';
+import { validatePlan, proofScopeKey } from './ci-policy.mjs';
 import { fetchArtifact } from './ci-archive.mjs';
 export function acceptReceipt(receipt, run, self, repo, pr, artifacts) {
   if (run.conclusion!=='success' || run.event!=='pull_request' || run.workflow_id!==self.workflow_id || run.path!==self.path || run.head_repository?.full_name!==repo || run.head_branch!==pr.head.ref) throw Error('Untrusted validation run');
@@ -15,9 +15,9 @@ export function acceptReceipt(receipt, run, self, repo, pr, artifacts) {
   const build=artifacts.find(a=>a.name==='dune-validated-build'&&!a.expired);
   const proof=artifacts.find(a=>a.name==='dune-validation-receipt'&&!a.expired);
   if (!build || !proof || receipt.build_artifact_id!==build.id || receipt.build_digest!==build.digest || !/^sha256:[a-f0-9]{64}$/.test(build.digest||'')) throw Error('Expired/mismatched artifact');
-  return { run_id:run.id, fingerprint:receipt.fingerprint, behavior:receipt.behavior, coverage:receipt.coverage, artifact_id:build.id, artifact_digest:build.digest, source_sha:receipt.source_sha };
+  return { run_id:run.id, fingerprint:receipt.fingerprint, behavior:receipt.behavior, coverage:receipt.coverage, artifact_id:build.id, artifact_digest:build.digest, source_sha:receipt.source_sha, scope_key:proofScopeKey(receipt.plan.scope,receipt.plan.paths) };
 }
-export async function findProof({ eventName,event,head,repo,runId,token,fingerprint,behavior,required,api,download }) {
+export async function findProof({ eventName,event,head,repo,runId,token,fingerprint,behavior,required,requiredScopeKey,api,download }) {
   if (!token || !repo || !runId || !['pull_request','push'].includes(eventName)) return null;
   const request=api || (async endpoint=>{
     const r=await fetch('https://api.github.com/repos/'+repo+endpoint,{headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'},signal:AbortSignal.timeout(15000)});
@@ -50,7 +50,7 @@ export async function findProof({ eventName,event,head,repo,runId,token,fingerpr
         finally {fs.rmSync(dir,{recursive:true,force:true});}
       }
       const proof=acceptReceipt(receipt,run,self,repo,pr,artifacts);
-      if(proof.behavior!==behavior || required.some(k=>!proof.coverage.includes(k)))continue;
+      if(proof.behavior!==behavior || required.some(k=>!proof.coverage.includes(k)) || (requiredScopeKey!==undefined&&proof.scope_key!==requiredScopeKey))continue;
       // Exact input match => reuse bytes; version-only match => rebuild and
       // validate packaging, while inheriting unchanged behaviour checks.
       return {...proof,exact:proof.fingerprint===fingerprint};
@@ -92,7 +92,7 @@ export function acceptMainPushReceipt(receipt, run, self, repo, head, artifacts)
     run_id: run.id, exact: true, fingerprint: receipt.fingerprint,
     behavior: receipt.behavior, coverage: [...receipt.coverage],
     artifact_id: build.id, artifact_digest: build.digest,
-    source_sha: head, scope: plan.scope, paths: [...plan.paths],
+    source_sha: head, scope: plan.scope, paths: [...plan.paths], scope_key:proofScopeKey(plan.scope,plan.paths),
   };
 }
 

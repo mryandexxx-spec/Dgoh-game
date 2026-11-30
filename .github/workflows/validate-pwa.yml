@@ -119,8 +119,7 @@ jobs:
       - if: ${{ needs.plan.outputs.mode != 'reuse' && needs.plan.outputs.scope != 'ui-copy' && needs.plan.outputs.scope != 'focused' }}
         name: ECON-01 deterministic economy simulation contract (approved energy)
         run: node tests/economy/acceptance.mjs
-      - if: ${{ needs.plan.outputs.mode != 'reuse' }}
-        run: node tools/check-deps.mjs --strict
+      # The independent mandatory arch-strict job owns check-deps.
       - if: ${{ needs.plan.outputs.mode != 'reuse' && needs.plan.outputs.scope != 'ui-copy' && needs.plan.outputs.scope != 'focused' }}
         name: ARCH-01 Acorn import-boundary regression gate
         run: |
@@ -144,11 +143,6 @@ jobs:
           node tests/ci/econ01-daily-acceptance.mjs dist/artifact.html
       - if: ${{ needs.plan.outputs.mode != 'reuse' }}
         run: node tools/check-bundle.mjs dist/pwa/app.js
-      - name: CI-OPT-03 scoped compiled smoke + affected subsystem acceptance
-        if: ${{ needs.plan.outputs.scope == 'focused' && needs.plan.outputs.mode != 'reuse' }}
-        env:
-          CI_PLAN: ${{ needs.plan.outputs.decision }}
-        run: node tools/ci-focused.mjs
       - if: ${{ needs.plan.outputs.mode != 'reuse' && needs.plan.outputs.scope != 'ui-copy' && needs.plan.outputs.scope != 'focused' }}
         name: ARCH-02B1 fail-closed storage acceptance (PWA + artifact)
         run: |
@@ -500,21 +494,6 @@ jobs:
           node tests/ci/arch02c-b3-b1c-b3-mandatory-boot-acceptance.mjs dist/artifact.html
           node tests/golden/saves.mjs dist/pwa/index.html
           node tests/golden/saves.mjs dist/artifact.html
-      - name: Upload SHOP runtime visual evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: dune-shop-art-${{ github.run_number }}
-          path: dev/shop-art-shots/
-          if-no-files-found: ignore
-      - name: Upload SQUAD runtime visual evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: dune-squad-art-${{ github.run_number }}
-          path: dev/dist/squad-art-shots/
-          if-no-files-found: ignore
-          retention-days: 14
       - name: Upload the only production build
         uses: actions/upload-artifact@v4
         with:
@@ -528,7 +507,9 @@ jobs:
     needs: [plan, build]
     if: ${{ needs.plan.outputs['golden'] == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    # Selected acceptance previously had the build job's 65-minute ceiling.
+    # Do not silently shorten necessary heavy scenarios when moving the job.
+    timeout-minutes: ${{ needs.plan.outputs.scope == 'focused' && 65 || 18 }}
     defaults:
       run:
         working-directory: dev
@@ -544,7 +525,7 @@ jobs:
       # not unrelated 200-battle, character and 41-screen Golden regressions.
       # Unknown/mixed/graphics changes still use the original full suite.
       - run: npm ci
-        if: ${{ needs.plan.outputs.scope != 'economy' && needs.plan.outputs.scope != 'ui-copy' && needs.plan.outputs.scope != 'focused' }}
+        if: ${{ needs.plan.outputs.scope != 'economy' && needs.plan.outputs.scope != 'ui-copy' }}
       - uses: actions/download-artifact@v4
         with:
           name: dune-validated-build
@@ -568,6 +549,29 @@ jobs:
         run: |
           node tests/golden/saves.mjs dist/pwa/index.html
           node tests/golden/saves.mjs dist/artifact.html
+      # Independent post-build acceptance lets fast UI/PWA failures surface
+      # while selected long scenarios run, without rebuilding or certifying
+      # screenshots as production bytes. The existing golden gate covers both.
+      - name: CI-OPT-03 scoped compiled smoke + affected subsystem acceptance
+        if: ${{ needs.plan.outputs.scope == 'focused' && needs.plan.outputs.mode != 'reuse' }}
+        env:
+          CI_PLAN: ${{ needs.plan.outputs.decision }}
+        run: node tools/ci-focused.mjs
+      - name: Upload SHOP runtime visual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dune-shop-art-${{ github.run_number }}
+          path: dev/shop-art-shots/
+          if-no-files-found: ignore
+      - name: Upload SQUAD runtime visual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dune-squad-art-${{ github.run_number }}
+          path: dev/dist/squad-art-shots/
+          if-no-files-found: ignore
+          retention-days: 14
 
   pwa:
     name: PWA update + offline + boot fallback
@@ -599,10 +603,10 @@ jobs:
       - name: Service worker installs even if optional 3D asset stalls
         run: node tests/sw-install-stall.mjs
       - name: Core model stalled on iPhone must not block 3D lobby
-        if: ${{ needs.plan.outputs.scope != 'economy' && needs.plan.outputs.scope != 'ui-copy' && needs.plan.outputs.scope != 'focused' }}
+        if: ${{ (needs.plan.outputs.scope != 'economy' && needs.plan.outputs.scope != 'ui-copy' && needs.plan.outputs.scope != 'focused') || (needs.plan.outputs.scope == 'focused' && contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/core-model-stall.mjs')) }}
         run: node tests/smoke/core-model-stall.mjs dist/pwa/index.html
       - name: Optional Muad-Dib download must not block 3D lobby
-        if: ${{ needs.plan.outputs.scope != 'economy' && needs.plan.outputs.scope != 'ui-copy' && needs.plan.outputs.scope != 'focused' }}
+        if: ${{ (needs.plan.outputs.scope != 'economy' && needs.plan.outputs.scope != 'ui-copy' && needs.plan.outputs.scope != 'focused') || (needs.plan.outputs.scope == 'focused' && contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/optional-model-boot.mjs')) }}
         run: node tests/smoke/optional-model-boot.mjs dist/pwa/index.html
       - name: PWA update and offline assets
         run: node tests/smoke/sw.mjs .. dist/pwa
@@ -618,17 +622,7 @@ jobs:
         run: |
           node tests/ci/ui-copy-dom-smoke.mjs dist/pwa/index.html
           node tests/ci/ui-copy-dom-smoke.mjs dist/artifact.html
-      # Storage/core changes alone require native Chromium Web Locks continuity;
-      # visual, content and CI changes do not launch the native lock suite.
-      - name: CI-OPT-03 storage native Chromium writer startup
-        if: ${{ needs.plan.outputs.scope == 'focused' && contains(needs.plan.outputs.decision, '"storage"') }}
-        run: node tests/ci/arch02c-b3-b1c-b3-native-auto-chromium.mjs
-      - name: CI-OPT-03 storage native Chromium two-tab isolation
-        if: ${{ needs.plan.outputs.scope == 'focused' && contains(needs.plan.outputs.decision, '"storage"') }}
-        run: node tests/ci/arch02c-b3-b1b-real-multitab-chromium.mjs
-      - name: CI-OPT-03 storage native Chromium import recovery
-        if: ${{ needs.plan.outputs.scope == 'focused' && contains(needs.plan.outputs.decision, '"storage"') }}
-        run: node tests/ci/arch02c-b3-b2-a2-real-chromium.mjs
+      # Native focused/full writer tests have one owner: the UI/native job below.
       # Fast's full 36-minute duplicate is now manual-only. Economy retains its existing writer gate.
       # Keep real native Web Locks and recovery acceptance on the *same*
       # immutable build in the mandatory PWA job instead.
@@ -745,8 +739,10 @@ jobs:
           chrome-version: stable
       - run: echo "CHROME_PATH=${{ steps.chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
       - name: Campaign 2.0 camera-aligned touch geometry
+        if: ${{ fromJSON(needs.plan.outputs.decision).direct_test_only != true || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/campaign-gestures.mjs') }}
         run: node tests/campaign-gestures.mjs
       - name: Campaign 2.0 Caladan real WebGL UX (844/667 MED/LOW)
+        if: ${{ fromJSON(needs.plan.outputs.decision).direct_test_only != true || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/campaign20.mjs') }}
         run: node tests/smoke/campaign20.mjs dist/pwa/index.html dist/campaign20-shots
       - name: Upload Campaign 2.0 screenshots
         if: always()
@@ -825,9 +821,11 @@ jobs:
           chrome-version: stable
       - run: echo "CHROME_PATH=${{ steps.chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
       - name: Duncan Meshy real WebGL rig and clips (844/667 MED/LOW)
-        run: |
-          node tests/smoke/duncan-meshy-webgl.mjs dist/pwa/index.html
-          node tests/smoke/duncan-meshy-arena.mjs dist/pwa/index.html
+        if: ${{ fromJSON(needs.plan.outputs.decision).direct_test_only != true || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/duncan-meshy-webgl.mjs') }}
+        run: node tests/smoke/duncan-meshy-webgl.mjs dist/pwa/index.html
+      - name: Duncan Meshy real arena
+        if: ${{ fromJSON(needs.plan.outputs.decision).direct_test_only != true || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/duncan-meshy-arena.mjs') }}
+        run: node tests/smoke/duncan-meshy-arena.mjs dist/pwa/index.html
       - name: Upload Duncan Meshy WebGL frames
         if: always()
         uses: actions/upload-artifact@v4
@@ -837,8 +835,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Muad Dib legendary mobile card 844/667 MED/LOW
+        if: ${{ fromJSON(needs.plan.outputs.decision).direct_test_only != true || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/muad-dib.mjs') }}
         run: node tests/smoke/muad-dib.mjs dist/pwa/index.html
       - name: Young Baron source clips, portrait cache and A/B (844/667 MED/LOW)
+        if: ${{ fromJSON(needs.plan.outputs.decision).direct_test_only != true || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/young-baron.mjs') }}
         run: node tests/smoke/young-baron.mjs dist/pwa/index.html ../index.html
       - name: Upload Muad Dib 3D visual review screenshots
         if: always()
@@ -885,14 +885,19 @@ jobs:
           chrome-version: stable
       - run: echo "CHROME_PATH=${{ steps.chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
       - name: Package 8 reference v75 screenshots (844/667)
+        if: ${{ fromJSON(needs.plan.outputs.decision).direct_test_only != true || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/pkg8-layout.mjs') }}
         run: node tests/smoke/pkg8-layout.mjs ../index.html dist/pkg8-shots --baseline
       - name: Package 8 real WebGL camera and formation (844/667)
+        if: ${{ fromJSON(needs.plan.outputs.decision).direct_test_only != true || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/pkg8-layout.mjs') }}
         run: node tests/smoke/pkg8-layout.mjs dist/pwa/index.html dist/pkg8-shots
       - name: Close arena + non-overlapping world HUD (MED/LOW/HIGH)
+        if: ${{ fromJSON(needs.plan.outputs.decision).direct_test_only != true || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/arena-framing-preview.mjs') }}
         run: node tests/smoke/arena-framing-preview.mjs dist/pwa/index.html dist/arena-framing
       - name: Package 9 HUD interactive phone check (844/667)
+        if: ${{ fromJSON(needs.plan.outputs.decision).direct_test_only != true || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/pkg9-hud.mjs') }}
         run: node tests/smoke/pkg9-hud.mjs dist/pwa/index.html dist/pkg9-shots
       - name: Package 9 idle DOM (phone + desktop)
+        if: ${{ fromJSON(needs.plan.outputs.decision).direct_test_only != true || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/dom.mjs') }}
         run: |
           node tests/smoke/dom.mjs dist/pwa/index.html --phone --only bwait --win 800
           node tests/smoke/dom.mjs dist/pwa/index.html --only bwait --win 800
@@ -1115,10 +1120,12 @@ jobs:
         with:
           chrome-version: stable
       - name: Capture hidden legend in real WebGL; public roster untouched
+        if: ${{ fromJSON(needs.plan.outputs.decision).direct_test_only != true || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/baron-legend-gl.mjs') }}
         run: node tests/smoke/baron-legend-gl.mjs dist/pwa/index.html
         env:
           CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
       - name: Capture actual staged Baron in standard hero card (844/667 MED/LOW)
+        if: ${{ fromJSON(needs.plan.outputs.decision).direct_test_only != true || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/baron-legend-card.mjs') }}
         run: node tests/smoke/baron-legend-card.mjs dist/pwa/index.html
         env:
           CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
@@ -1158,10 +1165,12 @@ jobs:
         with:
           chrome-version: stable
       - name: Capture existing standard Margot/Yue cards, roster, live Arena3D and SVG fallback
+        if: ${{ fromJSON(needs.plan.outputs.decision).direct_test_only != true || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/bh97-procedural-mobile.mjs') }}
         run: node tests/smoke/bh97-procedural-mobile.mjs dist/pwa/index.html
         env:
           CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
       - name: BH9.9 public Baron journey + unlocked card (844/667, 2D fallback)
+        if: ${{ fromJSON(needs.plan.outputs.decision).direct_test_only != true || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/bh99-public-journey.mjs') }}
         run: node tests/smoke/bh99-public-journey.mjs dist/pwa/index.html
         env:
           CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}

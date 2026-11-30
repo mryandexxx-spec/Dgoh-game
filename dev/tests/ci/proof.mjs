@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';import crypto from 'node:crypto';
 import { acceptReceipt,findProof,acceptMainPushReceipt,findMainPushProof } from '../../tools/ci-proof.mjs';
-import { classify,JOBS } from '../../tools/ci-policy.mjs';
+import { classify,JOBS,proofScopeKey } from '../../tools/ci-policy.mjs';
 import { SCHEMA } from '../../tools/ci-inputs.mjs';
 import { verifyArchive } from '../../tools/ci-archive.mjs';
 const repo='owner/game',fp='a'.repeat(64),behavior='b'.repeat(64),head='c'.repeat(40),source='d'.repeat(40);
@@ -25,6 +25,8 @@ const api=async endpoint=>{
 };
 const args={eventName:'pull_request',event:{pull_request:pr},head:source,repo,runId:'50',token:'test-only',fingerprint:fp,behavior,required:JOBS,api,download:async()=>receipt};
 assert.equal((await findProof(args)).exact,true);
+assert.equal((await findProof({...args,requiredScopeKey:proofScopeKey(plan.scope,plan.paths)})).exact,true);
+assert.equal(await findProof({...args,requiredScopeKey:proofScopeKey('focused',['dev/src/ui/events.js'])}),null,'group coverage alone cannot authorize a different diff');
 assert.equal((await findProof({...args,fingerprint:'0'.repeat(64)})).exact,false,'version-only input change may inherit behavior');
 assert.equal(await findProof({...args,behavior:'0'.repeat(64)}),null);
 assert.equal(await findProof({...args,token:''}),null);
