@@ -186,6 +186,7 @@ const focusedProof = {
   ...manualProof, scope: 'focused',
   paths: ['.github/workflows/validate-pwa.yml','dev/tools/ci-policy.mjs'],
   coverage: groupsFor('focused',['.github/workflows/validate-pwa.yml','dev/tools/ci-policy.mjs']),
+  scope_key: proofScopeKey('focused',['.github/workflows/validate-pwa.yml','dev/tools/ci-policy.mjs']),
 };
 const focusedManual = await planForEvent('workflow_dispatch',manualEvent,base,dir,{
   ...manualArgs,lookupMain:async()=>focusedProof,
