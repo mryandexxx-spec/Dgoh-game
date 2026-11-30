@@ -118,7 +118,7 @@ try {
     await page.screenshot({path:'dist/ge2-rewards-' + width + '.png'});
     await page.click('[data-rwok]');
     const stayed = await page.evaluate(() => (0,eval)(
-      '({partId:itemCtx.partId, title:document.querySelector(".find-r6 .rhead h2")?.textContent})'));
+      '({partId:itemCtx.partId, title:document.querySelector(".find-r6 .find-rhead h2")?.textContent})'));
     assert.equal(stayed.partId,ctx.partId,width + ': selected recipe component retained');
     assert.ok(stayed.title && stayed.title.includes('·'),
       width + ': recipe part target remains open after simulation');
@@ -171,6 +171,40 @@ try {
     await page.click(root+' [data-findfilter="mode"]');
     assert.equal(await page.$(root+' [data-findloot]'),null,width+': loot preview belongs only to a mission');
     await page.screenshot({path:'dist/find-e-'+width+'.png'});
+    // FIND-E2 reproduce owner's exact Leto IV cloak/knife view and switching
+    // between populated campaign and empty shop filters. Geometry is checked
+    // after each redraw, not merely on the short solari-resource heading.
+    const slots=await page.evaluate(()=>(0,eval)(`
+      (()=>{closeInfo(true);openInfo.resetFind();const p=prog('leto');p.stars=Math.max(1,p.stars);p.gear=4;p.eq=[true,true,true,false,false,false];
+        S.gearOwned.cloak4=0;S.gearOwned.knife4=0;S.inv.cloak4=4;S.inv.knife4=4;S.water=27;S.candle=27;
+        for(let i=0;i<NODES.length;i++)S.cleared[i]=3;
+        const ids=gearPlan('leto',4);p.eq[ids.indexOf('cloak4')]=false;p.eq[ids.indexOf('knife4')]=false;
+        openDetail('leto');openItem('leto',ids.indexOf('cloak4'));return {cloak:ids.indexOf('cloak4'),knife:ids.indexOf('knife4')};})()
+    `));
+    assert.ok(slots.cloak>=0&&slots.knife>=0);
+    const checkHeader=async expectLoot=>{
+      const g=await page.$eval(root,e=>{
+        const head=e.querySelector('.find-rhead'),title=head.querySelector('h2'),loot=head.querySelector('[data-findloot]'),filters=e.querySelector('.filters');
+        const rect=x=>{const b=x.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom,width:b.width,height:b.height};};
+        const h=rect(head),t=rect(title),f=rect(filters),l=loot?rect(loot):null;
+        const hit=x=>{const b=x.getBoundingClientRect();return x.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2));};
+        return {h,t,f,l,title:title.textContent,hit:loot?hit(loot):true,filterHits:[...filters.querySelectorAll('button')].map(hit)};
+      });
+      assert.equal(!!g.l,expectLoot,width+': conditional loot');
+      assert.ok(g.h.bottom<=g.f.top+1&&g.t.right<=g.h.right+1&&g.h.height>=43&&g.h.height<=45,width+': stable heading '+JSON.stringify(g));
+      if(g.l)assert.ok(g.l.top>=g.h.top-1&&g.l.bottom<=g.h.bottom+1&&g.l.left>=g.t.right-1&&g.l.right<=g.h.right+1&&g.hit,width+': loot inside header without overlap '+JSON.stringify(g));
+      assert.ok(g.filterHits.every(Boolean),width+': filters unobstructed '+JSON.stringify(g));
+    };
+    for(const slot of [slots.cloak,slots.knife,slots.cloak]){
+      await page.click(root+' [data-findslot="'+slot+'"]');
+      await page.click(root+' [data-findfilter="mission"]');
+      await checkHeader(true);await checkActions();
+      await page.click(root+' [data-findfilter="shop"]');
+      await checkHeader(false);
+      await page.click(root+' [data-findfilter="all"]');
+      await checkHeader(true);
+    }
+    await page.screenshot({path:'dist/find-e-leto-'+width+'.png'});
     const allAssets=await page.evaluate(()=>(0,eval)('Object.values(ITEMS).filter(i=>i.t===1).map(i=>assetUrl("ui/find/"+i.kind+".webp"))'));
     assert.equal(allAssets.length,12);assert.ok(allAssets.every(Boolean));
     const fits=await page.$eval('.find-r6',e=>{const b=e.getBoundingClientRect();return b.width<=innerWidth+2&&b.height<=innerHeight+2&&e.scrollHeight<=e.clientHeight+2;});
