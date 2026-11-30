@@ -240,6 +240,11 @@ export const SPLIT = [
 
   [3365, 'ui/memory-screen.js'],
 
+  // FIND-C2a: new pure modules and the import-free, function-only
+  // shop catalog are first reached from info; all other old modules retain order.
+  [3550, 'logic/find-core.js'],
+  [3550, 'logic/find-providers.js'],
+  [4020, 'ui/views/shop-catalog.js'],
   [3550, 'ui/overlays/info.js'],
   // ARCH-01B2: statInc как чистая логика инициализируется до первого UI-потребителя.
   [4810, 'logic/stat-counters.js'],
@@ -273,7 +278,6 @@ export const SPLIT = [
   [4020, 'ui/recycler-screen.js'],
 
   // SHOP-INTEGRATION: pure presentation helpers, immediately before their sole importer.
-  [4020, 'ui/views/shop-catalog.js'],
 
   [4020, 'ui/views/shop.js'],
 
