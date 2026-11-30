@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { classify, validatePlan, systemsForPaths, RELEASE, directTestOnly, proofScopeKey } from './ci-policy.mjs';
 import { inputs, changedPaths, campaignRegistryOnly, git } from './ci-inputs.mjs';
+import { proveEventSelection } from './ci-event-proof.mjs';
 import { copyCandidate, verifyUiCopy } from './ci-ui-copy.mjs';
 import { findProof, findMainPushProof } from './ci-proof.mjs';
 export { classify, changedPaths };
@@ -25,6 +26,7 @@ export async function planForEvent(eventName,event,head,cwd=process.cwd(),{looku
           ...key, mode: 'reuse', scope: proof.scope,
           paths: [...proof.paths],
           ...(proof.scope === 'focused' ? { systems: systemsForPaths(proof.paths), direct_test_only: directTestOnly(proof.paths) } : {}),
+          ...(proof.art_event_proof===undefined?{}:{art_event_proof:proof.art_event_proof}),
           groups: ['build'],
           coverage: [...proof.coverage], proof,
           reason: 'Manual release: exact current-main certified push #' + proof.run_id,
@@ -54,12 +56,16 @@ export async function planForEvent(eventName,event,head,cwd=process.cwd(),{looku
       const verifiedUiCopy = paths.length > 0 && paths.every(copyCandidate) &&
         verifyUiCopy(base,head,cwd);
       plan=classify(paths,{campaignRegistry,verifiedUiCopy,focused:true});
+      if(plan.scope==='focused'){
+        const artEventProof=proveEventSelection(base,head,cwd);
+        if(artEventProof)plan.art_event_proof=artEventProof;
+      }
     } catch (error) {throw Error('Cannot safely classify CI diff (no automatic full fallback): '+error.message);}
   }
   plan={...plan,...key};
   if(plan.mode==='docs'||!['pull_request','push'].includes(eventName))return validatePlan(plan);
   let proof;
-  try { proof=await lookup({eventName,event,head,repo:env.GITHUB_REPOSITORY,runId:env.GITHUB_RUN_ID,token:env.GITHUB_TOKEN,...key,required:plan.groups,requiredScopeKey:proofScopeKey(plan.scope,plan.paths)}); }
+  try { proof=await lookup({eventName,event,head,repo:env.GITHUB_REPOSITORY,runId:env.GITHUB_RUN_ID,token:env.GITHUB_TOKEN,...key,required:plan.groups,requiredScopeKey:proofScopeKey(plan.scope,plan.paths,plan.art_event_proof)}); }
   catch {plan.reason+='; proof unavailable, running selected checks';}
   if(proof){
     plan={...plan,proof,mode:proof.exact?'reuse':'release',groups:proof.exact?['build']:[...RELEASE],coverage:[...proof.coverage],reason:proof.exact?'Identical inputs: reuse verified build and coverage from run '+proof.run_id:'Only release version changed: rebuild + golden + PWA; inherit behavior checks from run '+proof.run_id};

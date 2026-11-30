@@ -4,6 +4,10 @@
 // again before any test is launched.
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import fs from 'node:fs';
+import { ART_CASES } from './ci-art-scenarios.mjs';
+import { EVENT_NODE_CASES, eventArtPaths } from './ci-event-policy.mjs';
+import { verifyEventPlan } from './ci-event-proof.mjs';
 import { artCasesForPaths } from './ci-art-scenarios.mjs';
 import { classify, validatePlan, systemsForPaths, uiHudAcceptanceForPaths, directTestOnly } from './ci-policy.mjs';
 
@@ -129,7 +133,9 @@ export function commandsFor(plan) {
       add('tests/ci/hud01-resource-acceptance.mjs',[artifact]);
   // Independently qualified visual/transaction scenarios. A registry or
   // shared runner change selects all seven; a domain diff selects its owners.
-  const artCases=artCasesForPaths(plan.paths);
+  const artSet=new Set(artCasesForPaths(eventArtPaths(plan)));
+  if(plan.art_event_proof!==undefined)EVENT_NODE_CASES.forEach(id=>artSet.add(id));
+  const artCases=ART_CASES.filter(id=>artSet.has(id));
   if(artCases.length)for(const artifact of ARTIFACTS)
     add('tests/ci/shop-art-browser.mjs',[artifact,'--cases='+artCases.join(',')]);
   // UI-02: cover the assembled profile + HUD + existing buttons in Chromium,
@@ -190,5 +196,10 @@ export function runFocused(plan, runner=(file,args)=>execFileSync(process.execPa
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   if(!process.env.CI_PLAN)throw Error('Missing signed CI planning output');
-  runFocused(JSON.parse(process.env.CI_PLAN));
+  const plan=JSON.parse(process.env.CI_PLAN);
+  if(plan.art_event_proof!==undefined){
+    const event=JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
+    verifyEventPlan(plan,process.env.GITHUB_EVENT_NAME,event,process.env.GITHUB_SHA);
+  }
+  runFocused(plan);
 }
