@@ -10,14 +10,14 @@ import { WORM_BADGE, detailNav, heroSnap } from './hero-window.js';
 import { buysToday, findShopItem, shopLeft, shopPostAction, takePostQuote, postQuoteCurrent, postPurchaseReceipt, jihadQuoteCurrent, marketRows } from './views/shop.js';
 import { raidPct, raidReward } from './views/raid.js';
 import { SQ, openSquadSel, renderSquadSel, set_SQ, sqArr, sqGo } from './overlays/squad-select.js';
-import { claimLogin, openCalendar, selectCalendarDay } from './overlays/calendar.js';
+import { claimLogin, openCalendar, selectCalendarDay, loginState, loginCan, loginReward } from './overlays/calendar.js';
 import { claimChest, claimQuest, setDailyUiFilter } from './views/daily.js';
 import { fragLines, giveRewards, rewardWin } from './rewards.js';
-import { doRefill, doXSim, openSim, refreshAll, runSim, simCore, updSim } from './overlays/sim.js';
+import { doRefill, doXSim, openSim, refreshAll, runSim, simCore, updSim, crefillN, crefillCost } from './overlays/sim.js';
 import { RES_INFO, closeInfo, infoBack, infoKey, openInfo, set_INFO_BACK } from './overlays/info.js';
 import { DETAIL_BACK, closeOverlay, itemCtx, lvlCost, openItem, set_DETAIL_BACK, slotState } from './overlays/detail.js';
 import { lackKey, skCost } from '../logic/skill-up.js';
-import { craftAndEquip, buildPart } from '../logic/gear-crafting.js';
+import { craftAndEquip, buildPart, recipeFor } from '../logic/gear-crafting.js';
 import { detailSk, hcStat, openDetail, set_detailSk, updLvl, heroUpgradeFeedback } from './hero-card.js';
 import { hcFind, hcSkill, skTab } from './skill-window.js';
 import { hcMem } from './memory-screen.js';
@@ -36,7 +36,7 @@ import { loadSave, persist } from '../core/save.js';
 import { CRAFT, GEAR_UP_SOL, ITEMS, SHOP_FRAG, grantFrags, raidFrags } from '../logic/gear.js';
 import { MEM, RELIC_MAX, isLegend, relicBuy } from '../logic/relics.js';
 import { BATTLE_WATER, GEAR_COST, LVL_COST, MAX_GEAR, MAX_LVL, RAID_SCENES, ROMAN, RW_NAME, STAR_COST, WMAX, todayKey } from '../logic/economy.js';
-import { JK, JR } from '../data/journeys.js';
+import { JK, JR, JOURNEYS, jReady } from '../data/journeys.js';
 import { NODES, campNodes, nodeOpen } from '../data/campaigns.js';
 import { aiPlan } from '../logic/battle/ai.js';
 import { abilityReady } from '../logic/battle/engine.js';
@@ -46,8 +46,152 @@ import { skMax } from '../logic/battle/skills.js';
 import { CH } from '../data/chars.js';
 import { amt } from '../core/format.js';
 import { $ } from '../core/dom.js';
-import { DAILY, qState, quest } from '../logic/daily.js';
-import { addRes, grantShards } from '../logic/rewards.js';
+import { DAILY, qState, quest, activeDaily, CHEST_NEED, CHEST_RW, CHEST_CRY } from '../logic/daily.js';
+import { addRes, grantShards, RING_RATE } from '../logic/rewards.js';
+import { TRIALS, TRIAL_LVL, TRIAL_RUNS, trialOpen, trialStars, tierOpen } from '../logic/trials.js';
+import { STORY_UNLOCK_EVENTS } from '../data/bh94-unlock-events.js';
+import { eventStatus } from '../logic/bh94-story-events.js';
+import { baronBH9EventModel } from '../logic/baron-bh9-event.js';
+import { SCRAP, scrapAutoPick, scrapQuote } from '../logic/recycler.js';
+import { cqWeek, cqTrack, cqStatic, cqChest, CQ_GOODS } from '../logic/conquest.js';
+import { CQ_DIFF, CQ_TROPHY } from '../data/conquest-data.js';
+import { RAID_REWARD, CRY_JOURNEY, REFILL_AMT, REFILL_MAX, CANDLE_REFILL, WATER_SEC, CANDLE_SEC, refillN, refillCost, CMAX } from '../logic/economy.js';
+
+// FIND-C2b: late composition at the existing events seam, after every
+// mode module has initialized. Query only; none of these rows authorize writes.
+function findModeSources(ref) {
+  const rows=[], stamp=todayKey.clock.snapshot();
+  const match=([k,q,id])=>ref.kind==='shard'?k==='shard'&&id===ref.id:ref.kind==='resource'&&k===ref.id;
+  const reward=(desc,list,chance=1)=>{
+    const hit=list.filter(match);
+    if(!hit.length)return;
+    const qty=hit.reduce((n,x)=>n+(typeof x[1]==='number'?x[1]:0),0);
+    if(qty>0)rows.push({...desc,quantity:qty,chance});
+  };
+  // Trials: read day ledger directly; trialLeft can normalize the live save.
+  const dayCounts=todayKey.dayLedgerRead(S.trialRuns,stamp.day);
+  for(const T of TRIALS)for(let t=0;t<TRIAL_LVL.length;t++){
+    const left=dayCounts?Math.max(0,TRIAL_RUNS-(dayCounts[T.id]||0)):0;
+    const open=trialOpen(T), tier=tierOpen(T,t), stars=trialStars(T,t);
+    const reason=!open?'schedule':!tier?'locked':!left?'limit':null;
+    for(const e of T.rw(t)){
+      const direct=ref.kind==='fragment'&&e.k==='frag'&&!!ITEMS[ref.id]&&ITEMS[ref.id].t<=5&&e.tiers.includes(ITEMS[ref.id].t);
+      const hit=ref.kind==='shard'?e.k==='shard'&&T.hero()===ref.id:ref.kind==='resource'&&e.k===ref.id;
+      if(!hit&&!direct)continue;
+      rows.push({id:'trial:'+T.id+':'+t,kind:'trial',route:'trial',trialId:T.id,tier:t,title:T.n,
+        available:!reason,reason,stars,canSim:stars===3,maxSim:!reason&&stars===3?left:0,left,requirements:T.note,
+        ...(direct?{random:true,poolMinQty:e.q[0],poolMaxQty:e.q[1]}:{minQty:e.q[0],maxQty:e.q[1],chance:e.ch??1})});
+    }
+  }
+  // RAID_REWARD and raidReward are the actual settlement rules. Artifacts
+  // are the full-kill reward; partial ix plates are explicitly a second path.
+  if(ref.kind==='resource')for(let t=0;t<RAID_TIERS.length;t++){
+    const cap=RAID_REWARD[t], rw=raidReward(t,1,true), art=['ix_plate','holtz_conductor','tleilax_matrix'][t];
+    const max=ref.id===art?[5,4,3][t]:rw[ref.id];
+    const partialIx=ref.id==='ix_plate'?Math.floor(Math.floor([5,12,25][t]*.6)/2):0;
+    const weekly=ref.id==='seal'?cap.sealK:ref.id==='wol'?cap.wolK:0;
+    if(!(max>0)&&!partialIx&&!weekly)continue;
+    const open=t===0||!!S.raidKills[t-1], busy=!!S.raid&&S.raid.tier!==t;
+    const reason=!open?'locked':busy?'active-raid':weekly&&!max?'weekly-limit':null;
+    rows.push({id:'raid:'+t,kind:'raid',route:'raid',tier:t,title:RAID_TIERS[t].n,
+      available:!reason,reason,maxQty:max||0,partialMaxQty:partialIx||undefined,weeklyCap:weekly||undefined,dependsOnDamage:true});
+  }
+  // Daily and login projection never advances counters, even in the legacy harness.
+  const futureDay=Date.parse(S.daily.d)>Date.parse(stamp.day);
+  const D=S.daily.d===stamp.day?S.daily:{c:{},got:{},chest:false};
+  for(const q of activeDaily()){
+    const done=(D.c[q.k]||0)>=q.need||!!q.alt&&(D.c[q.alt.k]||0)>=q.alt.need;
+    const reason=futureDay?'clock':D.got[q.k]?'claimed':!done?'progress':null;
+    reward({id:'daily:'+q.k,kind:'daily',route:'daily',title:q.n,available:!reason,reason},q.rw);
+  }
+  const chestReason=futureDay?'clock':D.chest?'claimed':DAILY.filter(q=>D.got[q.k]).length<CHEST_NEED?'progress':null;
+  const chest={id:'daily:chest',kind:'daily',route:'daily',title:'Ежедневный сундук',available:!chestReason,reason:chestReason};
+  if(ref.kind==='resource'&&ref.id==='cry')rows.push({...chest,minQty:CHEST_CRY[0],maxQty:CHEST_CRY[1],chance:1});
+  else reward(chest,CHEST_RW);
+  const L=loginState(stamp,true), can=loginCan(stamp,true);
+  for(let day=1;day<=stamp.daysInMonth;day++){
+    const reason=L.m!==stamp.month?'clock':day<=L.n?'claimed':day===L.n+1&&can?null:'future';
+    reward({id:'calendar:'+day,kind:'calendar',route:'calendar',day,title:'Календарь · день '+day,available:!reason,reason},loginReward(day,stamp));
+  }
+  // First clear and repeat are different contracts; no claimed stage shown
+  // as a repeatable source of legendary shards.
+  for(const [id,J] of Object.entries(JOURNEYS))for(let i=0;i<J.tiers.length;i++){
+    const done=S.journeys?.[id]||{}, first=!done[i], ready=jReady(id,i)&&(i===0||!!done[i-1]);
+    const list=first?[['shard',J.tiers[i].sh,id],['seal',1],['cry',CRY_JOURNEY],...([2,4].includes(i)?[['wol',1]]:[])]:[['sol',2000]];
+    reward({id:'journey:'+id+':'+i,kind:'journey',route:'legend',journeyId:id,tier:i,title:J.tiers[i].n,available:!!ready,reason:ready?null:'requirements',oneTime:first},list);
+  }
+  if(ref.kind==='shard'){
+    for(const [id,E] of Object.entries(STORY_UNLOCK_EVENTS)){
+      if(E.hero!==ref.id)continue;
+      const status=eventStatus(S,id,stamp.day), hero=S.roster[ref.id];
+      if(!status.ok||!hero||hero.stars>=7)continue;
+      for(const st of status.stages)if(!st.completed)reward({id:'event:'+id+':'+st.index,kind:'event',route:'story_events',eventId:id,tier:st.index,title:st.title,available:st.available,reason:st.available?null:'requirements',oneTime:true},[['shard',st.rewardShards,E.hero]]);
+      reward({id:'event:'+id+':repeat',kind:'event',route:'story_events',eventId:id,tier:E.repeat.stage,title:E.title+' · повтор',available:status.repeatAvailable,reason:status.repeatAvailable?null:status.dailyRemaining?'requirements':'limit',left:status.dailyRemaining},[['shard',E.repeat.shardsPerWin,E.hero]]);
+    }
+    if(ref.id==='baron_legend'){
+      const model=baronBH9EventModel(S);
+      for(const st of model.stages)if(!st.completed)reward({id:'baron:'+st.index,kind:'journey',route:'baron_journey',tier:st.index,title:st.title,available:st.available,reason:st.lockReason,oneTime:true},[['shard',st.rewardShards,ref.id]]);
+    }
+  }
+  if(ref.kind==='resource'&&Object.prototype.hasOwnProperty.call(SCRAP,ref.id)){
+    const quote=scrapQuote(S,ref.id,scrapAutoPick(S,ref.id));
+    rows.push({id:'recycler:'+ref.id,kind:'recycler',route:'recycler',title:'Утилизатор Икса',available:quote.ok,reason:quote.ok?null:'stock',suggestedQty:quote.output||0});
+  }
+  if(ref.kind==='resource'&&['water','candle'].includes(ref.id)){
+    const water=ref.id==='water', max=water?WMAX():CMAX(), n=water?refillN():crefillN(), price=water?refillCost():crefillCost();
+    rows.push({id:'regen:'+ref.id,kind:'regen',title:'Восстановление энергии',available:getRes(ref.id)<max,reason:getRes(ref.id)<max?null:'full',secondsPerUnit:water?WATER_SEC:CANDLE_SEC,cap:max});
+    const reason=n>=REFILL_MAX?'limit':getRes('cry')<price?'funds':null;
+    rows.push({id:'refill:'+ref.id,kind:'refill',route:'refill',title:'Пополнение энергии',quantity:water?REFILL_AMT:CANDLE_REFILL,currency:'cry',price,left:Math.max(0,REFILL_MAX-n),available:!reason,reason});
+  }
+  if(ref.kind==='resource'&&ref.id==='wring'){
+    const heroes=Object.keys(S.roster).filter(id=>S.roster[id].stars>=7);
+    rows.push({id:'conversion:wring',kind:'conversion',route:'squad',title:'Лишние осколки героев 7★',quantity:RING_RATE,heroes,available:heroes.length>0,reason:heroes.length?null:'requirements'});
+  }
+  // Conquest: never call cq() to inspect a week. It can migrate, archive or
+  // advance the live state. Preview only an explicit difficulty and raw tokens.
+  const wk=cqWeek(), saved=S.conq, current=saved?.wk===wk&&saved.v===2&&saved.v3;
+  const rollback=!!saved&&Date.parse(saved.wk)>Date.parse(wk);
+  const chosen=current&&Object.prototype.hasOwnProperty.call(CQ_DIFF,saved.diff)?saved.diff:null;
+  for(const difficulty of chosen?[chosen]:Object.keys(CQ_DIFF)){
+    const diff=CQ_DIFF[difficulty], score=chosen?(saved.stars||0)+(saved.pts||0):0;
+    const gate=rollback?'clock':(S.acc?.lvl||1)<diff.acc?'account':!chosen?'difficulty':null;
+    for(const step of cqTrack()){
+      const token=(step.kind==='st'?'s':'c')+step.i, claimed=chosen&&!!saved.tk?.[token];
+      const reason=gate||(claimed?'claimed':score<step.at?'progress':null);
+      const desc={id:'conq:'+difficulty+':'+token,kind:'conquest',route:'conq',difficulty,title:step.kind==='st'?'Награда Джихада':'Сундук Джихада',threshold:step.at,available:!reason,reason,oneTime:true};
+      if(step.kind==='st')reward(desc,cqStatic(step.i,difficulty));
+      else{
+        const rw=cqChest(step.i,difficulty), fixed=rw.fix.filter(match), random=rw.any.filter(match);
+        if(fixed.length||random.length){
+          const q=fixed.reduce((n,x)=>n+x[1],0), extras=random.map(x=>x[1]);
+          rows.push({...desc,minQty:q,maxQty:q+Math.max(0,...extras),chance:q?1:random.length/rw.any.length,random:!!random.length});
+        }
+      }
+    }
+    for(const [i,G] of CQ_GOODS.entries()){
+      const offer=G.mk(diff.mult), hit=offer.rw?.find(match);
+      if(hit)rows.push({id:'conq:cache:'+difficulty+':'+i,kind:'conquest',route:'conq',difficulty,title:'Тайник · '+G.n,quantity:hit[1],currency:offer.cost[0],price:offer.cost[1],reason:gate||'locate-cache',available:false,conditional:true});
+    }
+    if(ref.kind==='resource'&&['sol','jt','legacy_thread','blood_echo'].includes(ref.id)){
+      for(const type of ['fight','elite','boss']){
+        if(ref.id==='legacy_thread'&&type!=='boss'||ref.id==='blood_echo'&&type!=='elite')continue;
+        rows.push({id:'conq:node:'+difficulty+':'+type,kind:'conquest',route:'conq',difficulty,title:'Первая победа · '+type,oneTime:true,conditional:true,reason:gate||'locate-node',available:false,
+          quantity:ref.id==='jt'?CQ_TROPHY[type]*diff.mult:ref.id==='legacy_thread'?2*diff.mult:ref.id==='blood_echo'?diff.mult:undefined});
+      }
+    }
+  }
+  if(ref.kind==='resource'&&(ref.id==='med'||ref.id.startsWith('disk:'))){
+    const C=current?saved:{wk,disks:[]};
+    for(const item of openSquadSel.conquestClaimRules().cqShopOffer(C)){
+      if(ref.id==='med'?!['med','med3'].includes(item.key):item.key!=='d:'+ref.id.slice(5))continue;
+      const balance=getRes('jt'),reason=rollback?'clock':item.sold?'sold':balance<item.price?'funds':null;
+      rows.push({id:'conq:shop:'+item.key,kind:'shop',route:'cqjbuy',market:'jihad',offerKey:item.key,currency:'jt',price:item.price,quantity:item.key==='med3'?3:1,chance:1,available:!reason,reason});
+    }
+  }
+  return rows;
+}
+openInfo.findExtraSources = findModeSources;
+
 
 // ARCH-02C-B4-B4a: Conquest track claims live at the existing UI event seam.
 // The SHA-frozen ui/views/conq.js remains byte-identical. Do not fall through
@@ -706,7 +850,8 @@ document.addEventListener('click', e => {
   if (d.fbuy) {
     const parts = d.fbuy.split(':'), q = Number(parts.pop()), id = parts.join(':');
     const item = ITEMS[id.startsWith('frag:') ? id.split(':')[1] : id];
-    if (!item || !Number.isSafeInteger(q) || q < 1 || !id.startsWith('frag:')) return;
+    if (!item || !Number.isSafeInteger(q) || q < 1 || !id.startsWith('frag:') ||
+        !recipeFor(item.id)?.parts?.some(p=>p.materials[0].id===id) || !(SHOP_FRAG[item.t]>0)) return;
     const cost = q * SHOP_FRAG[item.t];
     if (!Number.isSafeInteger(cost)) return;
     if (loadSave.writer.state().gated) {

@@ -204,12 +204,12 @@ function cqTrack() {       // [{at, kind: 'st'|'chest', i}] — 4 промежу
   CQ_CHESTS.forEach((at, i) => { for (let q = 1; q <= 4; q++) out.push({ at: Math.round(prev + (at - prev) * q / 5), kind: 'st', i: j++ }); out.push({ at, kind: 'chest', i }); prev = at; });
   return out;
 }
-function cqStatic(j) {
-  const m = (CQ_DIFF[cq().diff] || CQ_DIFF.easy).mult, t = j % 4, g = Math.floor(j / 4);
+function cqStatic(j, difficulty = cq().diff) {
+  const m = (CQ_DIFF[difficulty] || CQ_DIFF.easy).mult, t = j % 4, g = Math.floor(j / 4);
   return [[['sol', Math.round(3000 * m * (1 + g * .3))], ['cry', 10 * m + 3 * g], ['folio', 2 * m], ['shard', 2 * m, g % 2 ? 'cymek' : 'robot']][t], ['jt', (10 + 2 * g) * m]];
 }
-function cqChest(i) {        // fix: гарантированно; any: одна случайная награда из списка
-  const C = cq(), D = CQ_DIFF[C.diff] || CQ_DIFF.easy, m = D.mult, fix = [['sol', Math.round(10000 * m * (1 + i * .4))], ['cry', 40 * m + 15 * i]];
+function cqChest(i, difficulty = cq().diff) { // fix: guaranteed; any: one random reward
+  const D = CQ_DIFF[difficulty] || CQ_DIFF.easy, m = D.mult, fix = [['sol', Math.round(10000 * m * (1 + i * .4))], ['cry', 40 * m + 15 * i]];
   const ei = CQ_ERI.indexOf(i); if (ei >= 0) fix.push(['shard', D.er[ei], 'erasmus']);
   if (i >= 3) fix.push([i < 5 ? 'legacy_thread' : 'age_resonance', (i - 1) * m]); if (i >= 5) fix.push(['seal', m]); if (i === 6 && m >= 2) fix.push(['wol', m - 1]);
   const any = [['shard', 6 * m, 'robot'], ['shard', 6 * m, 'cymek'], ['folio', 4 * m + i], ['pl', 10 * m + 3 * i], ['cry', 50 * m]];
@@ -229,8 +229,8 @@ const cqRfCost = () => refillPrice(cqRfN());
 // shop view. Expose by lazy rule seam; do not change the pinned ESM export graph.
 // Acceptance asserts key/price/sold parity against frozen cqShopItems().
 // Do not perform any purchase here: write only on writer's detached save.
-function cqShopOffer() {
-  const C = cq(), bought = S.cqShop && S.cqShop.wk === C.wk ? S.cqShop.b : {},
+function cqShopOffer(C = cq()) {
+  const bought = S.cqShop && S.cqShop.wk === C.wk ? S.cqShop.b : {},
     own = new Set(C.disks.map(x => x.k)), rng = sRng(ghash(C.wk + 'jshop'));
   const disks = [];
   for (const [rarity, count] of [['r', 3], ['l', 2]]) {
