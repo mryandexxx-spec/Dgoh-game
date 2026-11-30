@@ -4,7 +4,7 @@
 // again before any test is launched.
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { classify, validatePlan, systemsForPaths, uiHudAcceptanceForPaths } from './ci-policy.mjs';
+import { classify, validatePlan, systemsForPaths, uiHudAcceptanceForPaths, directTestOnly } from './ci-policy.mjs';
 
 export const CASES = Object.freeze({
   ci: [],
@@ -70,6 +70,9 @@ export function commandsFor(plan) {
       throw Error('Invalid version-only rebuild proof');
     return commands;
   }
+  // Registered test-only changes are owned by their exact jobs. Preserve
+  // compiled boot, but do not add HUD, model or other incidental acceptances.
+  if(directTestOnly(plan.paths))return commands;
   for(const system of plan.systems) {
     if(!Object.prototype.hasOwnProperty.call(CASES,system))throw Error('No test contract for '+system);
     for(const test of CASES[system])for(const artifact of ARTIFACTS)

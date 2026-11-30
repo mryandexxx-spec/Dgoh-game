@@ -2,7 +2,7 @@
 // Browser safety suites for storage/conquest/PWA remain separate gated steps.
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { uiBrowserCasesForPaths, validatePlan, UI_BROWSER_CASES } from './ci-policy.mjs';
+import { uiBrowserCasesForPaths, validatePlan, UI_BROWSER_CASES, directTestOnly, testGroups } from './ci-policy.mjs';
 
 export function uiAffected(plan, full = false) {
   if (full) {
@@ -20,7 +20,8 @@ export function uiAffected(plan, full = false) {
     // Native storage/Conquest/PWA browser checks are separate workflow steps.
     // Do not launch unrelated gear/recycler screens for an otherwise non-UI diff.
     if (!plan.systems.includes('ui')) return [];
-    return uiBrowserCasesForPaths(plan.paths);
+    const paths=directTestOnly(plan.paths)?plan.paths.filter(p=>testGroups(p)?.includes('ui')):plan.paths;
+    return paths.length?uiBrowserCasesForPaths(paths):[];
   }
   // Legacy/manual modes preserve the conservative historical checks.
   return [...UI_BROWSER_CASES];

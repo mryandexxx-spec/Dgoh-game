@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { classify, systemsForPaths, validatePlan, JOBS, uiBrowserCasesForPaths, uiHudAcceptanceForPaths } from '../../tools/ci-policy.mjs';
+import { classify, systemsForPaths, validatePlan, JOBS, uiBrowserCasesForPaths, uiHudAcceptanceForPaths, proofScopeKey } from '../../tools/ci-policy.mjs';
 import { commandsFor, runFocused, CASES } from '../../tools/ci-focused.mjs';
 import { uiAffectedOutputs, uiAffected } from '../../tools/ci-ui-affected.mjs';
 import { checkGate } from '../../tools/ci-gate.mjs';
@@ -82,7 +82,7 @@ assert.throws(()=>commandsFor(classify(['dev/src/ui/common.js'])));
  const releaseBase=focus(['dev/src/ui/common.js','dev/version.json']);
  const behavior='a'.repeat(64),fingerprint='b'.repeat(64);
  const releasePlan={...releaseBase,mode:'release',groups:['build','golden','pwa'],behavior,fingerprint,
-  proof:{run_id:123,behavior,fingerprint:'c'.repeat(64),coverage:releaseBase.coverage,artifact_id:456,artifact_digest:'sha256:'+'d'.repeat(64),exact:false}};
+  proof:{run_id:123,scope_key:proofScopeKey(releaseBase.scope,releaseBase.paths),behavior,fingerprint:'c'.repeat(64),coverage:releaseBase.coverage,artifact_id:456,artifact_digest:'sha256:'+'d'.repeat(64),exact:false}};
  const releaseCommands=commandsFor(releasePlan);
  assert.deepEqual(releaseCommands,['dist/pwa/index.html','dist/artifact.html'].map(a=>['tests/ci/arch02c-b3-b1c-b3-mandatory-boot-acceptance.mjs',[a]]));
  assert.ok(commandsFor(releaseBase).length>releaseCommands.length);
@@ -225,7 +225,19 @@ for(const name of ['gear-e3-dom','memory-ix-dom']) {
 // Historical direct-test paths used to lose their owning job after focused normalization.
 for(const [path,job] of [['dev/tests/smoke/campaign20.mjs','ui-campaign'],['dev/tests/smoke/campaign-lifecycle.mjs','campaign-lifecycle'],['dev/tests/smoke/duncan-meshy-webgl.mjs','ui-heroes'],['dev/tests/smoke/pkg8-layout.mjs','ui-arena'],['dev/tests/smoke/perf.mjs','perf'],['dev/tests/smoke/ab.mjs','arena-ab']]) {
  const direct=classify([path],{focused:true});
- assert.ok(direct.groups.includes(job),path+' must run '+job);
+ assert.deepEqual(direct.groups,['build','golden','pwa',job],path+' must run only its actual owner plus baseline');
+ assert.equal(direct.direct_test_only,true);
+ assert.equal(commandsFor(direct).length,2,'only compiled startup outside direct owner');
  assert.equal(checkGate(needs(direct)).scope,'focused');
+ assert.throws(()=>validatePlan({...direct,direct_test_only:false}),/Forged/);
 }
-console.log('PASS CI-OPT-03/Impact R1 focused policy, direct test ownership, immutable build and single native owner.');
+const directMixed=classify(['dev/tests/smoke/gear-e3-dom.mjs','dev/tests/smoke/perf.mjs'],{focused:true});
+assert.deepEqual(directMixed.groups,['build','golden','pwa','ui','perf']);
+assert.deepEqual(uiAffectedOutputs(directMixed),{gear:'true',recycler:'false',item:'false'});
+const sourceMixed=classify(['dev/tests/smoke/perf.mjs','dev/src/render3d/quality.js'],{focused:true});
+assert.equal(sourceMixed.direct_test_only,false);
+assert.ok(sourceMixed.groups.includes('three-d')&&sourceMixed.groups.includes('three-d-desktop')&&sourceMixed.groups.includes('perf'));
+assert.equal(proofScopeKey('focused',['dev/src/ui/events.js','dev/version.json','dev/docs/x.md']),proofScopeKey('focused',['dev/src/ui/events.js']));
+assert.notEqual(proofScopeKey('focused',['dev/src/ui/events.js']),proofScopeKey('focused',['dev/src/ui/common.js']));
+assert.throws(()=>validatePlan({...releasePlan,proof:{...releasePlan.proof,scope_key:proofScopeKey('focused',['dev/src/ui/events.js'])}}),/different test scope/);
+console.log('PASS CI-OPT-03/Impact R2 focused policy, exact direct test ownership, immutable build and single native owner.');
