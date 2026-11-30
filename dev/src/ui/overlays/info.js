@@ -125,13 +125,22 @@ function findIcon(k){
   return ic(k);
 }
 function findMoney(k,n){return findIcon(k)+' '+findEsc(findFmt(n));}
+function findTargetName(ref){
+  if(ref.kind==='gear')return ITEMS[ref.id]?.n||ref.id;
+  if(ref.kind==='shard')return CH[ref.id]?.n||ref.id;
+  if(ref.kind==='resource')return RES_INFO[ref.id]?.n||MEM_MATS[ref.id]?.n||ref.id;
+  const id=ref.id.startsWith('frag:')?ref.id.split(':')[1]:ref.id,it=ITEMS[id];
+  const p=recipeFor(id)?.parts?.find(x=>x.materials[0].id===ref.id);
+  return (it?.n||id)+' · '+(p?.name||'Фрагменты');
+}
 function findTargetArt(ref){
-  if(ref.kind==='gear')return findGearArt(ITEMS[ref.id]);
+  if(ref.kind==='gear')return ITEMS[ref.id]?findGearArt(ITEMS[ref.id]):findIcon('frag');
   if(ref.kind==='fragment')return findPartArt(ref.id);
   if(ref.kind==='shard')return portrait(CH[ref.id],88,TIER_COL[S.roster[ref.id]?.gear]);
   return findIcon(ref.id);
 }
 function findStatus(s){
+  if(!s.unlocked)return ['Герой не открыт','warn'];
   if(s.action==='equipped')return ['Надето','good'];
   if(s.action==='equip')return ['Готовый предмет','good'];
   if(s.action==='craft')return ['Можно собрать','good'];
@@ -179,29 +188,31 @@ function findReadyPanel(s,m){
 function findGearLeft(m){
   const s=m.selected,[label,cls]=findStatus(s);
   if(FIND_UI.overview)return '<div class="overview">'+m.slots.map(x=>findSlot(x,false)).join('')+'</div><div class="assemble"><div class="price">Доступно к установке: '+m.readySlots.length+'</div><button class="primary" data-findallquote="1" '+(m.readySlots.length?'':'disabled')+'>Надеть доступное</button></div>';
-  const selected=FIND_UI.target;
+  const selected=FIND_UI.target||m.target;
   const parts=s.components.map(c=>'<button class="part '+(selected&&resourceKey(selected)===resourceKey(c.target)?'sel':'')+'" data-findtarget="'+findEsc(c.target.id)+'" data-gearpart="'+findEsc(c.id)+'">'+findPartArt(c.target.id)+'<b>'+findEsc(c.name===''+s.item.n?'Фрагменты':c.name)+(c.built?' ✓':'')+'</b><small class="'+(c.missing?'warn':'good')+'">'+(c.built?'Изготовлен':c.have+'/'+c.need+(c.missing?' · Найти ›':' · Собрано'))+'</small></button>').join('');
   const n=s.components.reduce((a,c)=>a+c.missing,0),ready=s.unlocked&&['craft','equip'].includes(s.action);
   return '<div class="tree"><button class="root '+(selected?.kind==='gear'?'sel':'')+'" data-findroot="1">'+ '<span class="root-art">'+findGearArt(s.item)+'</span><div class="desc"><h2>'+findEsc(s.item.n)+'</h2><small class="'+cls+'">'+findEsc(label)+'</small><small>'+ (s.item.t<=10?'Готовый предмет: '+s.completeStock+'/1':'Только через сборку')+'</small>'+(s.item.t<=10?'<span class="find">Найти целый ›</span>':'')+'</div></button><div class="branches '+(s.components.length===1?'one':'')+'"></div><div class="parts '+(s.components.length===1?'one':'')+'">'+parts+'</div><div class="statusline"><span>'+(n?'Дефицит: '+n+' фрагм.':findEsc(label))+'</span></div></div><div class="assemble"><div class="price e3cost">'+(s.action==='equip'?'Установка бесплатна':s.action==='equipped'?'':findMoney('sol',s.cost.sol)+' '+findMoney('pl',s.cost.pl))+'</div><button class="primary" data-craft="1" '+(ready?'':'disabled')+'>'+(s.action==='equipped'?'Надето':s.action==='equip'?'Надеть бесплатно':!s.unlocked?'Герой не открыт':s.action==='craft'?'Собрать и надеть':'Собрать — '+(n?'не хватает материалов':'не хватает валюты'))+'</button></div>';
 }
 function findSetRows(m){
-  const rows=[];
+  const grouped=new Map();
   for(const s of m.slots){
     if(s.action==='equipped')continue;
     for(const c of s.components.filter(c=>c.missing)){
       for(const row of findLiveSources(c.target.kind,c.target.id).filter(r=>r.kind==='mission')){
         const name=s.item.n+' · '+c.name;
-        rows.push({...row,id:row.id+':'+s.index+':'+c.target.id,slot:s.index,target:c.target,title:findTitle(row),farmName:name});
+        const existing=grouped.get(row.id);
+        if(existing){if(!existing.names.includes(name))existing.names.push(name);}
+        else grouped.set(row.id,{...row,slot:s.index,target:c.target,title:findTitle(row),names:[name]});
       }
     }
   }
-  return rows.sort((a,b)=>Number(b.available===true)-Number(a.available===true));
+  return [...grouped.values()].map(row=>({...row,farmName:row.names.join(' · ')})).sort((a,b)=>Number(b.available===true)-Number(a.available===true)||b.names.length-a.names.length);
 }
 function findDialog(root,title,kicker,content,confirm='',label='Продолжить',quote=null){
   const overlay=root.querySelector('.overlay'),panels=[...root.children].filter(e=>e!==overlay),prev=document.activeElement;
   overlay.hidden=false;panels.forEach(e=>e.inert=true);
   overlay.innerHTML='<section class="dialog r6" role="dialog" aria-modal="true" aria-labelledby="find-dialog-title"><div class="dhead"><div><small>'+findEsc(kicker)+'</small><h2 id="find-dialog-title">'+findEsc(title)+'</h2></div><button id="find-cancel" data-finddismiss="1" aria-label="Закрыть">×</button></div><div class="dcontent">'+content+'</div><div class="buttons">'+(confirm?'<button data-finddismiss="1">Отмена</button>':'')+'<button class="primary" '+(confirm||'data-finddismiss="1"')+'>'+findEsc(label)+'</button></div></section>';
-  root.findQuote=quote;root.findClose=()=>{overlay.hidden=true;overlay.innerHTML='';panels.forEach(e=>e.inert=false);overlay.onkeydown=null;root.findQuote=null;if(prev?.isConnected&&!prev.disabled)prev.focus({preventScroll:true});};
+  root.findQuote=quote;root.findClose=()=>{overlay.hidden=true;overlay.innerHTML='';panels.forEach(e=>e.inert=false);overlay.onkeydown=null;root.findQuote=null;if(prev?.isConnected&&!prev.disabled)prev.focus({preventScroll:true});const after=root.findAfterClose;root.findAfterClose=null;after?.();};
   overlay.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();root.findClose();}if(e.key==='Tab'){const b=[...overlay.querySelectorAll('button:not(:disabled)')];if(e.shiftKey&&document.activeElement===b[0]){e.preventDefault();b.at(-1)?.focus();}else if(!e.shiftKey&&document.activeElement===b.at(-1)){e.preventDefault();b[0]?.focus();}}};
   overlay.querySelector('#find-cancel').focus({preventScroll:true});
 }
@@ -216,8 +227,8 @@ function findLoot(root,row,ref){
   if(!row?.drops)return;
   const drops=row.drops.filter(d=>d.maxQty>0).sort((a,b)=>Number(resourceKey(b.target)===resourceKey(ref))-Number(resourceKey(a.target)===resourceKey(ref)));
   const content='<div class="dsub">'+findEsc(findTitle(row))+' · вероятность за бой</div><div class="dgrid">'+drops.map(d=>{
-    const v=findResourceContext(d.target.kind,d.target.id);
-    return '<div class="ditem '+(resourceKey(d.target)===resourceKey(ref)?'focused':'')+'">'+findTargetArt(d.target)+'<div><b>'+findEsc(v?.name||d.target.id)+'</b><small>'+findEsc(d.minQty===d.maxQty?'×'+d.maxQty:d.minQty+'–'+d.maxQty)+'</small></div><strong>'+findEsc((d.chance*100).toLocaleString('ru-RU',{maximumFractionDigits:2}))+'%</strong></div>';
+    const name=findTargetName(d.target);
+    return '<div class="ditem '+(resourceKey(d.target)===resourceKey(ref)?'focused':'')+'">'+findTargetArt(d.target)+'<div><b>'+findEsc(name)+'</b><small>'+findEsc(d.minQty===d.maxQty?'×'+d.maxQty:d.minQty+'–'+d.maxQty)+'</small></div><strong>'+findEsc((d.chance*100).toLocaleString('ru-RU',{maximumFractionDigits:2}))+'%</strong></div>';
   }).join('')+'</div><div class="dmicro">Повторяемые награды миссии. Разовые награды за первые три звезды отображаются отдельно.</div>';
   findDialog(root,'Возможная добыча','Награды миссии',content);
 }
@@ -250,7 +261,8 @@ function findPanel(host,m,resource=null){
   root.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
     const stop=()=>{e.preventDefault();e.stopPropagation();};
-    if(d.finddismiss){stop();root.findClose?.();return;}
+    if(d.finddismiss||d.rwok){stop();root.findClose?.();return;}
+    if(d.isim&&root.findAfterClose){root.findClose?.();return;}
     if(d.findconfirm){
       const quote=root.findQuote;
       if(quote){
@@ -277,6 +289,8 @@ function renderFindGear(cid,k,partId,host){
   if(FIND_UI?.type!=='gear'||FIND_UI.cid!==cid||FIND_UI.slot!==k)FIND_UI={type:'gear',cid,slot:k,target:null,partId:null,overview:false,filter:'all',sourceId:null,qty:5};
   if(partId&&FIND_UI.partId!==partId){FIND_UI.partId=partId;FIND_UI.target=resourceRef('fragment',partId.replace(/^part:/,'frag:'));FIND_UI.overview=false;}
   const m=findGearContext(cid,k,FIND_UI.target);if(!m)return false;
+  if(!FIND_UI.target&&m.target.kind==='fragment')FIND_UI.partId=m.target.id.startsWith('frag:')?m.target.id.replace(/^frag:/,'part:'):null;
+  if(itemCtx?.cid===cid&&itemCtx.k===k)itemCtx.partId=FIND_UI.partId;
   return findPanel(host,m);
 }
 function renderFindResource(key){
@@ -291,6 +305,41 @@ function renderFindResource(key){
   if(FIND_UI?.type!=='resource'||FIND_UI.key!==key)FIND_UI={type:'resource',key,filter:'all',sourceId:null,qty:5};
   return findPanel('#overlay2',null,m);
 }
+
+function findReceiptRoot(){
+  const root=document.querySelector('#overlay2 .find-r6, #overlay .find-r6');
+  return root&&root.nodeType===1?root:null;
+}
+function findSimReceipt(title,receipt,spec,more){
+  const root=findReceiptRoot();if(!root)return false;
+  const focus=receipt.focus;
+  const ref=focus?.key?.startsWith('gear:')?resourceRef('gear',focus.key.slice(5)):focus?.key?.startsWith('shard:')?resourceRef('shard',focus.key.slice(6)):focus?.key?resourceRef('fragment',focus.key):null;
+  const focusContent=focus?'<div class="dnotice ge2-focus"><div class="ge2-focus-name"><b>'+findEsc(focus.name)+'</b></div><div class="ge2-progress">Собрано '+Math.min(focus.need,focus.owned+focus.legacy)+' / '+focus.need+' · '+(focus.remaining?'Осталось '+focus.remaining:'Достаточно для сборки')+'</div><div class="ge2-metrics"><span><b>+'+focus.gained+'</b> за запуск</span><span><b>'+focus.owned+'</b> в запасе</span><span><b>'+focus.need+'</b> нужно</span></div></div>':'';
+  const content='<div class="dcontext"><span>'+findEsc(receipt.mission)+'</span><span>Потрачено '+receipt.spent+'</span></div>'+focusContent+'<div class="dgrid ge2-tiles">'+(focus?.gained>0&&ref?'<div class="ditem focused">'+findTargetArt(ref)+'<div><b>'+findEsc(focus.name)+'</b><small>Искомый ресурс</small></div><strong>+'+focus.gained+'</strong></div>':'')+receipt.tiles.map(t=>'<div class="ditem">'+t.icon+'<div><b>'+findEsc(t.label)+'</b></div><strong>+'+findEsc(t.amount)+'</strong></div>').join('')+'</div>';
+  findDialog(root,title,'Награды · симуляция',content,'','К источникам');
+  root.findAfterClose=()=>openInfo.findReceiptClosed?.();
+  const box=root.querySelector('.dialog'),foot=box.querySelector('.buttons');
+  box.id='rwwin';box.classList.add('ge2-box');foot.classList.add('ge2-actions');
+  foot.querySelector('button').setAttribute('data-rwok','1');
+  if(more){const retry=document.createElement('button');retry.dataset.isim=spec;retry.textContent='Ещё';foot.prepend(retry);}
+  return true;
+}
+function findPurchaseReceipt(ref,quantity){
+  const root=findReceiptRoot();if(!root)return false;
+  findDialog(root,'Покупка завершена','Награда получена','<div class="dhero">'+findTargetArt(ref)+'<div><b>'+findEsc(findTargetName(ref))+' ×'+quantity+'</b><strong>Добавлено в запас</strong></div></div>','','К источникам');
+  root.findAfterClose=()=>openInfo.findReceiptClosed?.();
+  return true;
+}
+function findEquipReceipt(cid,indices){
+  const root=findReceiptRoot();if(!root)return false;
+  const m=findGearContext(cid,0);if(!m)return false;
+  findDialog(root,'Предметы установлены','Комплект героя','<div class="dnotice">Установлено: <b>'+indices.length+'</b></div><div class="dgrid">'+indices.map(i=>'<div class="ditem">'+findGearArt(m.slots[i].item)+'<div><b>'+findEsc(m.slots[i].item.n)+'</b><small>Ячейка '+(i+1)+'</small></div><strong>✓</strong></div>').join('')+'</div>','','Продолжить');
+  root.findAfterClose=()=>openInfo.findReceiptClosed?.();
+  return true;
+}
+openInfo.findSimReceipt=findSimReceipt;
+openInfo.findPurchaseReceipt=findPurchaseReceipt;
+openInfo.findEquipReceipt=findEquipReceipt;
 openInfo.renderFindGear=renderFindGear;
 openInfo.resetFind=()=>{FIND_UI=null;};
 

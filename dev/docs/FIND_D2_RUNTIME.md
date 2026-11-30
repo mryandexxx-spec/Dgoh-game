@@ -6,6 +6,6 @@ no mock stocks, source rates, random rolls or hardcoded hero tiers.
 Gear slot view and typed resource popup use the common live models; six
 slots, set mode, target/source filters, max, existing craft/sim/purchase
 writers, purchase quote revalidation, reward preview, and mode navigation.
-Existing GE2 actual reward result stays in place until R6 receipt integration.
+R6 receipt/possible loot/purchase/bulk result dialogs use actual verified writer results; GE2 fallback remains for non-FIND contexts.
 Before release: browser QA, physical Safari, writer fault checks, verify
-all navigation paths and finish actual R6 simulation/receipt dialogs.
+all navigation paths and verify R6 receipt dialogs.

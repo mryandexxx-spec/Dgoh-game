@@ -174,8 +174,10 @@ function doXSim(spec) {
   refreshAll();
   if (context?.partId) openItem(context.cid,context.k,context.partId);
   const more=enGet(en)>=cost;
+  const receipt={mission:nodeTitle(i),spent:amt(en,cost),focus,tiles:simulationTiles(r,focus?.key)};
+  if(openInfo.findSimReceipt?.(`Симуляция ×${kk}`,receipt,spec,more))return;
   rewardWin(`Симуляция ×${kk}`,r.lines,{
-    sim:{mission:nodeTitle(i),spent:amt(en,cost),focus,tiles:simulationTiles(r,focus?.key)},
+    sim:receipt,
     ok:'Готово',btns:`<button class="btn go ${more?'':'lack'}" data-isim="${spec}" ${more?'':'disabled'}>Ещё ×${kk}<small>${amt(en,cost)}</small></button>`
   });
 }

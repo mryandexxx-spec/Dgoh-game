@@ -230,12 +230,13 @@ function findModeSources(ref) {
 }
 openInfo.findExtraSources = findModeSources;
 
+openInfo.findReceiptClosed=()=>setTimeout(()=>{showCeleb();renderNotes();},50);
 openInfo.findNavigate=row=>{
   if(!row)return;
   closeInfo(true);closeOverlay();
   if(row.kind==='mission')return campaign20JumpToMission(row.nodeId);
   if(row.kind==='shop'){S.shopTab=row.market;set_view('shop');return render();}
-  if(row.kind==='trial'){S.trialSel=row.trialId;set_view('trial');return render();}
+  if(row.kind==='trial'){S.trialSel=row.trialId;set_view('trials');return render();}
   if(row.kind==='calendar')return openCalendar();
   if(row.kind==='event'){set_view('story_events');selectStoryEvent(row.eventId);selectStoryStage(row.tier);return render();}
   if(row.kind==='journey'){
@@ -594,6 +595,7 @@ function verifiedUpgradeClick(d) {
     if(!tx.ok)return true;
     toast('Установлено предметов: '+tx.value.slots.length);
     render();openItem(cid,itemCtx?.cid===cid?itemCtx.k:0);heroUpgradeFeedback(cid);
+    openInfo.findEquipReceipt?.(cid,tx.value.slots);
     return true;
   }
   if (!loadSave.writer.state().gated) return false;
@@ -946,7 +948,7 @@ document.addEventListener('click', e => {
         return true;
       });
       if (tx.ok) toast(`+${amt('frag', q)} ${item.n} · компонент`);
-      if (tx.ok) refreshAll();
+      if (tx.ok) { refreshAll(); openInfo.findPurchaseReceipt?.({kind:'fragment',id},q); }
       return; // refused or uncertain write must never reach the legacy purchase
     }
     if (S.teeth >= cost&&stockOk()) {
@@ -1036,6 +1038,7 @@ document.addEventListener('click', e => {
       else if (item.kind === 'sh') toast(`+${amt('shard', item.qty, 'shard:' + item.id)} ${CH[item.id].sn}${unlocked ? ' — открыт!' : ''}`);
       else toast(`+${amt(item.kind, item.qty)} ${RW_NAME[item.kind]}`);
       refreshAll();
+      if(!postIntent)openInfo.findPurchaseReceipt?.({kind:item.kind==='sh'?'shard':'resource',id:item.kind==='sh'?item.id:item.kind},item.qty);
       return;
     }
     const it = findShopItem(d.buy); if (postIntent && !postQuoteCurrent(postIntent,it)) { render(); return; } if (!it) return; const left = shopLeft(it); if (left === 0) return; if (getRes(it.cur) < it.price) { toast(`Не хватает: ${RES_INFO[it.cur] ? RES_INFO[it.cur].n : 'соляриев'}`); return openInfo(it.cur); }
