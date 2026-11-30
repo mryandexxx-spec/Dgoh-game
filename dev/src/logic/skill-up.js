@@ -7,8 +7,8 @@ import { SK_MLV, SK_UPS } from '../data/skill-ups.js';
 
 function skCost(next) {
   if (next <= 5) return { sol: [0, 0, 800, 2000, 4000, 7000][next], folio: [0, 0, 1, 2, 4, 6][next] };
-  if (next === 6) return { sol: 12000, seal: 1 };
-  return { sol: 25000, wol: 1 };
+  if (next === 6) return { sol: 12000, seal: 40 };
+  return { sol: 25000, wol: 10 };
 }
 function skBonus(k, l) {
   if (k === 'passive') return `+${Math.round((pasMult(l) - 1) * 100)}% здоровья и урона героя`;

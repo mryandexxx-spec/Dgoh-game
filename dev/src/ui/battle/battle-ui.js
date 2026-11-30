@@ -840,10 +840,10 @@ function finishLive() {
     S.raidPick = [];
     raidResult = { damage:dmg, hp:R.hp, contribution:dmg/R.maxHp*100, progress:raidPct(), killed:R.hp<=0 };
     if (R.hp <= 0) {
-      const rw = raidReward(R.tier, 1, true); S.teeth += rw.teeth; S.plast += rw.pl; S.solari += rw.sol; S.cry += rw.cry; S.folio += rw.folio; S.seal += rw.seal; S.wol += rw.wol; S.raidKills[R.tier] = true; statInc('raidKills'); if (R.tier === 2) S.unlocks.title.raid3 = 1; S.raid = null;
+      const rw = raidReward(R.tier, 1, true, true); S.teeth += rw.teeth; S.plast += rw.pl; S.solari += rw.sol; S.cry += rw.cry; S.folio += rw.folio; S.seal += rw.seal; S.wol += rw.wol; S.raidKills[R.tier] = true; statInc('raidKills'); if (R.tier === 2) S.unlocks.title.raid3 = 1; S.raid = null;
       const rf = raidFrags(R.tier, 1); grantFrags(rf);
       const artifacts = ['ix_plate', 'holtz_conductor', 'tleilax_matrix'][R.tier]; const cr = [5, 4, 3][R.tier]; S[artifacts] = (S[artifacts] || 0) + cr;
-      html = `${WORM_BADGE}<h3>Червь повержен</h3><ul><li>+${amt(artifacts, cr)} артефактов</li><li>Урон этой попытки: ${fmt(dmg)}</li><li>+${amt('teeth', rw.teeth)} зубов червя</li><li>+${amt('pl', rw.pl)} +${amt('sol', rw.sol)} +${amt('cry', rw.cry)}</li><li>+${amt('folio', rw.folio)} +${amt('seal', rw.seal)}${rw.wol ? ` +${amt('wol', rw.wol)} Вода жизни!` : ''}</li>${fragLines(rf, {battle:true}).map(l => `<li>${l}</li>`).join('')}${R.tier < 2 ? `<li>Открыт ярус Т${R.tier + 2}</li>` : ''}</ul>`;
+      html = `${WORM_BADGE}<h3>Червь повержен</h3><ul><li>+${amt(artifacts, cr)} артефактов</li><li>Урон этой попытки: ${fmt(dmg)}</li><li>+${amt('teeth', rw.teeth)} зубов червя</li><li>+${amt('pl', rw.pl)} +${amt('sol', rw.sol)} +${amt('cry', rw.cry)}</li><li> +${amt('folio', rw.folio)}${rw.seal ? ` +${amt('seal', rw.seal)}` : ''}${rw.wol ? ` +${amt('wol', rw.wol)} Вода жизни!` : ''}</li>${fragLines(rf, {battle:true}).map(l => `<li>${l}</li>`).join('')}${R.tier < 2 ? `<li>Открыт ярус Т${R.tier + 2}</li>` : ''}</ul>`;
     } else html = `<h3>${dmg ? 'Червь ушёл в песок' : 'Отряд поглощён'}</h3><ul><li>Урон: ${fmt(dmg)} (${(dmg / R.maxHp * 100).toFixed(1)}% рейда)</li><li>Осталось: ${fmt(R.hp)} здоровья, пройдено ${(raidPct() * 100).toFixed(1)}%</li><li>Эти бойцы больше не атакуют в этом рейде.</li></ul>`;
     btns = `<button class="btn go" data-leave="1">К рейду</button>`;
   } else if (cfg.mode === 'story_unlock') {

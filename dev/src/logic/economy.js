@@ -52,6 +52,33 @@ const gameClock = Object.freeze({
 });
 const todayKey = () => gameClock.date().toDateString();
 todayKey.clock = gameClock;
+// ABIL-01C: rare raid entitlement is a cumulative weekly maximum, not
+// a reward per run. Optional v1 field, lazily committed alongside loot.
+// Local Monday matches Conquest; wall time is not a trusted server clock.
+// High-water week prevents reverse-clock claims, even after cold boot.
+function raidRareWeek(date=gameClock.date()){
+ const d=new Date(date.getTime());d.setDate(d.getDate()-((d.getDay()+6)%7));
+ return Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000);
+}
+function raidRareQuote(save,tier,pct,killed,week=raidRareWeek()){
+ const zero={seal:0,wol:0,ledger:null};
+ if(!Number.isInteger(tier)||!RAID_REWARD[tier]||!Number.isFinite(pct)||!Number.isSafeInteger(week))return zero;
+ const old=save.raidRare;
+ if(old!==undefined&&old!==null){
+  if(typeof old!=='object'||Array.isArray(old)||!Number.isSafeInteger(old.wk)||!Number.isInteger(old.seal)||old.seal<0||old.seal>5||!Number.isInteger(old.wol)||old.wol<0||old.wol>2||old.wk>week)return zero;
+ }
+ const current=old?.wk===week?old:{wk:week,seal:0,wol:0},r=RAID_REWARD[tier];
+ const targetSeal=killed?r.sealK:Math.floor(Math.max(0,Math.min(1,pct))*r.sealK*.6);
+ const targetWol=killed?r.wolK:0;
+ const seal=Math.max(0,targetSeal-current.seal),wol=Math.max(0,targetWol-current.wol);
+ return {seal,wol,ledger:{wk:week,seal:current.seal+seal,wol:current.wol+wol}};
+}
+function raidRareClaim(save,tier,pct,killed,week=raidRareWeek()){
+ const q=raidRareQuote(save,tier,pct,killed,week);
+ if(q.ledger&&(q.seal||q.wol))save.raidRare=q.ledger;
+ return q;
+}
+
 // B4b2: retain spent daily entitlements across reversible calendar switches.
 // Optional "days" contains ONLY inactive nonempty daily ledgers. No automatic
 // pruning and no absolute-time claim: device-local dates remain untrusted.
@@ -142,4 +169,4 @@ function campReward(i, st, preview = false) {
 }
 
 
-export { RAID_REWARD, REFILL_AMT, REFILL_MAX, CRY_WIN, CRY_3STAR, CRY_JOURNEY, refillPrice, todayKey, refillN, refillCost, SHOP, ROSTER_IDS, RAID_SCENES, enemyProg, SHARDS_NEXT, STAR_COST, LVL_COST, GEAR_COST, MAX_LVL, MAX_GEAR, WATER_BASE, WATER_SEC, BATTLE_WATER, CANDLE_BASE, CANDLE_SEC, CANDLE_COST, CANDLE_REFILL, enCapStep, WMAX, CMAX, ROMAN, RW_NAME, rollShards, campReward, campRewardBase };
+export { raidRareWeek, raidRareQuote, raidRareClaim, RAID_REWARD, REFILL_AMT, REFILL_MAX, CRY_WIN, CRY_3STAR, CRY_JOURNEY, refillPrice, todayKey, refillN, refillCost, SHOP, ROSTER_IDS, RAID_SCENES, enemyProg, SHARDS_NEXT, STAR_COST, LVL_COST, GEAR_COST, MAX_LVL, MAX_GEAR, WATER_BASE, WATER_SEC, BATTLE_WATER, CANDLE_BASE, CANDLE_SEC, CANDLE_COST, CANDLE_REFILL, enCapStep, WMAX, CMAX, ROMAN, RW_NAME, rollShards, campReward, campRewardBase };

@@ -750,7 +750,7 @@ document.addEventListener('click', e => {
     // belong to ONE checked snapshot. No victory dialog before commit.
     const settleRaid = () => {
       if (!S.raid) return { commit: false, value: 'already-ended' };
-      const pct = raidPct(), tier = S.raid.tier, rw = raidReward(tier, pct, false), rf = raidFrags(tier, pct), cr = Math.floor([5, 12, 25][tier] * pct * .6);
+      const pct = raidPct(), tier = S.raid.tier, rw = raidReward(tier, pct, false, true), rf = raidFrags(tier, pct), cr = Math.floor([5, 12, 25][tier] * pct * .6);
       S.teeth += rw.teeth; S.plast += rw.pl; S.solari += rw.sol; S.cry += rw.cry; S.folio += rw.folio; S.seal += rw.seal;
       S.ix_plate = (S.ix_plate || 0) + Math.floor(cr / 2);
       grantFrags(rf);

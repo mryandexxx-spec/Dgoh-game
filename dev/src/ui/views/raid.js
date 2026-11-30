@@ -3,7 +3,7 @@ import '../overlays/squad-select.js'; // порядок исполнения
 import { unlockedIds } from '../../logic/progress.js';
 import { S } from '../../core/state.js';
 import { RAID_FRAGS } from '../../logic/gear.js';
-import { RAID_REWARD, RAID_SCENES } from '../../logic/economy.js';
+import { raidRareQuote, raidRareClaim, RAID_REWARD, RAID_SCENES } from '../../logic/economy.js';
 import { RAID_TIERS } from '../../data/boss.js';
 import { CH } from '../../data/chars.js';
 import { amt, fmt } from '../../core/format.js';
@@ -11,12 +11,12 @@ import { $ } from '../../core/dom.js';
 import { glyph, thumb } from '../common.js';
 
 function raidPct() { return S.raid ? 1 - S.raid.hp / S.raid.maxHp : 0; }
-function raidReward(tier, pct, killed) {
-  const r = RAID_REWARD[tier];
-  return { teeth: Math.round(r.teeth * pct) + (killed ? r.kill : 0), pl: Math.round(r.pl * pct), sol: Math.round(r.sol * pct), cry: Math.round(r.cry * pct) + (killed ? r.cryK : 0), folio: Math.round(r.folio * pct), seal: killed ? r.sealK : Math.floor(pct * r.sealK * .6), wol: killed ? r.wolK : 0 };
+function raidReward(tier, pct, killed, settle=false) {
+  const r = RAID_REWARD[tier], rare=(settle?raidRareClaim:raidRareQuote)(S,tier,pct,killed);
+  return { teeth: Math.round(r.teeth * pct) + (killed ? r.kill : 0), pl: Math.round(r.pl * pct), sol: Math.round(r.sol * pct), cry: Math.round(r.cry * pct) + (killed ? r.cryK : 0), folio: Math.round(r.folio * pct), seal: rare.seal, wol: rare.wol };
 }
 function renderRaid() {
-  let html = `<h2>Рейд «Шаи-Хулуд»</h2><p class="sub">Общий запас здоровья червя сохраняется между попытками, а каждый персонаж атакует один раз за рейд — как в рейде на ранкора. Рейд заканчивается, когда червь убит или когда вы забираете награду. Награда растёт с нанесённым уроном.</p>`;
+  let html = `<h2>Рейд «Шаи-Хулуд»</h2><p class="sub">Общий запас здоровья червя сохраняется между попытками, а каждый персонаж атакует один раз за рейд — как в рейде на ранкора. Рейд заканчивается, когда червь убит или когда вы забираете награду. Награда растёт с нанесённым уроном. Печати и Вода жизни начисляются в пределах недельного максимума: Т1 — 2/0, Т2 — 3/1, Т3 — 5/2. Повторные рейды дают обычные награды; более высокий ярус доплачивает разницу.</p>`;
   if (!S.raid) {
     html += `<div class="tiers">` + RAID_TIERS.map((T, t) => { const open = t === 0 || S.raidKills[t - 1];
       return `<div class="tier ${S.raidKills[t] ? 'done' : ''}">${thumb(RAID_SCENES[t], t + 1)}<div><h4>${T.n}</h4><div class="meta" style="color:var(--dust);font-size:12px;margin-top:2px">Здоровье ${fmt(T.hp)} · урон червя ${T.dmg} · ${open ? (S.raidKills[t] ? 'червь побеждён' : 'доступен') : 'нужна победа на Т' + t}</div></div>
@@ -35,11 +35,11 @@ function renderRaid() {
     const R = S.raid, T = RAID_TIERS[R.tier], pct = raidPct(), used = new Set(R.used);
     const elig = unlockedIds().filter(id => !used.has(id));
     S.raidPick = S.raidPick.filter(id => elig.includes(id));
-    const rw = raidReward(R.tier, pct, false);
+    const rw = raidReward(R.tier, pct, false), rareKill=raidReward(R.tier,1,true);
     html += `<div class="grid2"><div class="panel"><h3>${T.n}</h3>
       <div class="pool"><i style="width:${(1 - pct) * 100}%"></i><b style="left:25%"></b><b style="left:50%"></b><b style="left:75%"></b></div>
       <div class="poolnums"><span>${fmt(R.hp)} / ${fmt(R.maxHp)}</span><span>пройдено ${(pct * 100).toFixed(1)}% · фаза ${R.hp / R.maxHp > .75 ? 1 : R.hp / R.maxHp > .5 ? 2 : R.hp / R.maxHp > .25 ? 3 : 4}</span></div>
-      <div class="kv"><span>Награда сейчас</span><div>${amt('teeth', rw.teeth)} ${amt('pl', rw.pl)} ${amt('sol', rw.sol)} ${amt('cry', rw.cry)} ${amt('folio', rw.folio)} ${amt('seal', rw.seal)} ${amt('frag', Math.round(RAID_FRAGS[R.tier].n * pct))} ${amt(['ix_plate','holtz_conductor','tleilax_matrix'][R.tier], Math.round([5,4,3][R.tier] * pct))}</div><span>За убийство</span><div>+${amt('teeth', RAID_REWARD[R.tier].kill)} ${amt('seal', RAID_REWARD[R.tier].sealK)}${RAID_REWARD[R.tier].wolK ? ' ' + amt('wol', RAID_REWARD[R.tier].wolK) : ''}</div></div>
+      <div class="kv"><span>Награда сейчас</span><div>${amt('teeth', rw.teeth)} ${amt('pl', rw.pl)} ${amt('sol', rw.sol)} ${amt('cry', rw.cry)} ${amt('folio', rw.folio)} ${amt('seal', rw.seal)} ${amt('frag', Math.round(RAID_FRAGS[R.tier].n * pct))} ${amt(['ix_plate','holtz_conductor','tleilax_matrix'][R.tier], Math.round([5,4,3][R.tier] * pct))}</div><span>За убийство</span><div>+${amt('teeth', RAID_REWARD[R.tier].kill)} ${amt('seal', rareKill.seal)}${rareKill.wol ? ' ' + amt('wol', rareKill.wol) : ''}</div></div>
       <div class="alog">${R.log.length ? R.log.map(a => `<div><span>${a.squad.map(id => CH[id].sn).join(', ')}</span><span class="mono">${fmt(a.dmg)}</span></div>`).join('') : '<div>Попыток ещё не было.</div>'}</div>
       <div class="acts" style="margin-top:0"><button class="btn" data-raidend="1">Забрать награду и закончить</button></div>
     </div>
