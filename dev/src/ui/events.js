@@ -870,7 +870,7 @@ document.addEventListener('click', e => {
   if (shopPostAction(d)) return;
   if (d.shoptab) { S.shopTab = d.shoptab; closeInfo(true); closeOverlay(); set_view('shop'); render(); return; }
   if (d.goto === 'chron') { S.campTab = 'C'; set_campSel(null); closeInfo(true); closeOverlay(); set_view('camp'); render(); return; }
-  if (d.node !== undefined) { closeInfo(true); if (BT && BT.B) leaveBattle(); return openSquadSel('camp', +d.node); }
+  if (d.node !== undefined) { const i=Number(d.node); if(!Number.isInteger(i)||!NODES[i]||!nodeOpen(i))return; closeInfo(true); if (BT && BT.B) leaveBattle(); return openSquadSel('camp', i); }
   if (d.sim !== undefined) return openSim(+d.sim);
   if (d.simgo) return runSim();
   if (rosterClick(d)) return;

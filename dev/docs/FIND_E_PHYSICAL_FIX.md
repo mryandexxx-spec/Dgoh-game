@@ -1,0 +1,3 @@
+# FIND-E — first physical acceptance fixes
+
+Owner screenshot: global `.battle` class on FIND action applied full-screen fixed positioning; rename to dedicated `find-secondary-action`. Distinguish locked, open but not three-star, no energy, and sim-ready missions in rows and actions. Closed missions show the preceding mission needed, non-three-star missions show actual battle button and a clear unlock hint, insufficient energy offers refill. Rename conditional mission loot preview, no generic award button for unrelated sources. No economy/rate or save changes; guard direct battle route using existing `nodeOpen`. Add native browser assertions on both viewport sizes for all four states, preview and action containment/hit testing. Physical follow-up pending.

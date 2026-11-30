@@ -81,7 +81,7 @@
 .find-r6 .actions .num small{font-size:9px;color:#c5baa5;margin-top:3px}
 .find-r6 .rhead .loot{min-height:44px;padding:0 6px;font-size:10px;white-space:nowrap}
 .find-r6 .actions .step{width:44px;flex:none;font-size:18px}
-.find-r6 .actions .battle{min-width:44px;padding:0 9px;font-size:11px}
+.find-r6 .actions .find-secondary-action{min-width:44px;padding:0 9px;font-size:11px}
 .find-r6 .actions .primary{flex:1;min-width:0;font-size:12px;line-height:1.15}
 .find-r6 .actions .primary small{display:flex;align-items:center;justify-content:center;gap:3px;font-weight:600;font-size:11px}
 .find-r6 .actions .primary small .ico{width:15px;height:15px}
@@ -130,7 +130,7 @@
 .find-r6 .part b{font-size:11px}
 .find-r6 .part small{font-size:10px}
 .find-r6 .actions{gap:4px}
-.find-r6 .actions .battle{padding:0 6px}
+.find-r6 .actions .find-secondary-action{padding:0 6px}
 .find-r6 .summary strong{font-size:12px}
 .find-r6 .tree{grid-template-rows:68px 14px minmax(0,1fr) 25px}
 .find-r6 .recipe{grid-template-rows:minmax(0,1fr) 62px}}
@@ -201,7 +201,7 @@
 .find-r6 .source .extra{color:#b4d29e}
 .find-r6 .source .chance{color:#e9d8b9;min-width:34px;text-shadow:0 1px 1px #0007}
 .find-r6 .source .chance.good{color:#b4d69f}
-.find-r6 .actions .step,.find-r6 .actions .battle{background:linear-gradient(#44392b,#282a22);border-color:#7c694b;box-shadow:inset 0 1px #caa66e22}
+.find-r6 .actions .step,.find-r6 .actions .find-secondary-action{background:linear-gradient(#44392b,#282a22);border-color:#7c694b;box-shadow:inset 0 1px #caa66e22}
 .find-r6 .actions .num{background:#24251e;border:1px solid #665a44;color:#f1ddba}
 .find-r6 .actions .primary small{color:#f6e5c3}
 .find-r6 .notice{background:linear-gradient(135deg,#3c3529,#292a21);border-color:#766447;border-radius:3px;box-shadow:inset 0 1px #c2a16b20}
@@ -335,7 +335,7 @@
 .find-r6 .source .chance small{font-size:9px;font-weight:400}
 .find-r6 .source .chance.good{color:#b6d59f}
 .find-r6 .actions{gap:4px}
-.find-r6 .actions .step,.find-r6 .actions .battle,.find-r6 .actions .num{background:var(--slab) center/100% 100% no-repeat;border:0;border-radius:0;box-shadow:none}
+.find-r6 .actions .step,.find-r6 .actions .find-secondary-action,.find-r6 .actions .num{background:var(--slab) center/100% 100% no-repeat;border:0;border-radius:0;box-shadow:none}
 .find-r6 .actions .primary{display:flex;align-items:center;justify-content:space-between;padding:0 9px 0 11px;background:var(--c3) center/100% 100% no-repeat;font-size:12px;gap:3px;min-width:0}
 .find-r6 .actions .primary:disabled{background-image:var(--c3off)}
 .find-r6 .actions .primary small{display:flex;align-items:center;gap:3px;min-width:44px;justify-content:center;color:#211d16;font-size:13px;font-weight:650}
@@ -423,7 +423,7 @@
 .find-r6 .source .chance small{font-size:9px}
 .find-r6 .actions .step{width:44px}
 .find-r6 .actions .num{min-width:32px}
-.find-r6 .actions .battle{padding:0 5px;min-width:44px}
+.find-r6 .actions .find-secondary-action{padding:0 5px;min-width:44px}
 .find-r6 .actions .primary{background-image:var(--c3small);font-size:11px;padding:0 5px 0 7px}
 .find-r6 .actions .primary:disabled{background-image:var(--c3smalloff)}
 .find-r6 .actions .primary small{font-size:11px;min-width:36px}
@@ -467,7 +467,7 @@
 .find-r6 .branches:before,.find-r6 .branches:after{border-width:1px;border-color:#d7b57d}
 .find-r6 .branches:before{bottom:7px}
 .find-r6 .branches:after{top:7px}
-.find-r6 .strip .slot,.find-r6 .strip .summary,.find-r6 .part,.find-r6 .part:has(.good):not(.sel),.find-r6 .overview .slot,.find-r6 .source,.find-r6 .source.sel,.find-r6 .rhead .loot,.find-r6 .actions .step,.find-r6 .actions .battle,.find-r6 .actions .num{background:linear-gradient(180deg,#22221d35,#191a1740),var(--surface-material) center/cover no-repeat;border:1px solid #77674b;border-image:var(--slab) 16 / 5px stretch;border-radius:0;box-shadow:none;outline:0}
+.find-r6 .strip .slot,.find-r6 .strip .summary,.find-r6 .part,.find-r6 .part:has(.good):not(.sel),.find-r6 .overview .slot,.find-r6 .source,.find-r6 .source.sel,.find-r6 .rhead .loot,.find-r6 .actions .step,.find-r6 .actions .find-secondary-action,.find-r6 .actions .num{background:linear-gradient(180deg,#22221d35,#191a1740),var(--surface-material) center/cover no-repeat;border:1px solid #77674b;border-image:var(--slab) 16 / 5px stretch;border-radius:0;box-shadow:none;outline:0}
 .find-r6 .strip .slot,.find-r6 .strip .summary{border-image-width:4px;background:linear-gradient(180deg,#27251f,#23241e);padding:3px 5px}
 .find-r6 .strip .slot.sel,.find-r6 .strip .summary.sel{background:linear-gradient(180deg,#473b27,#2c2a21);border-image:var(--slabsel) 16 / 4px stretch;box-shadow:inset 0 -2px #d7b57d}
 .find-r6 .strip .slot .item-icon{width:32px;height:32px}
@@ -505,7 +505,7 @@
 .find-r6 .source .chance{font-size:15px;line-height:1.1}
 .find-r6 .source .chance small{margin-top:2px;font-size:9px}
 .find-r6 .source .chance.good{color:#b6d59f}
-.find-r6 .actions .step,.find-r6 .actions .battle,.find-r6 .actions .num{background:linear-gradient(#29271e,#22231d);border-image-width:4px}
+.find-r6 .actions .step,.find-r6 .actions .find-secondary-action,.find-r6 .actions .num{background:linear-gradient(#29271e,#22231d);border-image-width:4px}
 .find-r6 .actions .primary{background-image:var(--c3)}
 .find-r6 .set-mode .recipe{padding:7px 10px 7px}
 .find-r6 .overview{overflow:hidden;gap:5px;grid-template-rows:repeat(2,minmax(0,1fr))}
@@ -721,9 +721,9 @@
 .find-r6 .actions .primary small .ico{width:16px;height:16px}
 .find-r6 .actions{gap:3px;height:44px;align-items:center}
 .find-r6 .actions button{height:44px;min-height:44px}
-.find-r6 .actions .step,.find-r6 .actions .battle,.find-r6 .actions .num{border-radius:3px;background:linear-gradient(#3a3228,#25231e);border:1px solid #806c4b;border-image:none;color:#f1e2c7;box-shadow:none}
+.find-r6 .actions .step,.find-r6 .actions .find-secondary-action,.find-r6 .actions .num{border-radius:3px;background:linear-gradient(#3a3228,#25231e);border:1px solid #806c4b;border-image:none;color:#f1e2c7;box-shadow:none}
 .find-r6 .actions .step,.find-r6 .actions .num{width:44px;min-width:44px;flex:none}
-.find-r6 .actions .battle{min-width:44px;flex:none;padding:0 6px}
+.find-r6 .actions .find-secondary-action{min-width:44px;flex:none;padding:0 6px}
 .find-r6 .actions .num{font-size:10px}
 .find-r6 .actions .num small{font-size:12px;font-weight:700;color:#e3c18b}
 .find-r6 .count-display{flex:none;width:25px;text-align:center;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;color:#f5e6ca}
@@ -793,7 +793,7 @@
 .find-r6 .assemble .primary,.find-r6 .actions .primary:not(:disabled){font-size:11px}
 .find-r6 .actions{gap:3px}
 .find-r6 .count-display{width:22px;font-size:16px}
-.find-r6 .actions .battle{padding:0 4px}
+.find-r6 .actions .find-secondary-action{padding:0 4px}
 .find-r6 .actions .primary{padding:0 3px}
 .find-r6 .rhead h2{font-size:18px}
 .find-r6 .rhead small{font-size:11px}
@@ -894,3 +894,18 @@
 .find-r6.sheet{width:min(100%,1000px);height:100%;max-width:none;max-height:none;min-height:0;margin:0;padding:0;border:0;border-radius:0;font:13px/1.2 'Dune Inter',Arial,sans-serif;color:#f7f1e8;overflow:hidden;position:relative;box-shadow:none;background:#181714}.find-r6 button{font-family:inherit;line-height:1.15;letter-spacing:normal;min-height:44px;touch-action:manipulation}.find-r6 header{position:static;height:auto;min-width:0}.find-r6 .overlay{position:absolute;inset:0;z-index:5}.find-r6 .overlay[hidden]{display:none}.find-r6 .source{height:auto;min-height:44px}.find-r6 .rhead>div{min-width:0}.find-r6 .rhead h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0}.find-r6 .rhead small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.find-r6 .wallet img{flex:none}.find-r6 .good{color:#bfdfa7}.find-r6 .warn{color:#f3c385}.find-r6 .resource-strip{grid-template-columns:1fr;align-items:center;padding:0 12px;color:#dac7ab}.find-r6 .resource-left{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;overflow:auto;text-align:center}.find-r6 .resource-left .item-icon,.find-r6 .resource-left .part-icon,.find-r6 .resource-left .ico{width:100px;height:100px;object-fit:contain}.find-r6 .resource-left h2{font-size:20px;margin:0}.find-r6 .resource-left p{font-size:12px;margin:0}.find-r6 .resource-left .primary{width:100%}.find-r6 .resource-left .primary small{display:block}.find-r6 .source .stamp img{width:100%;height:100%;object-fit:contain}.find-r6 .source .stamp{max-height:40px}.find-r6 .ready-panel{overflow:auto}.find-r6 .actions .primary{min-width:0;flex:1}.find-r6 .source .chance{overflow-wrap:anywhere}.find-r6 .statusline button{min-height:44px}.find-r6 .set-mode .source{cursor:pointer}.find-r6 .actions button[hidden]{display:none}.find-r6 .r6 .buttons button{min-height:44px}.find-r6 .r6 #find-cancel{min-width:44px}.find-r6 .resource-left .resource-amount{font-size:19px;color:#e4c995}.find-r6 .resource-left .resource-note{color:#c8bba5}.find-r6 .actions .primary small{display:block}.find-r6 .root .item-icon,.find-r6 .part .part-icon{object-fit:contain}.find-r6 .slot .item-icon{object-fit:contain}.find-r6 .resource-left .portrait{width:100px;height:100px}.find-r6 .source .chance{font-size:12px}.find-r6 .source small{white-space:normal}.find-r6 .recipe{overflow:hidden}.find-r6 .resource-left{min-height:0}.find-r6 .resource-left .item-icon{max-height:38%}.find-r6 .assemble .price button{min-height:24px;padding:0 3px}.find-r6 .source .stamp{display:grid;place-items:center}.find-r6 .source .stamp .ico{width:32px;height:32px}.find-r6 .root .desc{overflow:hidden}
 
 .find-r6 [hidden]{display:none!important}.find-r6 .ge2-focus{display:block;min-height:0;padding:7px 10px}.find-r6 .ge2-focus-name{margin:0}.find-r6 .ge2-metrics{display:flex;justify-content:space-between;gap:8px;font-size:12px}.find-r6 .ge2-metrics b{display:inline;font-size:14px}.find-r6 .dialog.r6.ge2-box{max-width:none;transform:none}.find-r6 .dialog .ge2-tiles{overflow:visible;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));min-height:0}.find-r6 .dialog .ge2-actions{display:flex;position:static}.find-r6 .ditem>svg,.find-r6 .ditem>.ico,.find-r6 .ditem>.itm{width:42px;height:42px;object-fit:contain}.find-r6 .r6 .dcontent{overscroll-behavior:contain}.find-r6 .ge2-progress{font-size:12px;margin:3px 0}.find-r6 .root h2{margin:0}
+
+/* FIND-E: scope action styling; never use the global .battle screen class. */
+.find-r6 .actions .find-secondary-action{position:static;inset:auto;z-index:auto;display:flex;flex-direction:column;justify-content:center;align-items:center;overflow:hidden;padding:0 6px;min-width:44px;max-width:100%;height:44px;flex:none}
+.find-r6 .actions .find-secondary-action small{display:flex;align-items:center;justify-content:center;gap:2px;font-size:10px;line-height:1.05}
+.find-r6 .actions .find-secondary-action .ico{width:13px;height:13px}
+.find-r6 .find-action-status{display:flex;flex:1;min-width:0;min-height:44px;flex-direction:column;justify-content:center;gap:2px;padding:3px 6px;border:1px solid #806c4b;border-radius:3px;background:#28251f;overflow:hidden;color:#e4c28d;font-size:11px}
+.find-r6 .find-action-status b{font-size:11px;line-height:1.1}
+.find-r6 .find-action-status small{display:block;color:#d0c3af;font-size:10px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.find-r6 .find-mission-locked .stamp{filter:grayscale(.85) brightness(.65)}
+.find-r6 .find-mission-locked .src-text b{color:#c6b8a4}
+.find-r6 .find-mission-locked .find-source-status,.find-r6 .find-mission-funds .find-source-status{color:#efb881;font-weight:650}
+.find-r6 .find-mission-battle-only .find-source-status{color:#e4c28d}
+.find-r6 .find-mission-sim-ready .find-source-status{color:#bfdfa7}
+.find-r6 .rhead .loot{flex:none;white-space:normal;max-width:108px;line-height:1.15;font-size:11px;padding:0 6px}
+@media(max-width:720px){.find-r6 .rhead .loot{max-width:82px;font-size:10px}.find-r6 .actions .find-secondary-action{padding:0 4px}.find-r6 .find-action-status{padding:3px 4px}}
