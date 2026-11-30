@@ -6,7 +6,7 @@ export const ART_CASES=Object.freeze(['shared','roster','shop','archive','expedi
 export const ART_RUNNER='dev/tests/ci/shop-art-browser.mjs';
 export const ART_DIR='dev/tests/ci/shop-art/';
 const sharedPaths=new Set([
- 'dev/tools/ci-art-scenarios.mjs', ART_RUNNER,
+ 'dev/tools/ci-art-scenarios.mjs','dev/tools/ci-art-receipts.mjs', ART_RUNNER,
  'dev/tests/lib/serve.mjs','dev/tests/fixtures/saves/03-late.json',
  'dev/src/ui/events.js','dev/src/ui/router.js','dev/src/ui/common.js',
  'dev/src/ui/wiring.js','dev/src/ui/mouse.js','dev/src/ui/notifications.js',
