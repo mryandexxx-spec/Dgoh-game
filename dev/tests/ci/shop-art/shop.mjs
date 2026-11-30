@@ -1,0 +1,242 @@
+// Extracted from the existing SHOP-ART browser integration; assertions retained.
+import assert from 'node:assert/strict';
+import path from 'node:path';
+export default async function shop({page,width,height,shots,run,click,scrollTap}) {
+    await run("S.solari=1000000;S.cry=5000;S.buys={d:todayKey(),n:{}};persist();S.shopTab='post';set_view('shop');render()");
+    assert.equal(await run('loadSave.writer.state().status'),'owned');
+    const snap=()=>page.evaluate(()=>{const s=JSON.parse(localStorage.getItem('dune-goh-v1'));return {solari:s.solari,plast:s.plast,buys:s.buys.n['post:pl']||0}});
+    const shot=async label=>{await page.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.querySelectorAll('.shop-art img')].map(i=>i.decode().catch(()=>{})))});await page.screenshot({path:path.join(shots,width+'-'+label+'.png')})};
+    const layout=await page.evaluate(async()=>{
+      const root=document.querySelector('.shop-art'), cards=[...root.querySelectorAll('.sa-card')];
+      const elems=[...root.querySelectorAll('.sa-card,.sa-buy,.sa-nav button,.sa-ix,.sa-pager,.sa-wallet,.sa-stage,.sa-catalog')];
+      const inView=elems.every(e=>{const b=e.getBoundingClientRect();return b.width>0&&b.height>0&&b.left>=-1&&b.top>=-1&&b.right<=innerWidth+1&&b.bottom<=innerHeight+1});
+      const files=[...new Set([getComputedStyle(cards[0]).backgroundImage,getComputedStyle(cards[1]).backgroundImage,getComputedStyle(root.querySelector('.sa-stage')).backgroundImage,getComputedStyle(root.querySelector('.sa-buy')).backgroundImage])].map(s=>s.match(/url\(["']?(.*?)["']?\)/)?.[1]);
+      const loaded=await Promise.all(files.map(src=>new Promise(resolve=>{if(!src)return resolve(false);const i=new Image();i.onload=()=>resolve(i.naturalWidth>0);i.onerror=()=>resolve(false);i.src=src})));
+      return {cards:cards.length,inView,files,loaded,rootScroll:document.documentElement.scrollHeight>innerHeight+1||document.documentElement.scrollWidth>innerWidth+1,fonts:(await document.fonts.load('600 14px "Dune Inter"','Пласталь')).length};
+    });
+    assert.equal(layout.cards,6);
+    assert.ok(layout.inView&&!layout.rootScroll,JSON.stringify(layout));
+    assert.ok(layout.loaded.every(Boolean)&&layout.files.some(s=>s.includes('a3-'+width)),JSON.stringify(layout));
+    assert.ok(layout.fonts>=1);
+    assert.equal(await page.$eval('#overlay2',e=>e.innerHTML.trim()),'','no calendar or info sheet covering shop');
+    assert.equal(await page.$eval('#overlay',e=>e.innerHTML.trim()),'','no detail overlay covering shop');
+    const stageBounds=await page.evaluate(()=>{
+      const box=s=>document.querySelector(s).getBoundingClientRect();
+      const art=box('.sa-hero img'),region=box('.sa-object'),pedestal=box('.sa-pedestal'),buy=box('.sa-foot .sa-buy');
+      return {contained:art.top>=region.top-1&&art.bottom<=region.bottom+1&&art.left>=region.left-1&&art.right<=region.right+1,
+        standVisible:pedestal.height>=region.height*.55&&art.bottom>=pedestal.top&&art.bottom<=pedestal.top+pedestal.height*.55,
+        noOverlap:art.bottom<=buy.top&&region.bottom<=buy.top,
+        artHeight:art.height,regionHeight:region.height};
+    });
+    assert.ok(stageBounds.contained&&stageBounds.standVisible&&stageBounds.noOverlap&&stageBounds.artHeight>20,JSON.stringify(stageBounds));
+    assert.equal(await page.$eval('.sa-title h2',e=>e.textContent),'Пласталь');
+    assert.match(await page.$eval('.sa-cat-head strong',e=>e.textContent),/ЛОТЫ\s+11/);
+    await shot('normal');
+    // Normal (non-modal) notifications must not occupy the catalog or footer.
+    await run("toast('Лишние осколки героев 7★ обменены: '+amt('wring',10))");
+    const toastBox=await page.evaluate(()=>{
+      const toast=document.querySelector('body>.toast');
+      const b=toast.getBoundingClientRect(),nav=document.querySelector('.sa-nav').getBoundingClientRect();
+      return {bottom:b.bottom,navBottom:nav.bottom,pointer:getComputedStyle(toast).pointerEvents};
+    });
+    assert.ok(toastBox.bottom<=toastBox.navBottom+1&&toastBox.pointer==='none',JSON.stringify(toastBox));
+    await click('[data-postpage="1"]');
+    await click('[data-postpage="-1"]');
+    assert.equal(await page.$eval('.sa-pager span',e=>e.textContent),'1/2');
+    await click('[data-postpage="1"]');assert.equal(await page.$eval('.sa-pager span',e=>e.textContent),'2/2');assert.equal(await page.$$eval('.sa-card',a=>a.length),5);
+    await click('[data-postfilter="shards"]');assert.equal(await page.$$eval('.sa-card',a=>a.length),4);
+    await click('[data-postfilter="all"]');await click('[data-postselect="post:pl"]');
+    const old=await snap();
+    await click('[data-postquote="post:pl"]');
+    assert.ok(await page.$('.sa-dialog[aria-label="Подтверждение покупки"]'));
+    assert.equal(await page.$eval('.sa-layout',e=>e.inert),true);
+    await shot('confirm');
+    // Real status toast (including nested resource icon) cannot steal input.
+    await run("toast('Лишние осколки героев 7★ обменены: '+amt('wring',10))");
+    assert.ok(await page.$('body>.toast[role="status"]'));
+    assert.equal(await page.$eval('body>.toast',e=>getComputedStyle(e).pointerEvents),'none');
+    assert.equal(await page.$eval('body>.toast .amt',e=>getComputedStyle(e).pointerEvents),'none');
+    await click('[data-postclose]');assert.deepEqual(await snap(),old);
+    await click('[data-postquote="post:pl"]');
+    const token=await page.$eval('[data-shopquote]',e=>e.dataset.shopquote);
+    await click('[data-shopquote]');
+    assert.ok(await page.$('.sa-dialog[aria-label="Покупка завершена"]'));
+    const next=await snap();assert.deepEqual(next,{solari:old.solari-6000,plast:old.plast+5,buys:old.buys+1});
+    await shot('receipt');
+    await page.evaluate(token=>{const b=document.createElement('button');b.dataset.buy='post:pl';b.dataset.shopquote=token;document.body.append(b);b.click();b.remove()},token);
+    assert.deepEqual(await snap(),next);
+    await click('[data-postclose]');
+    for(let i=0;i<2;i++){
+      const prior=await snap();
+      await click('[data-postquote="post:pl"]');
+      assert.ok(await page.$('.sa-dialog[aria-label="Подтверждение покупки"]'),'repeat quote '+i);
+      await click('[data-shopquote]');
+      assert.ok(await page.$('.sa-dialog[aria-label="Покупка завершена"]'),'repeat receipt '+i);
+      assert.deepEqual(await snap(),{solari:prior.solari-6000,plast:prior.plast+5,buys:prior.buys+1},'repeat exact debit '+i);
+      await click('[data-postclose]');
+      assert.equal(await page.$('.sa-dialog'),null,'receipt closed '+i);
+    }
+    assert.ok(await page.$('[data-postquote="post:pl"]:disabled'));
+    await shot('sold');
+    await run('S.solari=0;persist();render()');await click('[data-postselect="post:folio"]');
+    assert.ok(await page.$('[data-postquote="post:folio"]:disabled'));
+    await shot('poor');
+    await click('.sa-wallet[data-info="cry"]');assert.ok(await page.$('#overlay2 .infosheet'));
+    await run('closeInfo(true);closeOverlay()');
+    // #338: exercise every visible page in every live market, not just
+    // the initial page. Verify independent title/price/quantity geometry,
+    // gold-band clearance, pagination hit zones and full selected title.
+    // Every disk offered by the weekly rotation must have its own raster;
+    // check the entire eligible pool even if not selected by this week's RNG.
+    const allArt=await page.evaluate(async()=>{
+      const keys=(0,eval)("['ix_plate','holtz_conductor','wol','legacy_thread','age_resonance','teeth','rid','wring','jt','med','med3','frag',...new Set(Object.values(PARTS_BY_KIND).flat().map(k=>'part-'+k)),...Object.keys(CQ_DISKS).filter(k=>['r','l'].includes(CQ_DISKS[k].r)).map(k=>'disk-'+k)]");
+      return Promise.all(keys.map(async k=>{
+        const src=(0,eval)('postObjectSrc('+JSON.stringify(k)+')');
+        if(!src)return {k,src,ok:false};
+        const img=new Image();img.src=src;
+        try{await img.decode()}catch{return {k,src,ok:false}}
+        const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+        const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+        const alpha=ctx.getImageData(0,0,256,256).data;
+        return {k,src,ok:img.naturalWidth===256&&img.naturalHeight===256&&alpha[3]===0&&alpha.some((v,i)=>i%4===3&&v===255)};
+      }));
+    });
+    assert.equal(allArt.length,33);
+    assert.ok(allArt.every(x=>x.ok),JSON.stringify(allArt));
+    assert.equal(new Set(allArt.map(x=>x.src)).size,allArt.length);
+    const auditPage=async(tab,index)=>{
+      const result=await page.evaluate(async()=>{
+        await document.fonts.ready;
+        await Promise.all([...document.querySelectorAll('.shop-art img[data-shop-art]')].map(i=>i.decode()));
+        const rect=e=>e.getBoundingClientRect();
+        const bad=[];
+        for(const c of document.querySelectorAll('.sa-card')){
+          const name=c.querySelector('.sa-name'),price=c.querySelector('.sa-price'),qty=c.querySelector('.sa-qty'),art=c.querySelector('.sa-art'),limit=c.querySelector('.sa-limit');
+          const [b,n,p,q,a,l]=[c,name,price,qty,art,limit].map(rect);
+          const overlap=(x,y)=>Math.min(x.right,y.right)-Math.max(x.left,y.left)>1&&Math.min(x.bottom,y.bottom)-Math.max(x.top,y.top)>1;
+          const rarity=limit.querySelector('.cqrar');
+          if(rarity&&(a.width<38||rarity.scrollWidth>rarity.clientWidth+1||overlap(a,rect(rarity))))bad.push({name:name.textContent,artWidth:a.width,rarity:rect(rarity).toJSON(),rarityScroll:rarity.scrollWidth,rarityClient:rarity.clientWidth});
+          const priceColor=getComputedStyle(price).color;
+          if(c.matches('.sold,.poor')&&priceColor!=='rgb(225, 203, 165)')bad.push({name:name.textContent,priceColor});
+          const inside=x=>x.left>=b.left-1&&x.right<=b.right+1&&x.top>=b.top-1&&x.bottom<=b.bottom+1;
+          if(![n,p,q,a,l].every(inside)||overlap(n,p)||overlap(n,q)||overlap(a,n)||overlap(l,q)||n.bottom>b.bottom-b.height*.19+1||name.scrollHeight>name.clientHeight+1||name.scrollWidth>name.clientWidth+1)bad.push({name:name.textContent,card:b.toJSON(),title:n.toJSON(),price:p.toJSON(),qty:q.toJSON(),art:a.toJSON(),limit:l.toJSON(),scrollHeight:name.scrollHeight,clientHeight:name.clientHeight});
+        }
+        const invalidArt=[...document.querySelectorAll('.shop-art img[data-shop-art]')].filter(i=>!i.complete||!i.naturalWidth).map(i=>i.dataset.shopArt);
+        const rail=document.querySelector('.sa-pager'),foot=document.querySelector('.sa-cat-foot');
+        const targets=[...rail.querySelectorAll('button')].map(e=>{const b=rect(e);return {w:b.width,h:b.height,hit:e.disabled||e.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))}});
+        const fr=rect(foot),rr=rect(rail);
+        const other=[...foot.children].filter(e=>e!==rail).map(rect);
+        return {bad,invalidArt,targets,railFits:rr.left>=fr.left-1&&rr.right<=fr.right+1&&rr.top>=fr.top-1&&rr.bottom<=fr.bottom+1&&other.every(b=>b.right<=rr.left+1||b.left>=rr.right-1)};
+      });
+      assert.deepEqual(result.invalidArt,[]);
+      assert.deepEqual(result.bad,[],tab+' page '+index+' '+JSON.stringify(result.bad));
+      assert.ok(result.railFits&&result.targets.every(t=>t.w>=36&&t.h>=36&&t.hit),JSON.stringify(result));
+      for(const key of await page.evaluate(()=>Array.from(document.querySelectorAll('.sa-card'),e=>e.dataset.postselect))){
+        const selector='.sa-card[data-postselect="'+key+'"]';
+        const title=await page.$eval(selector+' .sa-name',e=>e.textContent);
+        await click(selector);
+        assert.equal(await page.$eval('.sa-title h2',e=>e.textContent),title);
+      }
+      await shot(tab+'-page-'+index);
+    };
+    for(const tab of ['post','sietch','chron','ring','jihad']){
+      if(!await page.$('.shop-art[data-market="'+tab+'"]'))await click('.sa-nav [data-shoptab="'+tab+'"]');
+      await click('[data-postfilter="all"]');
+      let index=1;
+      while(true){
+        await auditPage(tab,index++);
+        if(await page.$('[data-postpage="1"]:disabled'))break;
+        await click('[data-postpage="1"]');
+      }
+    }
+    // Other daily markets: same rendering and one-shot quote, actual balances.
+    await run('S.teeth=10000;S.rid=10000;S.wring=10000;persist()');
+    for(const [tab,cur,key,field,price,qty] of [
+      ['sietch','teeth','sietch:pl','plast',80,5],
+      ['chron','rid','chron:folio','folio',40,5],
+      ['ring','wring','ring:pl','plast',80,10]
+    ]){
+      await click('.sa-nav [data-shoptab="'+tab+'"]');
+      assert.ok(await page.$('.shop-art[data-market="'+tab+'"]'));
+      assert.ok(await page.$('.sa-wallet[data-info="'+cur+'"]'));
+      assert.equal(await page.$eval('.sa-nav [aria-current]',e=>e.dataset.shoptab),tab);
+      assert.equal(await page.$eval('.sa-pager span',e=>e.textContent.split('/')[0]),'1');
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1&&document.documentElement.scrollWidth<=innerWidth+1),true);
+      await shot(tab+'-normal');
+      await click('[data-postfilter="resources"]');
+      await click('[data-postselect="'+key+'"]');
+      const read=()=>page.evaluate(([c,f])=>{const x=JSON.parse(localStorage.getItem('dune-goh-v1'));return [x[c],x[f]]},[cur,field]);
+      const old=await read();
+      await click('[data-postquote="'+key+'"]');
+      assert.ok(await page.$('.sa-dialog[aria-label="Подтверждение покупки"]'));
+      await click('[data-postclose]');
+      assert.equal(await page.$('.sa-dialog'),null);
+      assert.deepEqual(await read(),old);
+      await click('[data-postquote="'+key+'"]');await click('[data-shopquote]');
+      assert.ok(await page.$('.sa-dialog[aria-label="Покупка завершена"]'));
+      assert.deepEqual(await read(),[old[0]-price,old[1]+qty]);
+      await shot(tab+'-receipt');await click('[data-postclose]');
+      if(tab==='sietch'){
+        await click('[data-postfrags]');assert.ok(await page.$('.sa-fragments .sa-frag-scroll'));
+        await page.evaluate(async()=>{for(const i of document.querySelectorAll('.sa-frag-scroll img[data-shop-art]'))await i.decode()});
+        assert.equal(await page.evaluate(()=>[...document.querySelectorAll('.sa-frag-scroll [data-fbuy]')].every(b=>b.closest('.item').querySelector('.sa-part img[data-shop-art]')?.naturalWidth===256)),true);
+        await shot('sietch-fragments');
+        const fragment=await page.$('.sa-frag-scroll [data-fbuy]:not(:disabled)');
+        if(fragment){
+          const key=await fragment.evaluate(e=>e.dataset.fbuy);
+          const id=key.split(':').slice(0,-1).join(':');
+          const snapFrag=()=>page.evaluate(id=>{const x=JSON.parse(localStorage.getItem('dune-goh-v1'));return [x.teeth,x.inv[id]||0]},id);
+          const old=await snapFrag();
+          const selector='.sa-frag-scroll [data-fbuy="'+key+'"]';
+          await page.$eval(selector,e=>e.scrollIntoView({block:'center',inline:'nearest'}));
+          await click(selector);
+          const after=await snapFrag();
+          assert.ok(after[0]<old[0]);assert.equal(after[1],old[1]+1);
+          assert.ok(await page.$('.sa-fragments'));
+        }
+        await click('.sa-fragments [data-postclose]');
+      }
+    }
+    // E2: live weekly shop with the existing atomic Conquest purchase route.
+    await run('S.jt=10000;persist()');
+    await click('.sa-nav [data-shoptab="jihad"]');
+    assert.ok(await page.$('.shop-art[data-market="jihad"]'));
+    assert.ok(await page.$('.sa-wallet[data-info="jt"]'));
+    await shot('jihad-normal');
+    await click('[data-postfilter="med"]');
+    assert.equal(await page.$$eval('.sa-card',a=>a.length),2);
+    await click('[data-postselect="med3"]');
+    const medState=()=>page.evaluate(()=>{const s=JSON.parse(localStorage.getItem('dune-goh-v1'));return [s.jt,s.cqMed||0]});
+    const oldMed=await medState();
+    await click('[data-postquote="med3"]');await click('[data-postclose]');
+    assert.deepEqual(await medState(),oldMed);
+    await click('[data-postquote="med3"]');
+    const medToken=await page.$eval('[data-shopquote]',e=>e.dataset.shopquote);
+    await click('[data-cqjbuy="med3"][data-shopquote]');
+    assert.ok(await page.$('.sa-dialog[aria-label="Покупка завершена"]'));
+    assert.deepEqual(await medState(),[oldMed[0]-80,oldMed[1]+3]);
+    await shot('jihad-med-receipt');
+    await page.evaluate(token=>{const b=document.createElement('button');b.dataset.cqjbuy='med3';b.dataset.shopquote=token;document.body.append(b);b.click();b.remove()},medToken);
+    assert.deepEqual(await medState(),[oldMed[0]-80,oldMed[1]+3]);
+    await click('[data-postclose]');
+    await click('[data-postfilter="disks"]');
+    assert.equal(await page.$$eval('.sa-card',a=>a.length),5);
+    const disk=await run("JSON.stringify(cqShopItems().find(x=>x.key.startsWith('d:')&&!x.sold))");
+    assert.ok(disk,'fixture has a purchasable weekly disk');
+    const offer=JSON.parse(disk);
+    await click('[data-postselect="'+offer.key+'"]');
+    await shot('jihad-disk');
+    const beforeDisk=await medState();
+    await click('[data-postquote="'+offer.key+'"]');
+    await click('[data-cqjbuy][data-shopquote]');
+    assert.ok(await page.$('.sa-dialog[aria-label="Покупка завершена"]'));
+    assert.deepEqual(await medState(),[beforeDisk[0]-offer.price,beforeDisk[1]]);
+    assert.equal(await page.evaluate(k=>{const s=JSON.parse(localStorage.getItem('dune-goh-v1'));return s.conq.disks.filter(x=>x.k===k.slice(2)).length},offer.key),1);
+    await click('[data-postclose]');
+    assert.ok(await page.$('[data-postquote="'+offer.key+'"]:disabled'));
+    await shot('jihad-sold');
+    await click('.sa-nav [data-shoptab="post"]');assert.ok(await page.$('.shop-art[data-market="post"]'));
+    await click('.sa-ix');assert.equal(await run('view'),'recycler');
+    assert.equal(await page.$('.shop-art'),null);
+
+}

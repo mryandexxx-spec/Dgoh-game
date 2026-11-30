@@ -1,0 +1,175 @@
+// Extracted from the existing SHOP-ART browser integration; assertions retained.
+import assert from 'node:assert/strict';
+import path from 'node:path';
+export default async function expedition({page,width,height,shots,run,click,scrollTap}) {
+    // GLOBAL-05: navigation and actual map canvas, not mock screenshots.
+    const expeditionShot=async(label,selector)=>{
+      await page.waitForSelector(selector,{visible:true,timeout:15000});
+      await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'page horizontal overflow '+label);
+      if(await page.$('#view[data-gfx-view="raid"],#view[data-gfx-view="legend"],#view[data-gfx-view="baron_journey"],#view[data-gfx-view="story_events"],#view[data-gfx-view="conq"]')){
+        const hud=await page.evaluate(()=>{
+          const h=document.querySelector('header.top').getBoundingClientRect(),v=document.querySelector('#view').getBoundingClientRect();
+          return {top:h.top,bottom:h.bottom,viewTop:v.top,viewBottom:v.bottom,scrollY:window.scrollY,doc:document.documentElement.scrollHeight,height:innerHeight};
+        });
+        assert.ok(hud.top>=-1&&hud.viewTop>=hud.bottom-1&&hud.viewBottom<=hud.height+1&&hud.scrollY===0&&hud.doc<=hud.height+1,'expedition HUD '+label+' '+JSON.stringify(hud));
+      }
+      await page.screenshot({path:path.join(shots,width+'-global05-'+label+'.png')});
+    };
+    await run("campaign20Start();S.campTab='L';S.campCh.L=0;set_view('camp');render()");
+    await expeditionShot('campaign-home','.c20-home');
+    const assertCampaignRoot=async()=>{
+      const geometry=await page.$eval('.c31-root',root=>{
+        const r=root.getBoundingClientRect(),s=getComputedStyle(root);
+        return {x:r.x,y:r.y,w:r.width,h:r.height,opacity:s.opacity,position:s.position,viewport:[innerWidth,innerHeight],scroll:root.scrollHeight>root.clientHeight+1,docHeight:document.documentElement.scrollHeight,bodyHeight:document.body.scrollHeight,scrollY:window.scrollY,legacyHeader:getComputedStyle(document.querySelector('header.top')).display};
+      });
+      assert.ok(Math.abs(geometry.x)<=1&&Math.abs(geometry.y)<=1&&Math.abs(geometry.w-geometry.viewport[0])<=1&&Math.abs(geometry.h-geometry.viewport[1])<=1&&geometry.opacity==='1'&&geometry.position==='fixed'&&!geometry.scroll&&geometry.docHeight<=geometry.viewport[1]+1&&geometry.bodyHeight<=geometry.viewport[1]+1&&geometry.scrollY===0&&geometry.legacyHeader==='none','campaign full viewport '+JSON.stringify(geometry));
+    };
+    await assertCampaignRoot();
+    const beforeCampaign=await run('JSON.stringify(S.cleared)');
+    const r31Audit=await page.evaluate(async()=>{
+      const root=document.querySelector('.c31-root'),style=getComputedStyle(root);
+      const keys=['chapter','console','dossier','frame','pin-boss','pin-locked','pin-next','pin-passed','pin-selected','portal-L','portal-D','portal-C','reward-seat'];
+      const decoded=await Promise.all(keys.map(async k=>{
+        const url=style.getPropertyValue('--c31-'+k).trim().match(/^url\(["']?(.*?)["']?\)$/)?.[1];
+        if(!url)return false;
+        const img=new Image();img.src=url;try{await img.decode();return img.naturalWidth>0}catch{return false}
+      }));
+      return {decoded,portalCount:root.querySelectorAll('.c20-cover').length,wallet:root.querySelectorAll('.c31-wallet button').length};
+    });
+    assert.equal(r31Audit.portalCount,3);
+    assert.equal(r31Audit.wallet,4);
+    assert.ok(r31Audit.decoded.every(Boolean),'all approved R3.1 assets decode: '+JSON.stringify(r31Audit));
+    // The guaranteed reward preview must not consume RNG or duplicate the
+    // victory formula; validate all 210 IDs against the existing function.
+    assert.equal(await run(`(()=>{const original=Math.random;try{Math.random=()=>.5;const expected=NODES.map((_,i)=>{const {sol,pl,folio}=campReward(i,3,true);return {sol,pl,folio}});Math.random=()=>{throw Error('preview consumed RNG')};return JSON.stringify(expected)===JSON.stringify(NODES.map((_,i)=>campRewardBase(i,3)))}finally{Math.random=original}})()`),true);
+    const covers=await page.evaluate(async()=>{
+      const images=[...document.querySelectorAll('.c31-cover-art')].map(e=>getComputedStyle(e).backgroundImage.match(/url\(["']?(.*?)["']?\)/)?.[1]);
+      return Promise.all(images.map(async src=>{if(!src)return false;const i=new Image();i.src=src;try{await i.decode();return i.naturalWidth>0}catch{return false}}));
+    });
+    assert.deepEqual(covers,[true,true,true],'three immutable cover artworks decode');
+    await click('[data-c20="dark"]');
+    await page.waitForSelector('.campaign20-canvas',{visible:true,timeout:35000});
+    assert.equal(await run('S.campTab'),'D');
+    await assertCampaignRoot();
+    await click('[data-c20="home"]');
+    await click('[data-c20="story"]');
+    await page.waitForSelector('.campaign20-canvas',{visible:true,timeout:35000});
+    await page.waitForFunction(()=>document.querySelector('#c20world')?.classList.contains('campaign20-3d-ready'),{timeout:35000});
+    await page.evaluate(()=>{window.__gfx05Canvas=document.querySelector('.campaign20-canvas')});
+    await expeditionShot('light-map','.c20-map');
+    await assertCampaignRoot();
+    const campaignLayout=await page.evaluate(()=>{
+      const root=document.querySelector('.c31-root'),world=root.querySelector('.c20-world'),card=root.querySelector('.c20-card');
+      const fit=e=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.top>=-1&&r.bottom<=innerHeight+1};
+      const controls=[...root.querySelectorAll('.c20-head button,.c20-chapbar button,.c20-card button')];
+      const pins=[...world.querySelectorAll('.c20-pin')].filter(e=>getComputedStyle(e).visibility==='visible');
+      const w=world.getBoundingClientRect(),c=card.getBoundingClientRect();
+      return {fits:controls.every(fit),targets:controls.every(e=>e.getBoundingClientRect().height>=39),wide:w.width>=innerWidth*.85,joined:Math.abs(w.bottom-c.top)<=2,rewardCount:card.querySelectorAll('.c31-reward').length,pins:pins.length,pinArt:pins.every(e=>getComputedStyle(e).backgroundImage.includes('pin-')),scroll:document.documentElement.scrollHeight<=innerHeight+1};
+    });
+    assert.ok(campaignLayout.fits&&campaignLayout.targets&&campaignLayout.wide&&campaignLayout.joined&&campaignLayout.rewardCount===4&&campaignLayout.pins>0&&campaignLayout.pinArt&&campaignLayout.scroll,JSON.stringify(campaignLayout));
+    await click('[data-c20="chapters"]');
+    await expeditionShot('chapter-picker','.c20-picker');
+    await click('[data-c20chapter="0"]');
+    await click('[data-c20="detail"]');
+    await expeditionShot('mission-story','.c20-dialog');
+    await click('[data-c20tab="foes"]');
+    await expeditionShot('mission-foes','.c20-dialog');
+    await click('[data-c20tab="rewards"]');
+    await expeditionShot('mission-rewards','.c20-dialog');
+    if(await page.$('.c20-pages button:not(:disabled)')){
+      await click('.c20-pages button:not(:disabled)');
+      await expeditionShot('mission-rewards-page','.c20-dialog');
+    }
+    await click('[data-c20="back"]');
+    assert.ok(await page.evaluate(()=>window.__gfx05Canvas===document.querySelector('.campaign20-canvas')),'same map canvas across mission tabs');
+    await click('[data-c20side="D"]');
+    await page.waitForSelector('.campaign20-canvas',{visible:true,timeout:35000});
+    await expeditionShot('dark-map','.c20-map');
+    await click('[data-c20="home"]');
+    await click('[data-c20="chron"]');
+    await page.waitForSelector('.campaign20-canvas',{visible:true,timeout:35000});
+    await expeditionShot('chron-map','.c20-map');
+    await click('[data-c20="home"]');
+    assert.equal(await run('JSON.stringify(S.cleared)'),beforeCampaign,'campaign navigation must not mutate progress');
+    await click('.c20-head [data-v="lobby"]');
+    await run("set_view('raid');render()");
+    assert.notEqual(await page.$eval('header.top',e=>getComputedStyle(e).display),'none','campaign shell isolation must release on exit');
+    await expeditionShot('raid','#view[data-gfx-view="raid"]');
+    await run("set_view('legend');render()");
+    await expeditionShot('legend','#view[data-gfx-view="legend"]');
+    await scrollTap('[data-v="baron_journey"]');
+    await expeditionShot('baron','.bh9journey');
+    await scrollTap('[data-bh9-stage="1"]');
+    assert.equal(await page.$eval('[data-bh9-stage="1"]',e=>e.getAttribute('aria-pressed')),'true');
+    await expeditionShot('baron-stage','.bh9journey');
+    await scrollTap('.bh9journey [data-v="legend"]');
+    await scrollTap('[data-v="story_events"]');
+    await expeditionShot('story-event','.storyev');
+    await scrollTap('[data-story-stage="1"]');
+    assert.equal(await page.$eval('[data-story-stage="1"]',e=>e.getAttribute('aria-pressed')),'true');
+    await expeditionShot('story-stage','.storyev');
+    await run("set_view('conq');render()");
+    await expeditionShot('jihad','#view[data-gfx-view="conq"]');
+    if(await page.$('[data-cqdiff="easy"]:not(:disabled)')){
+      await scrollTap('[data-cqdiff="easy"]');
+      await expeditionShot('jihad-start','#view[data-gfx-view="conq"]');
+      assert.equal(await run('cq().diff'),'easy');
+      if(await page.$('[data-cqdisk]')){
+        const startFits=await page.$$eval('[data-cqdisk]',els=>els.every(e=>{const b=e.getBoundingClientRect(),p=e.closest('.cqdiffs').getBoundingClientRect();return b.top>=p.top-1&&b.bottom<=p.bottom+1&&b.bottom<=innerHeight+1}));
+        assert.ok(startFits,'all starter disk actions fit without scrolling');
+        await scrollTap('[data-cqdisk]');
+        assert.equal(await run('!!cq().pick'),false);
+        // Keep the real disk receipt alive while opening the next dialog.
+        // This is the visual overlap seen on both landscape sizes.
+        assert.ok(await page.$eval('.toast',e=>e.textContent.includes('диск')));
+        await page.$eval('#view',e=>e.scrollTop=0);
+        await scrollTap('[data-cqres]');
+        const receipt=await page.evaluate(()=>[...document.querySelectorAll('.toast')].map(e=>({visibility:getComputedStyle(e).visibility,pointer:getComputedStyle(e).pointerEvents})));
+        assert.ok(receipt.length>0&&receipt.every(x=>x.visibility==='hidden'&&x.pointer==='none'),'stale disk receipt must not obscure the energy modal: '+JSON.stringify(receipt));
+        await expeditionShot('jihad-energy-after-disk','.cqcbox');
+        await scrollTap('.cqcbox .btn[data-close="1"]');
+      }
+    }
+    if(await page.$('[data-cqres]')){
+      await page.$eval('#view',e=>e.scrollTop=0);
+      await expeditionShot('jihad-active','#view[data-gfx-view="conq"]');
+      await scrollTap('[data-cqenter][data-cqsec="0"]');
+      assert.ok(await page.$('.cq11mapview .cqmap'));
+      await scrollTap('[data-cqinspect]');
+      assert.ok(await page.$('#overlay .cq-nodebox'));
+      const nodeAction=await page.$eval('#overlay .cq-nodebox [data-cqgo]',e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight});
+      assert.ok(nodeAction,'battle action must remain visible without scrolling the dossier');
+      const rewardGeometry=await page.$eval('#overlay .cq11nodereward',e=>{
+        const rect=x=>{const r=x.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right}};
+        const b=rect(e),p=rect(e.closest('.cqdet')),info=rect(e.parentElement.querySelector('.cdinfo')),act=rect(e.parentElement.querySelector('.cq11nodeacts'));
+        const children=[...e.children].map(rect);
+        const hit=document.elementFromPoint((b.left+b.right)/2,(b.top+b.bottom)/2);
+        return {b,p,info,act,children,visible:!!hit&&e.contains(hit),outsideScroll:!e.closest('.cdinfo'),fit:b.top>=Math.max(p.top,info.bottom)-1&&b.bottom<=Math.min(p.bottom,act.top,innerHeight)+1&&b.left>=0&&b.right<=innerWidth+1&&children.every(r=>r.top>=b.top-1&&r.bottom<=b.bottom+1&&r.left>=b.left-1&&r.right<=b.right+1)};
+      });
+      assert.ok(rewardGeometry.fit&&rewardGeometry.visible&&rewardGeometry.outsideScroll,'first battle reward must be visible and pinned without scrolling: '+JSON.stringify(rewardGeometry));
+      await expeditionShot('jihad-node','#overlay .cq-nodebox');
+      await scrollTap('#overlay .cq11modalhead [data-close]');
+      await scrollTap('[data-cqscreen="overview"]');
+      await scrollTap('[data-cqscreen="rewards"]');
+      assert.equal(await page.$$eval('.cq11rewardline > *',e=>e.length),35);
+      assert.equal(await page.$$eval('.cq11rewardline .cqchest',e=>e.length),7);
+      const railBounds=await page.$eval('.cq11rail',e=>({w:e.clientWidth,sw:e.scrollWidth,h:e.clientHeight,sh:e.scrollHeight}));
+      assert.ok(railBounds.sw>railBounds.w&&railBounds.sh<=railBounds.h+1,'reward rail scrolls only horizontally '+JSON.stringify(railBounds));
+      const viewBounds=await page.$eval('#view',e=>({h:e.clientHeight,sh:e.scrollHeight}));
+      assert.ok(viewBounds.sh<=viewBounds.h+1,'no outer view overflow '+JSON.stringify(viewBounds));
+      await expeditionShot('jihad-rewards','.cq11rewards');
+      await scrollTap('[data-cqscreen="overview"]');
+      await scrollTap('[data-cqdisks]');
+      assert.equal(await page.$$eval('.cq11slots > *',e=>e.length),5);
+      await expeditionShot('jihad-disks','.cq11diskbox');
+      await scrollTap('.cq11diskbox .cq11modalhead [data-close]');
+      await scrollTap('[data-cqenter][data-cqsec="0"]');
+      await page.$eval('.cqmap',e=>e.scrollIntoView({block:'center'}));
+      await expeditionShot('jihad-map','.cqmap');
+      await scrollTap('[data-cqres]');
+      await expeditionShot('jihad-energy','.cqcbox');
+      await scrollTap('.cqcbox .btn[data-close="1"]');
+    }
+
+}

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { ART_CASES, artCasesForPaths, parseArtCases } from '../../tools/ci-art-scenarios.mjs';
 import fs from 'node:fs';
 import { classify, systemsForPaths, validatePlan, JOBS, uiBrowserCasesForPaths, uiHudAcceptanceForPaths, proofScopeKey } from '../../tools/ci-policy.mjs';
 import { commandsFor, runFocused, CASES } from '../../tools/ci-focused.mjs';
@@ -241,3 +242,31 @@ assert.equal(proofScopeKey('focused',['dev/src/ui/events.js','dev/version.json',
 assert.notEqual(proofScopeKey('focused',['dev/src/ui/events.js']),proofScopeKey('focused',['dev/src/ui/common.js']));
 assert.throws(()=>validatePlan({...releasePlan,proof:{...releasePlan.proof,scope_key:proofScopeKey('focused',['dev/src/ui/events.js'])}}),/different test scope/);
 console.log('PASS CI-OPT-03/Impact R2 focused policy, exact direct test ownership, immutable build and single native owner.');
+
+const artCommands=paths=>commandsFor(classify(paths,{focused:true})).filter(([f])=>f.endsWith('shop-art-browser.mjs'));
+const checkArt=(paths,ids)=>{
+ assert.deepEqual(artCasesForPaths(paths),ids,paths.join(','));
+ assert.deepEqual(artCommands(paths),['dist/pwa/index.html','dist/artifact.html'].flatMap(a=>ids.length?[['tests/ci/shop-art-browser.mjs',[a,'--cases='+ids.join(',')]]]:[]));
+};
+checkArt(['dev/src/ui/views/shop-catalog.js'],['shop','utility']);
+checkArt(['dev/src/styles/shop-art.css'],['shop','utility']);
+checkArt(['dev/src/styles/roster-art.css'],['roster']);
+checkArt(['dev/src/styles/campaign20.css'],['expedition']);
+checkArt(['dev/src/styles/battle-result-art.css'],['combat']);
+checkArt(['dev/src/ui/views/daily.js'],['shared','archive']);
+checkArt(['dev/src/ui/views/conq.js'],['shop','expedition']);
+checkArt(['dev/src/ui/events.js'],ART_CASES);
+checkArt(['dev/src/ui/router.js'],ART_CASES);
+checkArt(['dev/assets/ui/shop/buttons/a.png'],ART_CASES);
+checkArt(['dev/tests/ci/shop-art-browser.mjs'],ART_CASES);
+checkArt(['dev/tools/ci-art-scenarios.mjs'],ART_CASES);
+checkArt(['dev/tests/ci/shop-art/combat.mjs'],['combat']);
+checkArt(['dev/src/styles/roster-art.css','dev/src/styles/battle-result-art.css','dev/version.json'],['roster','combat']);
+checkArt(['dev/src/logic/battle/atreides.js'],['combat']);
+checkArt(['dev/src/render3d/quality.js'],[]);
+checkArt(['dev/src/ui/perf-overlay.js'],[]);
+assert.deepEqual(parseArtCases([]),ART_CASES);
+assert.deepEqual(parseArtCases(['--cases=utility,shop']),['shop','utility']);
+for(const args of [['--cases='],['--cases=bad'],['--cases=shop,shop'],['--cases=shop','--other']])assert.throws(()=>parseArtCases(args));
+assert.throws(()=>artCasesForPaths(['dev/tests/ci/shop-art/unknown.mjs']),/Unregistered/);
+console.log('PASS independent ART scenario contracts: exact owner, mixed union, shared and unknown fail-closed.');
