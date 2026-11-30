@@ -5,7 +5,12 @@ const listeners={};
 const g=loadGame(process.argv[2]||'dist/pwa/index.html',{onDocumentListener:(type,fn)=>(listeners[type]??=[]).push(fn)});
 const run=s=>g.run(s),json=s=>JSON.parse(run('JSON.stringify('+s+')'));
 const source=(kind,id)=>json('findLiveSources('+JSON.stringify(kind)+','+JSON.stringify(id)+')');
-run('set_S(newSave()); S.acc.lvl=55; S.teeth=1000; S.cry=500;');
+// A fresh pre-meta save is a supported read-only query input.
+run('set_S(newSave())');
+const rawFresh=run('JSON.stringify(S)');
+assert.equal(source('resource','folio').filter(r=>r.kind==='trial'&&r.trialId==='folio').length,6);
+assert.equal(run('JSON.stringify(S)'),rawFresh);
+run('metaFill(S); S.acc.lvl=55; S.teeth=1000; S.cry=500;');
 const before=run('JSON.stringify(S)'), disk=[...g.store.entries()];
 run('globalThis.__modeRandom=Math.random; Math.random=()=>{throw Error("FIND mode RNG")};');
 const folio=source('resource','folio');
@@ -30,6 +35,12 @@ assert.equal(source('resource','folio').find(r=>r.id==='daily:camp').available,t
 assert.equal(source('resource','wol').find(r=>r.id==='conq:normal:c6').reason,'claimed');
 assert.equal(source('resource','seal').find(r=>r.id==='conq:normal:c5').quantity??source('resource','seal').find(r=>r.id==='conq:normal:c5').minQty,2);
 const fresh=run('JSON.stringify(S)');
+run('S.trials={folio:{0:3}}; S.trialRuns={d:todayKey(),n:{folio:2}}');
+const trial=source('resource','folio').find(r=>r.id==='trial:folio:0');
+assert.equal(trial.stars,3); assert.equal(trial.maxSim,1);
+run('S.trialRuns={d:todayKey(),n:{folio:3}}');
+assert.equal(source('resource','folio').find(r=>r.id==='trial:folio:0').reason,'limit');
+g.ctx.__findFresh=JSON.parse(fresh);run('set_S(__findFresh)');
 source('resource','med');source('resource','water');source('resource','seal');
 assert.equal(run('JSON.stringify(S)'),fresh);
 run('Math.random=__modeRandom; delete globalThis.__modeRandom');

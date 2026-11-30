@@ -56,7 +56,7 @@ const trialLeft = T => {
   const n = todayKey.dayLedgerRead(S.trialRuns, day);
   return n ? Math.max(0, TRIAL_RUNS - (n[T.id] || 0)) : 0;
 };
-const trialStars = (T, t) => (S.trials[T.id] || {})[t] || 0;
+const trialStars = (T, t) => (S.trials?.[T.id] || {})[t] || 0;
 const tierOpen = (T, t) => t === 0 || trialStars(T, t - 1) > 0;
 const trialBest3 = T => { for (let t = 5; t >= 0; t--) if (trialStars(T, t) === 3) return t; return -1; };
 const trialFoes = (T, t) => T.foes.map(id => ({ id, lvl: TRIAL_LVL[t], stars: TRIAL_ST[t], gear: Math.min(13, 1 + Math.floor(TRIAL_LVL[t] / 6.2)) }));

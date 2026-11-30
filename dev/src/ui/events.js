@@ -154,7 +154,7 @@ function findModeSources(ref) {
   const chosen=current&&Object.prototype.hasOwnProperty.call(CQ_DIFF,saved.diff)?saved.diff:null;
   for(const difficulty of chosen?[chosen]:Object.keys(CQ_DIFF)){
     const diff=CQ_DIFF[difficulty], score=chosen?(saved.stars||0)+(saved.pts||0):0;
-    const gate=rollback?'clock':S.acc.lvl<diff.acc?'account':!chosen?'difficulty':null;
+    const gate=rollback?'clock':(S.acc?.lvl||1)<diff.acc?'account':!chosen?'difficulty':null;
     for(const step of cqTrack()){
       const token=(step.kind==='st'?'s':'c')+step.i, claimed=chosen&&!!saved.tk?.[token];
       const reason=gate||(claimed?'claimed':score<step.at?'progress':null);
