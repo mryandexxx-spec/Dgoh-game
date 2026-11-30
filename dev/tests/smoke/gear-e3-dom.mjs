@@ -127,6 +127,50 @@ try {
     assert.ok(await page.$('#overlay2 .find-r6.infosheet'),width+': generic resource search');
     await page.click('[data-findfilter="mode"]');
     assert.ok(await page.$('[data-findsource="regen:water"]'),width+': real regeneration source');
+    // FIND-E real mission states, action containment and conditional loot.
+    await page.evaluate(()=>(0,eval)("S.cleared={}; S.water=1000; S.candle=1000; openInfo.resetFind(); openInfo('sol')"));
+    const missionIds=await page.evaluate(()=>(0,eval)("({open:findLiveSources('resource','sol').find(r=>r.kind==='mission'&&r.open&&r.camp!=='C').nodeId,locked:findLiveSources('resource','sol').find(r=>r.kind==='mission'&&!r.open&&r.camp!=='C').nodeId})"));
+    const root='#overlay2 .find-r6';
+    const selectMission=async id=>{await page.evaluate(id=>document.querySelector('[data-findsource="mission:'+id+'"]').click(),id);};
+    const checkActions=async()=>{
+      const checks=await page.$eval(root,e=>{
+        const area=e.querySelector('.actions').getBoundingClientRect(), head=e.querySelector('header').getBoundingClientRect();
+        return [...e.querySelectorAll('.actions button')].map(b=>{const r=b.getBoundingClientRect();const target=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {pos:getComputedStyle(b).position,contained:r.left>=area.left-2&&r.right<=area.right+2&&r.top>=area.top-2&&r.bottom<=area.bottom+2&&r.top>=head.bottom,hit:b.disabled||b.contains(target),button:b.textContent,rect:[r.x,r.y,r.width,r.height],viewport:[innerWidth,innerHeight],hitElement:target?.outerHTML.slice(0,400),hitStack:document.elementsFromPoint(r.left+r.width/2,r.top+r.height/2).slice(0,5).map(x=>x.tagName+'#'+x.id+'.'+x.className)};});
+      });
+      assert.ok(checks.every(c=>c.pos!=='fixed'&&c.contained&&c.hit),width+': mission actions are contained and tappable '+JSON.stringify(checks));
+    };
+    await selectMission(missionIds.open);
+    assert.ok(await page.$(root+' [data-findmission="battle-only"].sel'));
+    assert.equal(await page.$eval(root+' .actions [data-node]',b=>b.disabled),false);
+    assert.equal(await page.$(root+' .actions [data-xsim]'),null);
+    assert.match(await page.$eval(root+' .actions',e=>e.textContent),/Пройдите миссию на 3★/);
+    // A previous craft receipt can still be on screen when the next action is chosen.
+    await page.evaluate(()=>(0,eval)("toast('Проверка уведомления')"));
+    assert.equal(await page.$eval('body > .toast',e=>getComputedStyle(e).pointerEvents),'none');
+    await checkActions();
+    assert.match(await page.$eval(root+' [data-findloot]',e=>e.textContent),/Добыча миссии/);
+    await page.click(root+' [data-findloot]');
+    assert.match(await page.$eval(root+' .dialog h2',e=>e.textContent),/Возможная добыча/);
+    await page.click(root+' [data-finddismiss]');
+    await selectMission(missionIds.locked);
+    assert.ok(await page.$(root+' [data-findmission="locked"].sel'));
+    assert.match(await page.$eval(root+' .actions',e=>e.textContent),/Миссия закрыта.*Сначала пройдите/);
+    assert.equal(await page.$(root+' .actions [data-node]'),null);
+    assert.equal(await page.$(root+' .actions [data-xsim]'),null);
+    await page.evaluate(id=>(0,eval)("S.cleared["+id+"]=3; openInfo('sol',true)"),missionIds.open);
+    await selectMission(missionIds.open);
+    assert.ok(await page.$(root+' [data-findmission="sim-ready"].sel'));
+    assert.equal(await page.$eval(root+' .actions [data-xsim]',b=>b.disabled),false);
+    await checkActions();
+    await page.evaluate(()=> (0,eval)("S.water=0;openInfo('sol',true)"));
+    assert.ok(await page.$(root+' [data-findmission="funds"].sel'));
+    assert.match(await page.$eval(root+' .actions',e=>e.textContent),/Не хватает Воды/);
+    assert.equal(await page.$(root+' .actions [data-xsim]'),null);
+    await checkActions();
+    await page.evaluate(()=> (0,eval)("openInfo('water')"));
+    await page.click(root+' [data-findfilter="mode"]');
+    assert.equal(await page.$(root+' [data-findloot]'),null,width+': loot preview belongs only to a mission');
+    await page.screenshot({path:'dist/find-e-'+width+'.png'});
     const allAssets=await page.evaluate(()=>(0,eval)('Object.values(ITEMS).filter(i=>i.t===1).map(i=>assetUrl("ui/find/"+i.kind+".webp"))'));
     assert.equal(allAssets.length,12);assert.ok(allAssets.every(Boolean));
     const fits=await page.$eval('.find-r6',e=>{const b=e.getBoundingClientRect();return b.width<=innerWidth+2&&b.height<=innerHeight+2&&e.scrollHeight<=e.clientHeight+2;});

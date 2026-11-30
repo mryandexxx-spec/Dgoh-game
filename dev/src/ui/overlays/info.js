@@ -157,13 +157,21 @@ function findSourceStamp(row){
   }
   return '<span class="stamp">'+findIcon(row.currency||(row.kind==='raid'?'teeth':row.kind==='conquest'?'jt':row.kind==='trial'?'folio':'seal'))+'</span>';
 }
+// Distinguish access to a battle from eligibility for simulation.
+function findMissionStatus(row){
+  if(!row.open)return {label:'Закрыто · предыдущая миссия',state:'locked'};
+  if(row.available!==true)return {label:'Не хватает '+(row.energy==='candle'?'Огней Хроник':'Воды'),state:'funds'};
+  if(!row.canSim)return {label:(row.stars?row.stars+'★ · ':'')+'В бой · симуляция после 3★',state:'battle-only'};
+  return {label:'3★ · симуляция доступна',state:'sim-ready'};
+}
 function findRow(row,active){
   const q=row.quantity??row.maxQty;
   const chance=Number.isFinite(row.chance)?row.chance===1?'Гарантированно':(row.chance*100).toLocaleString('ru-RU',{maximumFractionDigits:2})+'%':row.random?'Случайно':'';
   const cost=row.kind==='mission'?findMoney(row.energy,row.cost):row.currency&&row.price?findMoney(row.currency,row.price):'';
   const extra=row.firstThreeStar?' · впервые 3★: +'+row.firstThreeStar:'';
-  const status=row.reason?FIND_REASON[row.reason]||'Условия режима':row.stars===3?'3★ · симуляция':row.available===true?'Доступно':row.random?'Случайная награда':'';
-  return '<button class="source '+(active?'sel':'')+'" data-findsource="'+findEsc(row.id)+'">'+findSourceStamp(row)+'<div class="src-text"><b>'+findEsc(findTitle(row))+'</b><small>'+cost+' '+findEsc(status+extra)+'</small></div><div class="chance '+(row.chance===1?'good':'')+'">'+findEsc(chance|| (q!=null?'×'+q:''))+'<small>'+findEsc(q!=null&&chance?'×'+q:row.minQty!=null&&row.maxQty!=null?row.minQty+'–'+row.maxQty:'')+'</small></div></button>';
+  const mission=row.kind==='mission'?findMissionStatus(row):null;
+  const status=mission?mission.label:row.reason?FIND_REASON[row.reason]||'Условия режима':row.available===true?'Доступно':row.random?'Случайная награда':'';
+  return '<button class="source '+(active?'sel ':'')+(mission?'find-mission-'+mission.state:'')+'" data-findsource="'+findEsc(row.id)+'" '+(mission?'data-findmission="'+mission.state+'"':'')+' aria-pressed="'+active+'">'+findSourceStamp(row)+'<div class="src-text"><b>'+findEsc(findTitle(row))+'</b><small>'+cost+' <span class="find-source-status">'+findEsc(status+extra)+'</span></small></div><div class="chance '+(row.chance===1?'good':'')+'">'+findEsc(chance|| (q!=null?'×'+q:''))+'<small>'+findEsc(q!=null&&chance?'×'+q:row.minQty!=null&&row.maxQty!=null?row.minQty+'–'+row.maxQty:'')+'</small></div></button>';
 }
 function findMax(row){if(!row||row.available!==true)return 0;if(row.kind==='mission')return row.canSim?row.maxSim||0:0;if(row.route==='fbuy')return Math.min(row.maxPurchase||0,9999);return 0;}
 function findQty(row){
@@ -174,8 +182,15 @@ function findQty(row){
 function findAction(row){
   if(!row)return '';
   const count=findQty(row),n=FIND_UI.qty;
-  if(row.kind==='mission')return count+'<button class="battle" data-node="'+row.nodeId+'" '+(row.open?'':'disabled')+'>В бой</button><button class="primary" data-xsim="'+row.nodeId+':'+n+'" '+(findMax(row)?'':'disabled')+'>Симуляция ×'+n+'<small>'+findMoney(row.energy,n*row.cost)+'</small></button>';
-  if(row.kind==='shop')return count+'<button class="battle" data-findnav="'+findEsc(row.id)+'">В лавку</button><button class="primary" data-findbuy="1" '+(row.available===true?'':'disabled')+'>Купить ×'+(row.route==='fbuy'?n:row.quantity||1)+'<small>'+findMoney(row.currency,row.price*(row.route==='fbuy'?n:1))+'</small></button>';
+  if(row.kind==='mission'){
+    const state=findMissionStatus(row).state;
+    if(state==='locked')return '<div class="find-action-status" role="status"><b>Миссия закрыта</b><small>Сначала пройдите '+findEsc(nodeTitle(row.nodeId-1))+'</small></div>';
+    if(state==='funds')return '<div class="find-action-status" role="status"><b>'+findEsc(findMissionStatus(row).label)+'</b><small>Нужно '+findMoney(row.energy,row.cost)+'</small></div><button class="primary" data-iswitch="'+findEsc(row.energy)+'">Пополнить</button>';
+    const battle='<button class="find-secondary-action" data-node="'+row.nodeId+'">В бой<small>'+findMoney(row.energy,row.cost)+'</small></button>';
+    if(state==='battle-only')return '<button class="primary find-battle-only" data-node="'+row.nodeId+'">В бой<small>'+findMoney(row.energy,row.cost)+'</small></button><div class="find-action-status" role="status"><b>Симуляция закрыта</b><small>Пройдите миссию на 3★</small></div>';
+    return count+battle+'<button class="primary" data-xsim="'+row.nodeId+':'+n+'">Симуляция ×'+n+'<small>'+findMoney(row.energy,n*row.cost)+'</small></button>';
+  }
+  if(row.kind==='shop')return count+'<button class="find-secondary-action" data-findnav="'+findEsc(row.id)+'">В лавку</button><button class="primary" data-findbuy="1" '+(row.available===true?'':'disabled')+'>Купить ×'+(row.route==='fbuy'?n:row.quantity||1)+'<small>'+findMoney(row.currency,row.price*(row.route==='fbuy'?n:1))+'</small></button>';
   if(row.kind==='refill')return '<button class="primary" data-findbuy="1" '+(row.available?'':'disabled')+'>Пополнить +'+row.quantity+'<small>'+findMoney(row.currency,row.price)+'</small></button>';
   if(row.kind==='regen')return '<span class="notice">Восстановление: 1 за '+row.secondsPerUnit+' сек.</span>';
   return '<button class="primary" data-findnav="'+findEsc(row.id)+'">К источнику ›</button>';
@@ -230,7 +245,7 @@ function findLoot(root,row,ref){
     const name=findTargetName(d.target);
     return '<div class="ditem '+(resourceKey(d.target)===resourceKey(ref)?'focused':'')+'">'+findTargetArt(d.target)+'<div><b>'+findEsc(name)+'</b><small>'+findEsc(d.minQty===d.maxQty?'×'+d.maxQty:d.minQty+'–'+d.maxQty)+'</small></div><strong>'+findEsc((d.chance*100).toLocaleString('ru-RU',{maximumFractionDigits:2}))+'%</strong></div>';
   }).join('')+'</div><div class="dmicro">Повторяемые награды миссии. Разовые награды за первые три звезды отображаются отдельно.</div>';
-  findDialog(root,'Возможная добыча','Награды миссии',content);
+  findDialog(root,'Возможная добыча','Выбранная миссия',content);
 }
 function findPanel(host,m,resource=null){
   const isGear=!!m, ref=isGear?m.target:resource.ref, s=m?.selected;
@@ -255,7 +270,7 @@ function findPanel(host,m,resource=null){
   const close=isGear&&host==='#overlay2'?'data-iback="'+findEsc(m.cid)+'"':isGear?'data-close="1"':'data-iclose="1"';
   const back=!isGear&&INFO_BACK?'data-ibk="1"':close;
   const rootClass='sheet find-r6 '+(isGear?'isheet e3sheet ':'infosheet ')+(overview?'set-mode ':ready?'ready-mode ':'');
-  $(host).innerHTML='<div class="detail '+(host==='#overlay2'?'info-layer':'')+'" '+(host==='#overlay2'?'data-iclose':'data-close')+'="1"><main class="'+rootClass+'" style="'+findSkin()+'" role="dialog" aria-modal="true" aria-label="'+findEsc(isGear?'Снаряжение':'Поиск ресурсов')+'"><header><button class="back" '+back+' aria-label="Назад">‹</button><h1>'+ (isGear?'Снаряжение':'Поиск')+'</h1><span class="hero">'+findEsc(isGear?m.hero+' · '+ROMAN[m.tier]:resource.name)+'</span><div class="wallet"><span>'+findMoney('water',S.water)+'</span><span>'+findMoney('sol',S.solari)+'</span><span>'+findMoney('pl',S.plast)+'</span></div></header><nav class="strip '+(!isGear?'resource-strip':'')+'">'+strip+'</nav><section class="body"><section class="recipe '+(!isGear?'resource-left':'')+'">'+left+'</section><section class="right '+(ready||overview?'no-filter':'')+'"><div class="rhead"><div><h2>'+findEsc(title)+'</h2><small>'+findEsc(isGear?s.item.n:resource.name)+'</small></div>'+(row?.kind==='mission'&&!overview&&!ready?'<button class="loot" data-findloot="1">Награды ›</button>':'<span class="fixture">'+rows.length+' ист.</span>')+'</div><nav class="filters" '+(ready||overview?'hidden':'')+'>'+[['all','Все'],['mission','Кампании'],['shop','Лавки'],['mode','Режимы']].map(([k,v])=>'<button class="'+(filter===k?'sel':'')+'" data-findfilter="'+k+'">'+v+'</button>').join('')+'</nav><div class="sources">'+sources+'</div><div class="actions" '+(ready||overview?'hidden':'')+'>'+action+'</div></section></section><div class="overlay" hidden></div></main></div>';
+  $(host).innerHTML='<div class="detail '+(host==='#overlay2'?'info-layer':'')+'" '+(host==='#overlay2'?'data-iclose':'data-close')+'="1"><main class="'+rootClass+'" style="'+findSkin()+'" role="dialog" aria-modal="true" aria-label="'+findEsc(isGear?'Снаряжение':'Поиск ресурсов')+'"><header><button class="back" '+back+' aria-label="Назад">‹</button><h1>'+ (isGear?'Снаряжение':'Поиск')+'</h1><span class="hero">'+findEsc(isGear?m.hero+' · '+ROMAN[m.tier]:resource.name)+'</span><div class="wallet"><span>'+findMoney('water',S.water)+'</span><span>'+findMoney('sol',S.solari)+'</span><span>'+findMoney('pl',S.plast)+'</span></div></header><nav class="strip '+(!isGear?'resource-strip':'')+'">'+strip+'</nav><section class="body"><section class="recipe '+(!isGear?'resource-left':'')+'">'+left+'</section><section class="right '+(ready||overview?'no-filter':'')+'"><div class="rhead"><div><h2>'+findEsc(title)+'</h2><small>'+findEsc(isGear?s.item.n:resource.name)+'</small></div>'+(row?.kind==='mission'&&!overview&&!ready?'<button class="loot" data-findloot="1" aria-label="Возможная добыча выбранной миссии">Добыча миссии ›</button>':'<span class="fixture">'+rows.length+' ист.</span>')+'</div><nav class="filters" '+(ready||overview?'hidden':'')+'>'+[['all','Все'],['mission','Кампании'],['shop','Лавки'],['mode','Режимы']].map(([k,v])=>'<button class="'+(filter===k?'sel':'')+'" data-findfilter="'+k+'">'+v+'</button>').join('')+'</nav><div class="sources">'+sources+'</div><div class="actions" '+(ready||overview?'hidden':'')+'>'+action+'</div></section></section><div class="overlay" hidden></div></main></div>';
   const root=$(host+' .find-r6');root.querySelector('.sources').scrollTop=scroll;
   const redraw=()=>isGear?openItem(m.cid,FIND_UI.slot,FIND_UI.partId):openInfo(infoKey,true);
   root.addEventListener('click',e=>{
