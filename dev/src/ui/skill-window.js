@@ -6,9 +6,10 @@ import { HC_REFRESH, set_detailSk, skKeys } from './hero-card.js';
 import { SK_NAME, skIcon } from './overlays/detail.js';
 import { openInfo, set_INFO_BACK } from './overlays/info.js';
 import { fxText } from './fx-text.js';
-import { skBonus, skLevelView, skMat } from '../logic/skill-up.js';
+import { atrLevelDescription, skBonus, skLevelView, skMat } from '../logic/skill-up.js';
 import { prog } from '../logic/progress.js';
 import { S } from '../core/state.js';
+import { ATREIDES_R3_LIVE } from '../logic/battle/atreides-preview.js';
 import { SK_MLV } from '../data/skill-ups.js';
 import { CH } from '../data/chars.js';
 import { DT } from '../data/fx.js';
@@ -34,6 +35,7 @@ function matCell(k, need) {
 }
 
 function descHtml(d, k, v, sel) {
+  if(v.preview)return '<span class="swcap">Описание на ур. '+sel+'</span>'+v.descriptions[sel-1].map(x=>'<p>'+fxText(x)+'</p>').join('');
   const ab = d[k], ml = SK_MLV[d.id + ':' + k], ups = v.ups;
   const base = ml ? ab.d.replace(/\d+%/, Math.round(ml[Math.min(ml.length, sel) - 1] * 100) + '%') : ab.d;   // как abDescLv, без текстов уровней
   const L = Object.keys(ups).map(Number).sort((a, b) => a - b);
@@ -57,13 +59,13 @@ function glHtml(id, d, p) {
     : !p.stars ? `<span class="swnote">Откройте героя, чтобы открыть способность.</span><button class="btn go swok" data-iclose="1">ОК</button>`
     : `<div class="swmats"><span class="swcap">Нужно</span>${matCell('wol', 1)}</div><button class="btn ghost" data-iclose="1">Закрыть</button><button class="btn swup ${ok ? 'buy' : 'lack'}" data-glopen="${id}">Открыть</button>`;
   return `<div class="swhd"><span class="skico gl">${skIcon(d, 'gl')}</span><div class="swt"><h3 id="sw-name">${g.n}</h3><span>ультимативная · ${d.n}</span></div><b class="swlv">${p.gl ? 'открыта' : 'закрыта'}</b><button class="hcib" data-iclose="1" aria-label="Закрыть">${XI}</button></div>
-    <div class="swbd one"><div class="swdesc"><p>${fxText(g.d)}</p><p class="fut">Открывается Водой жизни — как ультимативные способности легенд. Заряжается в бою, раз за бой.</p></div></div>
+    <div class="swbd one"><div class="swdesc"><p>${fxText(id==='muaddib'&&ATREIDES_R3_LIVE?(atrLevelDescription(d,'gl',1)||[g.d]).join(' '):g.d)}</p><p class="fut">Открывается Водой жизни — как ультимативные способности легенд. Заряжается в бою, раз за бой.</p></div></div>
     <div class="swft">${foot}</div>`;
 }
 function winHtml(id, k, sel) {
   const d = CH[id], p = prog(id);
   if (k === 'gl') return glHtml(id, d, p);
-  const ab = d[k], v = skLevelView(d, k, p), meta = [SK_NAME[k]];
+  const ab = d[k], v = skLevelView(d, k, p, !!SKW?.preview), meta = [SK_NAME[k]];
   if (ab.cd) meta.push(`перезарядка ${ab.cd - (v.lv >= 7 ? 1 : 0)}`); if (ab.spice) meta.push(`${ab.spice} пряности`); if (ab.dt) meta.push(DT[ab.dt]);
   const tabs = v.rows.map(r => `<button role="tab" class="${r.st}${r.l === 7 ? ' p7' : ''}" data-skt="${r.l}" aria-selected="${r.l === sel}" aria-label="Уровень ${r.l}${r.st === 'got' ? ', изучен' : r.st === 'lock' ? ', закрыт' : ', следующий'}">${r.l}</button>`).join('');
   const rows = v.rows.map(r => `<div class="${r.st}${r.l === sel ? ' sel' : ''}" data-l="${r.l}"><b>${r.l}</b><span>${fxText(r.t)}</span></div>`).join('');
@@ -78,16 +80,16 @@ function render() {
 }
 function defSel(id, k) { const p = prog(id), v = k === 'gl' ? null : skLevelView(CH[id], k, p); return !v ? 0 : !v.locked && v.lv < v.max ? v.lv + 1 : v.lv; }
 // вход из строки умения карточки (data-hcsk="id:k")
-function hcSkill(val) {
+function hcSkill(val, preview=ATREIDES_R3_LIVE) {
   const [id, k] = val.split(':'); set_detailSk(k);
-  SKW = { id, k, sel: defSel(id, k), lv: k === 'gl' ? 0 : (prog(id).sk[k] || 1) };
+  SKW = { id, k, preview:preview===true, sel: defSel(id, k), lv: k === 'gl' ? 0 : (prog(id).sk[k] || 1) };
   WIN = { label: 'К умению', open: () => { if (SKW) render(); } };
   render();
 }
 // вкладка уровня: меняются описание, подсветка вкладки и строки, низ окна
 function skTab(l) {
   const w = $('#overlay2 .swin'); if (!w || !SKW || SKW.k === 'gl' || l === SKW.sel) return;
-  SKW.sel = l; const d = CH[SKW.id], v = skLevelView(d, SKW.k, prog(SKW.id));
+  SKW.sel = l; const d = CH[SKW.id], v = skLevelView(d, SKW.k, prog(SKW.id), !!SKW.preview);
   w.querySelectorAll('.swtabs button').forEach(b => b.setAttribute('aria-selected', +b.dataset.skt === l));
   w.querySelectorAll('.swtbl > div').forEach(r => r.classList.toggle('sel', +r.dataset.l === l));
   w.querySelector('.swdesc').innerHTML = descHtml(d, SKW.k, v, l);
@@ -96,7 +98,7 @@ function skTab(l) {
 // после повышения / листания карточки: следующий уровень остаётся выбранным
 HC_REFRESH.push(id => {
   if (!SKW || !$('#overlay2 .swin')) return;
-  if (id !== SKW.id) { if (!skKeys(CH[id]).includes(SKW.k)) { SKW = null; $('#overlay2').innerHTML = ''; return; } SKW = { id, k: SKW.k, sel: defSel(id, SKW.k), lv: 0 }; }
+  if (id !== SKW.id) { if (!skKeys(CH[id]).includes(SKW.k)) { SKW = null; $('#overlay2').innerHTML = ''; return; } SKW = { id, k: SKW.k, preview:SKW.preview, sel: defSel(id, SKW.k), lv: 0 }; }
   else if (SKW.k !== 'gl') { const lv = prog(id).sk[SKW.k] || 1; if (lv !== SKW.lv && SKW.sel === SKW.lv + 1) SKW.sel = defSel(id, SKW.k); }
   if (SKW.k !== 'gl') SKW.lv = prog(id).sk[SKW.k] || 1;
   render();

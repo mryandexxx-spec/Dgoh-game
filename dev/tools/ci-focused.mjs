@@ -47,10 +47,10 @@ export const CONTENT_CASES = ['tests/arch01c2a-energy.mjs','tests/arch01c2b-node
 const ARTIFACTS = ['dist/pwa/index.html','dist/artifact.html'];
 
 export function commandsFor(plan) {
-  if(!plan || plan.mode!=='focused' || plan.scope!=='focused')throw Error('Not a focused CI plan');
+  if(!plan || !['focused','release'].includes(plan.mode) || plan.scope!=='focused')throw Error('Not a focused CI plan');
   validatePlan(plan);
   const expected=classify(plan.paths,{focused:true});
-  if(expected.scope!=='focused' || JSON.stringify(expected.groups)!==JSON.stringify(plan.groups) ||
+  if(expected.scope!=='focused' || (plan.mode==='focused' && JSON.stringify(expected.groups)!==JSON.stringify(plan.groups)) ||
      JSON.stringify(systemsForPaths(plan.paths))!==JSON.stringify(plan.systems))
     throw Error('Focused plan differs from actual path policy');
   const commands=[];
@@ -61,12 +61,22 @@ export function commandsFor(plan) {
   // A short real compiled startup is mandatory even for CI-only source changes.
   for(const artifact of ARTIFACTS)
     add('tests/ci/arch02c-b3-b1c-b3-mandatory-boot-acceptance.mjs',[artifact]);
+  // A version-only rebuild has immutable inherited behavior coverage checked
+  // by validatePlan above. Boot BOTH fresh artifacts; golden and PWA remain
+  // required by the release plan. Never interpret reuse as a fresh build.
+  if(plan.mode==='release'){
+    if(plan.proof?.exact!==false || !/^[a-f0-9]{64}$/.test(plan.proof.fingerprint||'') ||
+       plan.proof.fingerprint===plan.fingerprint)
+      throw Error('Invalid version-only rebuild proof');
+    return commands;
+  }
   for(const system of plan.systems) {
     if(!Object.prototype.hasOwnProperty.call(CASES,system))throw Error('No test contract for '+system);
     for(const test of CASES[system])for(const artifact of ARTIFACTS)
       add('tests/ci/'+test+'.mjs',[artifact]);
     if(system==='content')for(const file of CONTENT_CASES)for(const artifact of ARTIFACTS)add(file,[artifact]);
   }
+  if(plan.paths.some(p=>['dev/src/logic/battle/atreides.js','dev/src/logic/battle/atreides-preview.js','dev/tests/atreides-core.mjs','dev/tests/atreides-preview.mjs'].includes(p))){add('tests/atreides-core.mjs');add('tests/atreides-preview.mjs');}
   // Tiny source-level VFX contract: only run for shield-related changes,
   // not for every unrelated graphics refactor or model update.
   const shieldPaths = new Set([
@@ -89,6 +99,8 @@ export function commandsFor(plan) {
   if (plan.paths.some(p=>reentryPaths.has(p)))
     for(const artifact of ARTIFACTS)
       add('tests/ci/battle-reentry-acceptance.mjs',[artifact]);
+  if(plan.paths.some(p=>['dev/src/ui/battle/battle-ui.js','dev/src/ui/events.js','dev/src/styles/battle-fx.css','dev/src/ui/skill-window.js','dev/src/logic/skill-up.js','dev/tests/ci/atreides-command-browser.mjs'].includes(p)))
+    for(const artifact of ARTIFACTS)add('tests/ci/atreides-command-browser.mjs',[artifact]);
   // BATTLE-RESULTS: scoped live settlement and all outcome layouts.
   if(plan.paths.some(p=>['dev/src/ui/battle/battle-ui.js','dev/src/ui/reward-tiles.js','dev/src/styles/battle-result-art.css','dev/tests/ci/battle-result-art-browser.mjs'].includes(p)))
     for(const artifact of ARTIFACTS)add('tests/ci/battle-result-art-browser.mjs',[artifact]);
@@ -161,7 +173,7 @@ export function commandsFor(plan) {
 }
 export function runFocused(plan, runner=(file,args)=>execFileSync(process.execPath,[file,...args],{stdio:'inherit',env:process.env})) {
   const commands=commandsFor(plan);
-  console.log('Focused systems:',plan.systems.join(', '),'—',commands.length,'compiled checks; no full regression');
+  console.log('Focused systems:',plan.systems.join(', '),'—',commands.length,'compiled checks; mode:',plan.mode,'; no full regression');
   for(const [file,args] of commands)runner(file,args);
   return commands.length;
 }

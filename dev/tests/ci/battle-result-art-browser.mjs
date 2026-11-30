@@ -43,7 +43,18 @@ try {
     const r=await page.evaluate(()=>{const e=document.querySelector('#battle .br-result'), box=e.querySelector('.br-settlement'),main=e.querySelector('.br-main'), footer=e.querySelector('.br-actions'), b=box.getBoundingClientRect(),m=main.getBoundingClientRect(),f=footer.getBoundingClientRect();return{phase:e.dataset.phase, main:[main.clientHeight,main.scrollHeight], inside:m.bottom<=f.top+1&&f.bottom<=b.bottom+1&&b.right<=innerWidth+1,buttons:[...footer.querySelectorAll('button')].map(e=>{const r=e.getBoundingClientRect();return r.height>=44&&r.left>=b.left&&r.right<=b.right+1&&r.bottom<=b.bottom+1&&e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))})};});
     assert.equal(r.phase,'result');assert.ok(r.inside,JSON.stringify(r));assert.ok(r.main[1]<=r.main[0]+1,JSON.stringify(r));assert.ok(r.buttons.every(Boolean),JSON.stringify(r));
    };
-   const skip=async()=>{if(await page.$eval('#battle .br-result',e=>e.dataset.phase)==='cinema'){const p=await page.$eval('.br-skip',b=>{const r=b.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2};});assert.ok(await page.evaluate(({x,y})=>!!document.elementFromPoint(x,y)?.closest('.br-skip'),p),'skip must be the actual topmost control');await page.touchscreen.tap(p.x,p.y);}await page.waitForFunction(()=>document.querySelector('#battle .br-result')?.dataset.phase==='result');};
+   // Natural completion is tested independently; hold the clock for the native
+   // skip test so DevTools round trips cannot tap a newly revealed action.
+   const skip=async()=>{
+     const p=await page.$eval('#battle .br-result',el=>{
+       if(el.dataset.phase!=='cinema')return null;
+       clearTimeout(el.brTimer);el.brTimer=0;
+       const b=el.querySelector('.br-skip'),r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+       return {x,y,hit:!!document.elementFromPoint(x,y)?.closest('.br-skip')};
+     });
+     if(p){assert.ok(p.hit,'skip must be the actual topmost control');await page.touchscreen.tap(p.x,p.y);}
+     await page.waitForFunction(()=>document.querySelector('#battle .br-result')?.dataset.phase==='result');
+   };
    // Actual campaign battle with verified writer; do not mock reward calls.
    await run("closeInfo(true);closeOverlay();S.skipDlg=true;set_view('camp');render();startBattle(3);");
    await page.waitForFunction(()=>!!BT?.B&&!BT.done,{timeout:60000});
@@ -62,7 +73,8 @@ try {
    // Natural completion is tested independently from the immediate native skip.
    await page.waitForFunction(()=>document.querySelector('#battle .br-result')?.dataset.phase==='result',{timeout:10000});await layout();await settledShot('campaign-win');await quantities();
    assert.ok(await page.$$eval('.br-grid .rwt',e=>e.length>=3));
-   assert.ok(await page.$eval('.br-rewards',e=>e.querySelectorAll('.rwt').length>6||e.scrollHeight<=e.clientHeight+1),'ordinary reward list may not scroll');
+   const receipt=await page.$eval('.br-rewards',e=>({tiles:e.querySelectorAll('.rwt').length,height:e.clientHeight,scroll:e.scrollHeight,children:[...e.children].map(c=>({class:c.className,tag:c.tagName,height:c.getBoundingClientRect().height,text:c.textContent.slice(0,180)}))}));
+    assert.ok(receipt.tiles>6||receipt.scroll<=receipt.height+1,'ordinary reward list may not scroll: '+JSON.stringify(receipt));
    assert.equal(await run("localStorage.getItem('dune-goh-v1')"),settled);
    await run("finish()");assert.equal(await run("localStorage.getItem('dune-goh-v1')"),settled);
    await run("leaveBattle();startBattle(3)");
@@ -70,14 +82,25 @@ try {
    assert.equal(await page.$('#battle .dlgwrap'),null,'no pending story dialog');
    await run("BT.B.over='B';finish()");
    await page.waitForSelector('#battle .br-result[data-tone=loss]');await skip();await layout();await screenshot('loss');
+   if(gfx==='med'){
+     const retained=await page.evaluate(()=>{
+       const el=document.querySelector('#battle .br-result'),b=el.querySelector('.br-actions button:last-child');
+       const before=localStorage.getItem('dune-goh-v1');
+       b.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,detail:1}));
+       return el.isConnected&&localStorage.getItem('dune-goh-v1')===before;
+     });
+     assert.ok(retained,'late cinematic click must not navigate or mutate save');
+     await page.waitForSelector('#battle .br-result[data-phase="result"] [data-tocamp]:not([disabled])',{visible:true,timeout:5000});
+   }
    assert.ok(await page.$('.br-refund'));
    await run("leaveBattle()");
    // Render all remaining outcome presentations from committed-style receipts,
    // with no mutation of the writer, to cover small viewports and edge lists.
-   for(const [label,mode,won,stars,raid] of [['one','camp',true,1,null],['two','conq',true,2,null],['trial','trial',true,3,null],['journey','journey',true,0,null],['raid','raid',false,0,{damage:124800,hp:322064,contribution:12.4,progress:.68,killed:false}],['boss','raid',true,0,{damage:124800,hp:0,contribution:12.4,progress:1,killed:true}],['many','camp',true,3,null]]){
+   for(const [label,mode,won,stars,raid] of [['one','camp',true,1,null],['two','conq',true,2,null],['trial','trial',true,3,null],['journey','journey',true,0,null],['raid','raid',false,0,{damage:124800,hp:322064,contribution:12.4,progress:.68,killed:false}],['boss','raid',true,0,{damage:124800,hp:0,contribution:12.4,progress:1,killed:true}],['ordinary-notes','camp',true,3,null],['many','camp',true,3,null]]){
     await page.evaluate(({mode,won,stars,raid,label})=>{const host=document.createElement('div');host.id='battle';host.className='battle';const el=document.createElement('div');el.className='result '+(won?'won':'lost');document.querySelector('#overlay').appendChild(host);
       const lines=['+'+amt('sol',2400),'+'+amt('pl',320),'+'+amt('cry',15),'+'+amt('folio',4),'+'+amt('seal',1)];
       if(label==='many')lines.push(...lines,...lines);
+      if(label==='ordinary-notes')lines.push('+'+amt('wol',1),'Осколки героев на 7★ обменены на водяные кольца','Уровень аккаунта повышен');
       const markup='<h3>'+(raid?.killed?'Червь повержен':'Победа')+'</h3>'+(stars?'<div class="stars">'+starStr(stars,3)+'</div>':'')+'<ul>'+lines.map(l=>'<li>'+l+'</li>').join('')+'</ul>';
       battleResultArt(el,markup,'<button class="btn go" data-leave="1">Дальше</button>',{mode,title:'Проверка результата'},won,30,raid);
       host.appendChild(el);
@@ -85,9 +108,13 @@ try {
     await skip();await layout();await settledShot(label);
     if(!raid||raid.killed){
       const expected=[['sol','+2 400'],['pl','+320'],['cry','+15'],['folio','+4'],['seal','+1']];
-      await quantities(label==='many'?[...expected,...expected,...expected]:expected);
+      await quantities(label==='many'?[...expected,...expected,...expected]:label==='ordinary-notes'?[...expected,['wol','+1']]:expected);
     }
     if(raid&&!raid.killed){assert.ok(await page.$('.br-raid-data .br-meter'));assert.ok(await page.$eval('.br-raid-data',e=>e.scrollHeight<=e.clientHeight+1));}
+    if(label==='ordinary-notes'){
+      const d=await page.$eval('.br-rewards',e=>({single:e.classList.contains('br-single'),height:e.clientHeight,scroll:e.scrollHeight,notes:e.textContent.includes('Уровень аккаунта повышен'),tiles:e.querySelectorAll('.rwt').length}));
+      assert.ok(d.single&&d.tiles===6&&d.notes&&d.scroll<=d.height+1,JSON.stringify(d));
+    }
     if(label==='many')assert.ok(await page.$eval('.br-rewards',e=>e.scrollHeight>e.clientHeight));
     await page.evaluate(()=>document.querySelector('#battle')?.remove());
    }

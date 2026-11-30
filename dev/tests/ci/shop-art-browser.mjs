@@ -867,8 +867,19 @@ try{
       assert.ok(bounds.x>=-1&&bounds.y>=-1&&bounds.right<=bounds.w+1&&bounds.bottom<=bounds.h+1,'combat viewport '+label+' '+JSON.stringify(bounds));
       await page.screenshot({path:path.join(shots,width+'-global06-'+label+'.png')});
     };
-    await run("closeInfo(true);closeOverlay();S.skipDlg=true;set_view('camp');render();toast('GLOBAL-06 previous screen receipt');openSquadSel('camp',0)");
-    assert.ok(await page.$eval('.toast',e=>getComputedStyle(e).visibility==='hidden'&&getComputedStyle(e).pointerEvents==='none'),'previous screen receipt must not obscure squad');
+    // Inspect three receipt states synchronously in the actual page, before timeout.
+    const receipts=await page.evaluate(()=>{
+      const read=()=>Array.from(document.querySelectorAll('.toast'),e=>({origin:e.dataset.combatOrigin,visibility:getComputedStyle(e).visibility,pointer:getComputedStyle(e).pointerEvents}));
+      closeInfo(true);closeOverlay();S.skipDlg=true;set_view('camp');render();
+      toast('GLOBAL-06 previous screen receipt');openSquadSel('camp',0);
+      const prior=read();
+      toast('GLOBAL-06 current squad warning');const current=read();
+      openSquadSel('camp',0);const reopened=read();
+      return {prior,current,reopened};
+    });
+    assert.ok(receipts.prior.length>0&&receipts.prior.every(x=>x.visibility==='hidden'&&x.pointer==='none'),'previous screen receipt must not obscure squad: '+JSON.stringify(receipts));
+    assert.deepEqual(receipts.current,[{origin:'squad',visibility:'visible',pointer:'none'}]);
+    assert.ok(receipts.reopened.length>0&&receipts.reopened.every(x=>x.visibility==='hidden'&&x.pointer==='none'),'previous selector receipt must not obscure new selector: '+JSON.stringify(receipts));
     await page.waitForFunction(()=>!!document.querySelector('#sq-art.has3d')&&SQUAD_ART_STAGE?.scene.isReady(),{timeout:45000});
     await combatShot('squad-ready','.sqsel');
     const chosen=await run('sqArr().slice()');
@@ -926,7 +937,9 @@ try{
     await click('[data-bsquit]');
     await combatShot('defeat','.result.lost .box');
     assert.equal(await run('loadSave.writer.state().status'),'owned');
-    await scrollTap('.result [data-tocamp]');
+    await page.waitForSelector('.result[data-phase="result"] [data-tocamp]:not([disabled])',{visible:true,timeout:15000});
+    await scrollTap('.result[data-phase="result"] [data-tocamp]:not([disabled])');
+    await page.waitForFunction(()=>!document.querySelector('#battle')&&!BT?.B,{timeout:15000});
     assert.equal(await page.$('#battle'),null);
     await run("openSquadSel('camp',0)");
     await click('[data-sqgo]:not(:disabled)');
@@ -944,7 +957,9 @@ try{
       return getComputedStyle(actions).position==='static'&&(!list||list.getBoundingClientRect().bottom<=actions.getBoundingClientRect().top+1);
     }),'result actions must not overlay reward lines');
     assert.equal(await run('loadSave.writer.state().status'),'owned');
-    await scrollTap('.result [data-tocamp]');
+    await page.waitForSelector('.result[data-phase="result"] [data-tocamp]:not([disabled])',{visible:true,timeout:15000});
+    await scrollTap('.result[data-phase="result"] [data-tocamp]:not([disabled])');
+    await page.waitForFunction(()=>!document.querySelector('#battle')&&!BT?.B,{timeout:15000});
     assert.equal(await page.$('#battle'),null);
 
     // GLOBAL-07 — actual utility screens; no lobby change or live user save.

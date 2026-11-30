@@ -1,6 +1,8 @@
 // logic/battle/raid.js — строки 584–622 монолита (src/app.js прохода 1). Сгенерировано tools/modularize.mjs; дальше правится вручную.
 import './turns.js'; // порядок исполнения
-import { ev, hit, kill, living, log } from './engine.js';
+import { applyFx, ev, hit, kill, living, log } from './engine.js';
+import { interceptAtreides } from './atreides.js';
+import { atreidesOnCover } from './atreides-preview.js';
 import { MOVES, PHASES, phaseOf } from '../../data/boss.js';
 import { dunShielded } from './skills.js';
 
@@ -33,14 +35,18 @@ function bossTurn(B, u) {
   if (u.frenzy) { m *= 1.5; u.frenzy = 0; }
   log(B, `${u.def.sn}: «${MOVES[p.move]}»`, 'actB');
   const team = () => living(B, 'A');
-  if (p.move === 'bite' && p.target) hit(B, u, p.target, 'blade', 1.3 * m);
-  else if (p.move === 'wave') { for (const t of team()) { if (hit(B, u, t, 'blade', .55 * m)) t.tm = Math.max(0, t.tm - 150); } }
-  else if (p.move === 'storm') { for (const t of team()) { delete t.fx.stealth; hit(B, u, t, 'blade', .5 * m); } }
+  if (p.move === 'bite' && p.target) {
+    const cv=B.atreides?interceptAtreides(B,u,p.target,{direct:true,single:true,dt:'blade'}):{target:p.target,multiplier:1};
+    hit(B,u,cv.target,'blade',1.3*m*cv.multiplier,B.atreides?{atrRootHit:true}:{});
+    if(B.atreides&&cv.protected){if(cv.protected.alive&&B.atreides.root?.covered?.enhanced)applyFx(B,cv.target,cv.protected,'attackUp',2);atreidesOnCover(B,cv.target,cv.protected,{applyFx});}
+  }
+  else if (p.move === 'wave') { for (const t of team()) { if (hit(B, u, t, 'blade', .55 * m,B.atreides?{atrRootHit:true}:{})) t.tm = Math.max(0, t.tm - 150); } }
+  else if (p.move === 'storm') { for (const t of team()) { delete t.fx.stealth; hit(B, u, t, 'blade', .5 * m,B.atreides?{atrRootHit:true}:{}); } }
   else if (p.move === 'devour' && p.target) {
     const t = p.target;
     if (t.hp / t.maxHp < .4) { log(B, `Шаи-Хулуд поглощает ${t.def.sn}!`, 'death'); ev(B, t, 'ПОГЛОЩЁН', 'crit'); B.flash = 'worm'; kill(B, t, u); }
-    else hit(B, u, t, 'blade', 1.7 * m);
-  } else if (p.move === 'rage') { for (const t of team()) hit(B, u, t, 'blade', .8 * m); }
+    else hit(B, u, t, 'blade', 1.7 * m,B.atreides?{atrRootHit:true}:{});
+  } else if (p.move === 'rage') { for (const t of team()) hit(B, u, t, 'blade', .8 * m,B.atreides?{atrRootHit:true}:{}); }
 }
 
 

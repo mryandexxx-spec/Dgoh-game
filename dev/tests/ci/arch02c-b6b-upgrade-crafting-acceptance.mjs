@@ -325,5 +325,16 @@ function prepareCraft(g, tier = 2) {
   assert.equal(writes.length, 0); assert.equal(blocked(g), true);
   pass('B636', 'retired lease blocks hero upgrades without legacy fallback');
 }
-assert.equal(passed.length, 20);
+// ABIL-01C: exact rare prices and no spend on shortage.
+{
+ const g=await boot();money(g,80);
+ g.run("prog('paul').sk.ult=5;S.seal=39;S.wol=9;persist()");
+ let old=ram(g),raw=g.store.get(KEY);click(g,'skup','paul:ult');assert.equal(g.store.get(KEY),raw);
+ g.run("S.seal=40;persist()");old=ram(g);const prior=g.store.get(KEY),keys=spy(g);
+ click(g,'skup','paul:ult');assert.equal(disk(g).roster.paul.sk.ult,6);assert.equal(disk(g).seal,0);assert.equal(disk(g).solari,old.solari-12000);verified(g,prior,keys);
+ raw=g.store.get(KEY);click(g,'skup','paul:ult');assert.equal(g.store.get(KEY),raw);
+ g.run("S.wol=10;persist()");old=ram(g);click(g,'skup','paul:ult');assert.equal(disk(g).roster.paul.sk.ult,7);assert.equal(disk(g).wol,0);assert.equal(disk(g).solari,old.solari-25000);
+ pass('ABIL-C1','rare upgrade exact price and shortage no-op');release(g);
+}
+assert.equal(passed.length, 21);
 console.log(`ARCH-02C-B6b ${passed.length} verified upgrade/craft scenarios PASS: ${html}`);

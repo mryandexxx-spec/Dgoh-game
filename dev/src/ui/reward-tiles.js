@@ -66,6 +66,7 @@ function battleRewardTiles(root) {
     const p=document.createElement('p');p.className='sub rwconv';p.textContent='Осколки героев на 7★ обменены на водяные кольца';list.appendChild(p);
   }
   if(grid.children.length)list.prepend(grid);
+  list.classList.toggle('br-single',grid.children.length>0&&grid.children.length<=6);
   const count=root.querySelector('.br-count');
   if(count)count.textContent=grid.children.length+' позиций';
 }

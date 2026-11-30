@@ -1,5 +1,5 @@
 // ui/events.js — строки 4473–4621 монолита (src/app.js прохода 1). Сгенерировано tools/modularize.mjs; дальше правится вручную.
-import { DLG, bPopClose, dlgEnd, dlgNext, doAct, finish, launch, launchBaronLegend, launchStoryUnlock, leaveBattle, openFxPop, playDialog, renderBattle, startBattle, useAbil } from './battle/battle-ui.js';
+import { DLG, bPopClose, dlgEnd, dlgNext, doAct, finish, launch, launchBaronLegend, launchStoryUnlock, leaveBattle, openFxPop, playDialog, renderBattle, startBattle, useAbil, chooseAtreidesCommand } from './battle/battle-ui.js';
 import { cqClick, cqPop } from './views/conq.js';
 import { celebClick, celebQueue, showCeleb } from './overlays/celebrate.js';
 import { meta2Click } from './overlays/battle-settings.js';
@@ -569,7 +569,7 @@ document.addEventListener('click', e => {
   if (inf && (inf.matches('button.hud-cell, button.sa-wallet') || !inf.closest('button')) && !(BT && BT.B && !BT.done)) { openInfo(inf.dataset.info); return; }
   if (BT && BT.lpFired) { BT.lpFired = false; e.preventDefault(); e.stopPropagation(); return; }
   if (e.target.closest('#bpop') && (!e.target.closest('.bpopbox') || e.target.closest('[data-bpopx]'))) return bPopClose();
-  if (e.target.closest('#bpop')) { const b = e.target.closest('button'); if (b) meta2Click(b.dataset); return; }
+  if (e.target.closest('#bpop')) { const b = e.target.closest('button'); if (b?.dataset.atrChoice!==undefined) return chooseAtreidesCommand(Number(b.dataset.atrChoice)); if (b) meta2Click(b.dataset); return; }
   const t = e.target.closest('button, [data-fxu], .unit.tgt, .detail');
   if (!t) return;
   const d = t.dataset;
@@ -750,7 +750,7 @@ document.addEventListener('click', e => {
     // belong to ONE checked snapshot. No victory dialog before commit.
     const settleRaid = () => {
       if (!S.raid) return { commit: false, value: 'already-ended' };
-      const pct = raidPct(), tier = S.raid.tier, rw = raidReward(tier, pct, false), rf = raidFrags(tier, pct), cr = Math.floor([5, 12, 25][tier] * pct * .6);
+      const pct = raidPct(), tier = S.raid.tier, rw = raidReward(tier, pct, false, true), rf = raidFrags(tier, pct), cr = Math.floor([5, 12, 25][tier] * pct * .6);
       S.teeth += rw.teeth; S.plast += rw.pl; S.solari += rw.sol; S.cry += rw.cry; S.folio += rw.folio; S.seal += rw.seal;
       S.ix_plate = (S.ix_plate || 0) + Math.floor(cr / 2);
       grantFrags(rf);

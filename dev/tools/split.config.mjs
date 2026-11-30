@@ -14,6 +14,9 @@ export const SPLIT = [
   // ARCH-01B3: pure cinematic setting reached before baseline modules.
   [4966, 'logic/cinematic-preference.js'],
 
+  // ABIL-01D/A: pure R3 modules first reached by turns before its engine dependency.
+  [246, 'logic/battle/atreides.js'],
+  [246, 'logic/battle/atreides-preview.js'],
   [1, 'data/fx.js'],
 
   [33, 'data/baron-future-kits.js'],

@@ -40,6 +40,14 @@ function sqPool() {
   return unlockedIds();
 }
 function openSquadSel(mode, i) {
+  // A new selector session cannot inherit a receipt from an older surface,
+  // even when a closing overlay was still mounted when toast() ran.
+  // Keep the live status node and its normal timeout; only hide its paint.
+  for(const receipt of document.querySelectorAll('.toast')){
+    receipt.dataset.combatOrigin='previous';
+    receipt.style.setProperty('visibility','hidden','important');
+    receipt.style.setProperty('pointer-events','none','important');
+  }
   disposeSquadArt(); SQ = { mode, i, f: 'all', fold: false, search: '' };
   const a = sqArr(), pool = sqPool(), used = mode === 'raid' && S.raid ? new Set(S.raid.used) : new Set();
   for (let k = a.length - 1; k >= 0; k--) if (!pool.includes(a[k]) || used.has(a[k])) a.splice(k, 1);

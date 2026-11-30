@@ -178,5 +178,33 @@ function raidEnd(g){
  pass('B424','repeated Raid confirmation cannot pay twice');
  g.run('loadSave.writer.release()');
 }
-assert.deepEqual(passed,['B417','B418','B419','B420','B421','B422','B423','B424']);
+// ABIL-01C: actual partial cashout consumes weekly entitlement once,
+// ordinary rewards remain repeatable, and reboot retains rare ledger.
+{
+ const g=await boot();
+ const setup=()=>g.run("S.raid={tier:2,hp:100,maxHp:1000,used:['leto'],log:[]};persist()");
+ setup();const old=ram(g);raidEnd(g);const first=disk(g);assert.equal(first.seal,old.seal+2);assert.equal(first.raidRare.seal,2);
+ setup();raidEnd(g);const second=disk(g);assert.equal(second.seal,first.seal);assert.ok(second.teeth>first.teeth);
+ const re=await boot(g.store.get(KEY));re.run("S.raid={tier:2,hp:50,maxHp:1000,used:['leto'],log:[]};persist()");raidEnd(re);
+ assert.equal(disk(re).seal,second.seal);assert.equal(disk(re).raidRare.seal,2);
+ re.run('loadSave.writer.release()');g.run('loadSave.writer.release()');
+ pass('ABIL-C2','weekly partial claim survives replay and cold boot');
+}
+{
+ const g=await boot();g.run("S.raid={tier:2,hp:100,maxHp:1000,used:['leto'],log:[]};persist()");
+ const old=ram(g),raw=g.store.get(KEY);spy(g,(k,v,put)=>{if(k===BACKUP)throw Object.assign(new Error('quota'),{name:'QuotaExceededError'});put(k,v);});
+ raidEnd(g);assert.deepEqual(ram(g),old);assert.equal(g.store.get(KEY),raw);assert.equal(blocked(g),true);
+ pass('ABIL-C3','rare entitlement and payout rollback together');
+}
+{
+ const g=await boot();const rows=JSON.parse(g.run(`JSON.stringify((()=>{
+  const s={},w=20760;const claim=(t,p,k,week=w)=>{const q=raidRareClaim(s,t,p,k,week);return [q.seal,q.wol];};
+  const out=[claim(2,.9,false),claim(0,1,true),claim(1,1,true),claim(2,1,true),claim(2,1,true),claim(2,1,true,w+7),claim(2,1,true,w),claim(2,1,true,w+7)];
+  const malformed={raidRare:{wk:w,seal:-1,wol:0}};out.push([raidRareClaim(malformed,2,1,true,w).seal,malformed.raidRare.seal]);
+  return out;
+ })())`));
+ assert.deepEqual(rows,[[2,0],[0,0],[1,1],[2,1],[0,0],[5,2],[0,0],[0,0],[0,-1]]);
+ g.run('loadSave.writer.release()');pass('ABIL-C4','tier increments, rollover, backward clock, malformed ledger');
+}
+assert.deepEqual(passed,['B417','B418','B419','B420','B421','B422','B423','B424','ABIL-C2','ABIL-C3','ABIL-C4']);
 console.log('ARCH-02C-B4-B3: '+passed.length+' reward checkpoint cases on '+html);
