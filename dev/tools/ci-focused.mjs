@@ -82,6 +82,8 @@ export function commandsFor(plan) {
     add('tests/ci/find-core.mjs');
   if(plan.paths.some(p=>['dev/src/logic/find-providers.js','dev/src/logic/economy.js','dev/src/ui/overlays/info.js','dev/tests/ci/find-live-sources.mjs'].includes(p)))
     for(const artifact of ARTIFACTS)add('tests/ci/find-live-sources.mjs',[artifact]);
+  if(plan.paths.some(p=>['dev/src/ui/events.js','dev/src/ui/overlays/info.js','dev/src/logic/conquest.js','dev/src/ui/overlays/calendar.js','dev/tests/ci/find-mode-sources.mjs'].includes(p)))
+    for(const artifact of ARTIFACTS)add('tests/ci/find-mode-sources.mjs',[artifact]);
   // Tiny source-level VFX contract: only run for shield-related changes,
   // not for every unrelated graphics refactor or model update.
   const shieldPaths = new Set([

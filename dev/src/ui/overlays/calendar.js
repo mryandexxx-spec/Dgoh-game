@@ -27,9 +27,9 @@ const monthNumber = key => {
   const year = Number(match[1]), month = Number(match[2]);
   return month >= 1 && month <= 12 ? year * 12 + month - 1 : null;
 };
-function loginState(stamp = todayKey.clock.snapshot()) {
+function loginState(stamp = todayKey.clock.snapshot(), readOnly = false) {
   const key = stamp.month;
-  if (!loadSave.writer.state().gated) {
+  if (!readOnly && !loadSave.writer.state().gated) {
     if (S.login.m !== key) S.login = { m: key, n: 0, last: '' };
     return S.login; // historical B0 ungated mode, never used after writer failure
   }
@@ -40,9 +40,9 @@ function loginState(stamp = todayKey.clock.snapshot()) {
   if (previous !== null && previous > current) return S.login;
   return { m: key, n: 0, last: '' };
 }
-const loginCan = (stamp = todayKey.clock.snapshot()) => {
-  const L = loginState(stamp), day = stamp.day;
-  if (!loadSave.writer.state().gated)
+const loginCan = (stamp = todayKey.clock.snapshot(), readOnly = false) => {
+  const L = loginState(stamp, readOnly), day = stamp.day;
+  if (!readOnly && !loadSave.writer.state().gated)
     return L.last !== day && L.n < stamp.daysInMonth; // historical baseline
   const previousDay = Date.parse(L.last), currentDay = Date.parse(day);
   return L.m === stamp.month && Number.isInteger(L.n) && L.n >= 0 &&
