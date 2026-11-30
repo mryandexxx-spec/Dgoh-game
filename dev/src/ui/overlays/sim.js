@@ -27,7 +27,8 @@ function refreshAll() {
   render();
   const it2 = !!$('#overlay2 .isheet');   // v73: окно предмета слоем над карточкой
   if ($('#overlay .csheet') && detailCid) openDetail(detailCid);
-  if (($('#overlay .isheet') || it2) && itemCtx) openItem(itemCtx.cid, itemCtx.k, itemCtx.partId); else if (infoKey) openInfo(infoKey, true);
+  if (infoKey && $('#overlay2 .find-r6.infosheet')) openInfo(infoKey,true);
+  else if (($('#overlay .isheet') || it2) && itemCtx) openItem(itemCtx.cid, itemCtx.k, itemCtx.partId); else if (infoKey) openInfo(infoKey, true);
 }
 function crefillN() { return S.crefills.d === todayKey() ? S.crefills.n : 0; }
 function crefillCost() { return refillPrice(crefillN()); }

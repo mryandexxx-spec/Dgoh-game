@@ -230,6 +230,33 @@ function findModeSources(ref) {
 }
 openInfo.findExtraSources = findModeSources;
 
+openInfo.findNavigate=row=>{
+  if(!row)return;
+  closeInfo(true);closeOverlay();
+  if(row.kind==='mission')return campaign20JumpToMission(row.nodeId);
+  if(row.kind==='shop'){S.shopTab=row.market;set_view('shop');return render();}
+  if(row.kind==='trial'){S.trialSel=row.trialId;set_view('trial');return render();}
+  if(row.kind==='calendar')return openCalendar();
+  if(row.kind==='event'){set_view('story_events');selectStoryEvent(row.eventId);selectStoryStage(row.tier);return render();}
+  if(row.kind==='journey'){
+    if(row.route==='baron_journey'){set_view('baron_journey');selectBaronStage(row.tier);}
+    else{S.jKey=row.journeyId||'muaddib';set_view('legend');}
+    return render();
+  }
+  if(row.kind==='conquest'){
+    set_view('conq');render();
+    if(row.nodeKey&&row.canNavigate&&S.conq?.diff===row.difficulty){
+      if(loadSave.writer.state().gated)cqVerifiedEconomyClick({cqsec:String(row.sector),cqenter:'1'});
+      else cqClick({cqsec:String(row.sector),cqenter:'1'});
+      return cqClick({cqinspect:row.nodeKey});
+    }
+    if(S.conq?.diff&&!S.conq?.pick)cqClick({cqscreen:'rewards'});
+    return;
+  }
+  set_view(row.route==='daily'?'daily':row.route==='recycler'?'recycler':row.route==='raid'||row.kind==='raid'?'raid':'squad');render();
+};
+
+
 
 // ARCH-02C-B4-B4a: Conquest track claims live at the existing UI event seam.
 // The SHA-frozen ui/views/conq.js remains byte-identical. Do not fall through
@@ -908,10 +935,11 @@ document.addEventListener('click', e => {
     if (!item || !Number.isSafeInteger(q) || q < 1 || !id.startsWith('frag:') ||
         !recipeFor(item.id)?.parts?.some(p=>p.materials[0].id===id) || !(SHOP_FRAG[item.t]>0)) return;
     const cost = q * SHOP_FRAG[item.t];
-    if (!Number.isSafeInteger(cost)) return;
+    if (!Number.isSafeInteger(cost)||cost<=0) return;
+    const stockOk=()=>Number.isSafeInteger((S.inv[id]||0)+q)&&Number.isSafeInteger(S.inv[id]||0)&&(S.inv[id]||0)>=0;
     if (loadSave.writer.state().gated) {
       const tx = loadSave.writer.transact(() => {
-        if (S.teeth < cost) return { commit: false, value: 'funds' };
+        if (S.teeth < cost||!stockOk()) return { commit: false, value: 'funds' };
         S.teeth -= cost;
         S.inv[id] = (S.inv[id] || 0) + q;
         quest('shop');
@@ -921,7 +949,7 @@ document.addEventListener('click', e => {
       if (tx.ok) refreshAll();
       return; // refused or uncertain write must never reach the legacy purchase
     }
-    if (S.teeth >= cost) {
+    if (S.teeth >= cost&&stockOk()) {
       S.teeth -= cost; S.inv[id] = (S.inv[id] || 0) + q;
       quest('shop'); persist(); toast(`+${amt('frag', q)} ${item.n} · компонент`);
     }

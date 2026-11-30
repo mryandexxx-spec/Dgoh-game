@@ -34,6 +34,8 @@ import { recipeFor, craftRequirements, craftAndEquip } from '../../logic/gear-cr
 import { COMPLETE_NODE_ITEMS, COMPLETE_RATE } from '../../logic/gear.js';
 import { campRewardBase, campShardRule, campSealChance, campRidRange, campSignalRule } from '../../logic/economy.js';
 import { marketOffers } from '../views/shop-catalog.js';
+import { assetUrl } from '../../assets/models.js';
+import { gearBonus } from '../../data/gear-bonuses.js';
 
 // Lazily read current save and daily offers. No mutation, regeneration, RNG
 // or purchase authority here. UI R6 will consume this in FIND-D.
@@ -104,6 +106,193 @@ openInfo.findGearSetPlan=cid=>{
   if(!Object.prototype.hasOwnProperty.call(CH,cid)||!p?.stars)return null;
   return gearSetPlan(gearPlan(cid,p.gear),p.eq||Array(6).fill(false),findGearSnapshot(),craftAndEquip);
 };
+
+
+// FIND-D2 — port of the accepted R6 screen, using the existing writer actions.
+// The old generic bio/energy-deficit dialogs remain separate.
+let FIND_UI=null;
+const findEsc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const findFmt=v=>fmt(v??0);
+const FIND_REASON={locked:'Закрыто',funds:'Недостаточно валюты',sold:'Куплено',claimed:'Получено',route:'Выбрана другая ветка',schedule:'Не сегодня',limit:'Лимит исчерпан',requirements:'Требования не выполнены',account:'Уровень аккаунта',progress:'Нужен прогресс',future:'Позднее',difficulty:'Выберите сложность',energy:'Недостаточно решимости',clock:'Ограничение времени','active-raid':'Активен другой рейд','weekly-limit':'Недельный лимит','open-cache':'Откройте тайник','locate-cache':'Найдите тайник','locate-node':'Выберите узел',full:'Запас полон',stock:'Недостаточно материалов'};
+const FIND_SKINS={primary:'ui/shop/button-primary.png',disabled:'ui/shop/button-disabled.png',slab:'ui/shop/slab.png',slabsel:'ui/shop/slab.png',atrium:'ui/shop/atrium-plate.jpeg',pedestal:'ui/shop/pedestal.png',c3:'ui/shop/c3-844-normal.png',c3off:'ui/shop/c3-844-disabled.png',c3small:'ui/shop/c3-667-normal.png',c3smalloff:'ui/shop/c3-667-disabled.png',frame:'ui/campaign/dossier.png',surface:'ui/find/surface.webp',cta:'ui/find/cta.webp'};
+function findSkin(){return Object.entries(FIND_SKINS).map(([k,p])=>'--fasset-'+k+':url('+assetUrl(p)+')').join(';');}
+function findImg(path,cls){const u=assetUrl(path);return u?'<img class="'+cls+'" src="'+findEsc(u)+'" alt="" draggable="false">':'';}
+function findGearArt(it){return findImg('ui/find/'+it.kind+'.webp','item-icon')||itemIcon(it,60);}
+function findPartArt(id){const k=id.startsWith('frag:')?id.split(':')[2]:'direct';return findImg('ui/shop/postrelease/'+(k==='direct'?'frag':'part-'+k)+'.webp','part-icon');}
+function findIcon(k){
+  if(['water','sol','pl','candle'].includes(k))return findImg('ui/shop/'+k+'.png','ico');
+  if(['teeth','rid','wring','jt','wol','frag','ix_plate','holtz_conductor','legacy_thread','age_resonance'].includes(k))return findImg('ui/shop/postrelease/'+k+'.webp','ico');
+  return ic(k);
+}
+function findMoney(k,n){return findIcon(k)+' '+findEsc(findFmt(n));}
+function findTargetArt(ref){
+  if(ref.kind==='gear')return findGearArt(ITEMS[ref.id]);
+  if(ref.kind==='fragment')return findPartArt(ref.id);
+  if(ref.kind==='shard')return portrait(CH[ref.id],88,TIER_COL[S.roster[ref.id]?.gear]);
+  return findIcon(ref.id);
+}
+function findStatus(s){
+  if(s.action==='equipped')return ['Надето','good'];
+  if(s.action==='equip')return ['Готовый предмет','good'];
+  if(s.action==='craft')return ['Можно собрать','good'];
+  const n=s.components.reduce((a,c)=>a+c.missing,0);
+  return [n?'Не хватает '+n+' фрагм.':'Не хватает валюты','warn'];
+}
+function findSlot(s,active){const [label,cls]=findStatus(s);return '<button class="slot '+(active?'sel':'')+'" data-findslot="'+s.index+'">'+findGearArt(s.item)+'<div><b>'+findEsc(s.item.n.replace(/ мк\..*$/,''))+'</b><span class="'+cls+'">'+findEsc(label)+'</span></div></button>';}
+function findCategory(row){return row.kind==='mission'?'mission':row.kind==='shop'?'shop':'mode';}
+function findTitle(row){return row.title|| (row.kind==='shop'?(SHOPS[row.market]?.n||'Лавка Джихада'):row.kind==='raid'?'Шаи-Хулуд · Т'+(row.tier+1):'Источник');}
+function findSourceStamp(row){
+  if(row.kind==='mission'){
+    const n=NODES[row.nodeId], u=assetUrl('ui/find/cover-'+n.camp+'.webp');
+    return '<span class="stamp mission-stamp" style="--cover:url('+findEsc(u)+')"><span>'+findEsc((n.c+1)+'-'+(n.m+1))+'</span></span>';
+  }
+  return '<span class="stamp">'+findIcon(row.currency||(row.kind==='raid'?'teeth':row.kind==='conquest'?'jt':row.kind==='trial'?'folio':'seal'))+'</span>';
+}
+function findRow(row,active){
+  const q=row.quantity??row.maxQty;
+  const chance=Number.isFinite(row.chance)?row.chance===1?'Гарантированно':(row.chance*100).toLocaleString('ru-RU',{maximumFractionDigits:2})+'%':row.random?'Случайно':'';
+  const cost=row.kind==='mission'?findMoney(row.energy,row.cost):row.currency&&row.price?findMoney(row.currency,row.price):'';
+  const extra=row.firstThreeStar?' · впервые 3★: +'+row.firstThreeStar:'';
+  const status=row.reason?FIND_REASON[row.reason]||'Условия режима':row.stars===3?'3★ · симуляция':row.available===true?'Доступно':row.random?'Случайная награда':'';
+  return '<button class="source '+(active?'sel':'')+'" data-findsource="'+findEsc(row.id)+'">'+findSourceStamp(row)+'<div class="src-text"><b>'+findEsc(findTitle(row))+'</b><small>'+cost+' '+findEsc(status+extra)+'</small></div><div class="chance '+(row.chance===1?'good':'')+'">'+findEsc(chance|| (q!=null?'×'+q:''))+'<small>'+findEsc(q!=null&&chance?'×'+q:row.minQty!=null&&row.maxQty!=null?row.minQty+'–'+row.maxQty:'')+'</small></div></button>';
+}
+function findMax(row){if(!row||row.available!==true)return 0;if(row.kind==='mission')return row.canSim?row.maxSim||0:0;if(row.route==='fbuy')return Math.min(row.maxPurchase||0,9999);return 0;}
+function findQty(row){
+  const max=findMax(row),n=Math.max(1,Math.min(FIND_UI.qty,max||1));FIND_UI.qty=n;
+  if(!max)return '';
+  return '<button class="step" data-findqty="-1" '+(n<=1?'disabled':'')+'>−</button><span class="count-display">'+n+'</span><button class="step" data-findqty="1" '+(n>=max?'disabled':'')+'>+</button><button class="num max-control" data-findqty="max">МАКС<small>'+max+'</small></button>';
+}
+function findAction(row){
+  if(!row)return '';
+  const count=findQty(row),n=FIND_UI.qty;
+  if(row.kind==='mission')return count+'<button class="battle" data-node="'+row.nodeId+'" '+(row.open?'':'disabled')+'>В бой</button><button class="primary" data-xsim="'+row.nodeId+':'+n+'" '+(findMax(row)?'':'disabled')+'>Симуляция ×'+n+'<small>'+findMoney(row.energy,n*row.cost)+'</small></button>';
+  if(row.kind==='shop')return count+'<button class="battle" data-findnav="'+findEsc(row.id)+'">В лавку</button><button class="primary" data-findbuy="1" '+(row.available===true?'':'disabled')+'>Купить ×'+(row.route==='fbuy'?n:row.quantity||1)+'<small>'+findMoney(row.currency,row.price*(row.route==='fbuy'?n:1))+'</small></button>';
+  if(row.kind==='refill')return '<button class="primary" data-findbuy="1" '+(row.available?'':'disabled')+'>Пополнить +'+row.quantity+'<small>'+findMoney(row.currency,row.price)+'</small></button>';
+  if(row.kind==='regen')return '<span class="notice">Восстановление: 1 за '+row.secondsPerUnit+' сек.</span>';
+  return '<button class="primary" data-findnav="'+findEsc(row.id)+'">К источнику ›</button>';
+}
+function findReadyPanel(s,m){
+  const bonus=gearBonus(s.item.kind)||{},names={hp:'Здоровье',shield:'Щит',dmg:'Урон',spd:'Скорость',crit:'Крит. шанс'};
+  const stats=Object.entries(bonus).filter(([,v])=>v>0).map(([k,v])=>'<span>'+names[k]+'<b>+'+(k==='spd'?v.toFixed(2):(100*v).toLocaleString('ru-RU',{maximumFractionDigits:2})+'%')+'</b></span>').join('');
+  return '<div class="ready-panel"><div class="ready-content"><div class="ready-top"><div class="ready-mark">'+(s.action==='equipped'?'УСТАНОВЛЕНО':'ГОТОВО К УСТАНОВКЕ')+'</div><h3>Результат установки</h3><small>'+findEsc(s.item.n)+'</small></div><div class="bonus">'+stats+'</div><div class="ready-cost"><b>'+(s.action==='equip'?'Установка бесплатна':s.action==='equipped'?'Предмет надет':'Стоимость сборки')+'</b><span>'+(s.action==='craft'?findMoney('sol',s.cost.sol)+' '+findMoney('pl',s.cost.pl):'')+'</span><small>После установки: '+findMoney('sol',m.wallet.sol-s.cost.sol)+' '+findMoney('pl',m.wallet.pl-s.cost.pl)+'</small></div></div></div>';
+}
+function findGearLeft(m){
+  const s=m.selected,[label,cls]=findStatus(s);
+  if(FIND_UI.overview)return '<div class="overview">'+m.slots.map(x=>findSlot(x,false)).join('')+'</div><div class="assemble"><div class="price">Доступно к установке: '+m.readySlots.length+'</div><button class="primary" data-findallquote="1" '+(m.readySlots.length?'':'disabled')+'>Надеть доступное</button></div>';
+  const selected=FIND_UI.target;
+  const parts=s.components.map(c=>'<button class="part '+(selected&&resourceKey(selected)===resourceKey(c.target)?'sel':'')+'" data-findtarget="'+findEsc(c.target.id)+'" data-gearpart="'+findEsc(c.id)+'">'+findPartArt(c.target.id)+'<b>'+findEsc(c.name===''+s.item.n?'Фрагменты':c.name)+(c.built?' ✓':'')+'</b><small class="'+(c.missing?'warn':'good')+'">'+(c.built?'Изготовлен':c.have+'/'+c.need+(c.missing?' · Найти ›':' · Собрано'))+'</small></button>').join('');
+  const n=s.components.reduce((a,c)=>a+c.missing,0),ready=s.unlocked&&['craft','equip'].includes(s.action);
+  return '<div class="tree"><button class="root '+(selected?.kind==='gear'?'sel':'')+'" data-findroot="1">'+ '<span class="root-art">'+findGearArt(s.item)+'</span><div class="desc"><h2>'+findEsc(s.item.n)+'</h2><small class="'+cls+'">'+findEsc(label)+'</small><small>'+ (s.item.t<=10?'Готовый предмет: '+s.completeStock+'/1':'Только через сборку')+'</small>'+(s.item.t<=10?'<span class="find">Найти целый ›</span>':'')+'</div></button><div class="branches '+(s.components.length===1?'one':'')+'"></div><div class="parts '+(s.components.length===1?'one':'')+'">'+parts+'</div><div class="statusline"><span>'+(n?'Дефицит: '+n+' фрагм.':findEsc(label))+'</span></div></div><div class="assemble"><div class="price e3cost">'+(s.action==='equip'?'Установка бесплатна':s.action==='equipped'?'':findMoney('sol',s.cost.sol)+' '+findMoney('pl',s.cost.pl))+'</div><button class="primary" data-craft="1" '+(ready?'':'disabled')+'>'+(s.action==='equipped'?'Надето':s.action==='equip'?'Надеть бесплатно':!s.unlocked?'Герой не открыт':s.action==='craft'?'Собрать и надеть':'Собрать — '+(n?'не хватает материалов':'не хватает валюты'))+'</button></div>';
+}
+function findSetRows(m){
+  const rows=[];
+  for(const s of m.slots){
+    if(s.action==='equipped')continue;
+    for(const c of s.components.filter(c=>c.missing)){
+      for(const row of findLiveSources(c.target.kind,c.target.id).filter(r=>r.kind==='mission')){
+        const name=s.item.n+' · '+c.name;
+        rows.push({...row,id:row.id+':'+s.index+':'+c.target.id,slot:s.index,target:c.target,title:findTitle(row),farmName:name});
+      }
+    }
+  }
+  return rows.sort((a,b)=>Number(b.available===true)-Number(a.available===true));
+}
+function findDialog(root,title,kicker,content,confirm='',label='Продолжить',quote=null){
+  const overlay=root.querySelector('.overlay'),panels=[...root.children].filter(e=>e!==overlay),prev=document.activeElement;
+  overlay.hidden=false;panels.forEach(e=>e.inert=true);
+  overlay.innerHTML='<section class="dialog r6" role="dialog" aria-modal="true" aria-labelledby="find-dialog-title"><div class="dhead"><div><small>'+findEsc(kicker)+'</small><h2 id="find-dialog-title">'+findEsc(title)+'</h2></div><button id="find-cancel" data-finddismiss="1" aria-label="Закрыть">×</button></div><div class="dcontent">'+content+'</div><div class="buttons">'+(confirm?'<button data-finddismiss="1">Отмена</button>':'')+'<button class="primary" '+(confirm||'data-finddismiss="1"')+'>'+findEsc(label)+'</button></div></section>';
+  root.findQuote=quote;root.findClose=()=>{overlay.hidden=true;overlay.innerHTML='';panels.forEach(e=>e.inert=false);overlay.onkeydown=null;root.findQuote=null;if(prev?.isConnected&&!prev.disabled)prev.focus({preventScroll:true});};
+  overlay.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();root.findClose();}if(e.key==='Tab'){const b=[...overlay.querySelectorAll('button:not(:disabled)')];if(e.shiftKey&&document.activeElement===b[0]){e.preventDefault();b.at(-1)?.focus();}else if(!e.shiftKey&&document.activeElement===b.at(-1)){e.preventDefault();b[0]?.focus();}}};
+  overlay.querySelector('#find-cancel').focus({preventScroll:true});
+}
+function findShowPurchase(root,row,ref){
+  const n=row.route==='fbuy'?FIND_UI.qty:1, cost=row.price*n,balance=getRes(row.currency);
+  const model=findResourceContext(ref.kind,ref.id);
+  const content='<div class="dhero">'+findTargetArt(ref)+'<div><b>'+findEsc(model?.name||findTitle(row))+' ×'+(row.route==='fbuy'?n:row.quantity||1)+'</b><small>'+findEsc(findTitle(row))+'</small><strong>Гарантированное получение</strong></div></div><div class="dprice">'+[['У вас',balance],['Стоимость',cost],['Останется',balance-cost]].map(([k,v],i)=>'<div class="'+(i===2?'balance':'')+'"><small>'+k+'</small><b>'+findMoney(row.currency,v)+'</b></div>').join('')+'</div>';
+  const data=row.route==='fbuy'?'data-fbuy="'+findEsc(row.fragmentId+':'+n)+'"':row.kind==='refill'?'data-refill="'+(ref.id==='candle'?'candle':'1')+'"':row.route==='cqjbuy'?'data-cqjbuy="'+findEsc(row.offerKey)+'"':'data-buy="'+findEsc(row.offerKey)+'"';
+  findDialog(root,'Подтвердите покупку','Лавка / пополнение',content,'data-findconfirm="1" '+data,'Купить',{ref,rowId:row.id,price:row.price,qty:n,currency:row.currency,quantity:row.quantity});
+}
+function findLoot(root,row,ref){
+  if(!row?.drops)return;
+  const drops=row.drops.filter(d=>d.maxQty>0).sort((a,b)=>Number(resourceKey(b.target)===resourceKey(ref))-Number(resourceKey(a.target)===resourceKey(ref)));
+  const content='<div class="dsub">'+findEsc(findTitle(row))+' · вероятность за бой</div><div class="dgrid">'+drops.map(d=>{
+    const v=findResourceContext(d.target.kind,d.target.id);
+    return '<div class="ditem '+(resourceKey(d.target)===resourceKey(ref)?'focused':'')+'">'+findTargetArt(d.target)+'<div><b>'+findEsc(v?.name||d.target.id)+'</b><small>'+findEsc(d.minQty===d.maxQty?'×'+d.maxQty:d.minQty+'–'+d.maxQty)+'</small></div><strong>'+findEsc((d.chance*100).toLocaleString('ru-RU',{maximumFractionDigits:2}))+'%</strong></div>';
+  }).join('')+'</div><div class="dmicro">Повторяемые награды миссии. Разовые награды за первые три звезды отображаются отдельно.</div>';
+  findDialog(root,'Возможная добыча','Награды миссии',content);
+}
+function findPanel(host,m,resource=null){
+  const isGear=!!m, ref=isGear?m.target:resource.ref, s=m?.selected;
+  const ready=isGear&&!FIND_UI.overview&&!FIND_UI.target&&['equip','craft','equipped'].includes(s.action);
+  const overview=isGear&&FIND_UI.overview;
+  let rows=overview?findSetRows(m):isGear?m.sources:resource.sources;
+  const filter=FIND_UI.filter;
+  if(!overview&&filter!=='all')rows=rows.filter(row=>findCategory(row)===filter);
+  if(!rows.some(row=>row.id===FIND_UI.sourceId))FIND_UI.sourceId=rows[0]?.id??null;
+  const row=rows.find(x=>x.id===FIND_UI.sourceId), old=$(host+' .find-r6 .sources'), scroll=old?.scrollTop||0;
+  const current=isGear?findResourceContext(ref.kind,ref.id):resource;
+  const part=isGear&&s.components.find(c=>resourceKey(c.target)===resourceKey(ref));
+  const recipe=isGear&&recipeFor(s.id);
+  const partRecipe=part&&recipe?.parts?.find(p=>p.id===part.id);
+  const build=!!partRecipe&&s.action!=='equipped'&&!s.completeStock&&!part.built&&!part.missing;
+  const canBuild=build&&s.unlocked&&S.solari>=partRecipe.cost.sol&&S.plast>=partRecipe.cost.pl;
+  const action=overview||ready?'':build?'<button class="primary" data-buildpart="'+findEsc(partRecipe.id)+'" '+(canBuild?'':'disabled')+'>Изготовить деталь<small>'+findMoney('sol',partRecipe.cost.sol)+' '+findMoney('pl',partRecipe.cost.pl)+'</small></button>':findAction(row);
+  const title=overview?'Фарм комплекта':ready?'Снаряжение готово':current?.name||s?.item.n||'Источники';
+  const strip=isGear?'<button class="summary '+(overview?'sel':'')+'" data-findoverview="1"><strong>Комплект</strong><span>'+m.equipped+'/6 надето</span></button>'+(overview?'<div class="set-progress"><strong>Уровень '+ROMAN[m.tier]+'</strong><span class="set-segments">'+m.slots.map(x=>'<i class="'+(x.action==='equipped'?'filled':'')+'"></i>').join('')+'</span><span>'+m.equipped+' из 6 надето</span></div>':m.slots.map(x=>findSlot(x,x.index===m.slot)).join('')):findEsc(resource.name)+' · поиск источников';
+  const left=isGear?findGearLeft(m):'<div class="resource-left">'+findTargetArt(ref)+'<h2>'+findEsc(resource.name)+'</h2><b class="resource-amount">'+findEsc(findFmt(resource.have))+(resource.need?'/'+resource.need:'')+'</b><p class="resource-note">'+(resource.conversion?'Каждый новый осколок → '+resource.conversion+' водяных колец':'В наличии')+'</p>'+(ref.kind==='shard'&&S.roster[ref.id]?.stars&&resource.need?'<button class="primary" data-star="'+findEsc(ref.id)+'" '+(resource.have>=resource.need&&S.solari>=STAR_COST(S.roster[ref.id].stars)?'':'disabled')+'>Повысить звёзды<small>'+findMoney('sol',STAR_COST(S.roster[ref.id].stars))+'</small></button>':'')+'</div>';
+  const sources=ready?findReadyPanel(s,m):rows.length?rows.map(x=>overview?'<button class="source" data-findfarm="'+findEsc(x.id)+'">'+findSourceStamp(x)+'<div><b>'+findEsc(findTitle(x))+'</b><small>'+findEsc(x.farmName)+'</small></div><div class="chance">›</div></button>':findRow(x,x.id===FIND_UI.sourceId)).join(''):'<div class="notice">Нет источников в выбранной категории. '+(ref.kind==='gear'?'Предмет можно собрать из компонентов.':'')+'</div>';
+  const close=isGear&&host==='#overlay2'?'data-iback="'+findEsc(m.cid)+'"':isGear?'data-close="1"':'data-iclose="1"';
+  const back=!isGear&&INFO_BACK?'data-ibk="1"':close;
+  const rootClass='sheet find-r6 '+(isGear?'isheet e3sheet ':'infosheet ')+(overview?'set-mode ':ready?'ready-mode ':'');
+  $(host).innerHTML='<div class="detail '+(host==='#overlay2'?'info-layer':'')+'" '+(host==='#overlay2'?'data-iclose':'data-close')+'="1"><main class="'+rootClass+'" style="'+findSkin()+'" role="dialog" aria-modal="true" aria-label="'+findEsc(isGear?'Снаряжение':'Поиск ресурсов')+'"><header><button class="back" '+back+' aria-label="Назад">‹</button><h1>'+ (isGear?'Снаряжение':'Поиск')+'</h1><span class="hero">'+findEsc(isGear?m.hero+' · '+ROMAN[m.tier]:resource.name)+'</span><div class="wallet"><span>'+findMoney('water',S.water)+'</span><span>'+findMoney('sol',S.solari)+'</span><span>'+findMoney('pl',S.plast)+'</span></div></header><nav class="strip '+(!isGear?'resource-strip':'')+'">'+strip+'</nav><section class="body"><section class="recipe '+(!isGear?'resource-left':'')+'">'+left+'</section><section class="right '+(ready||overview?'no-filter':'')+'"><div class="rhead"><div><h2>'+findEsc(title)+'</h2><small>'+findEsc(isGear?s.item.n:resource.name)+'</small></div>'+(row?.kind==='mission'&&!overview&&!ready?'<button class="loot" data-findloot="1">Награды ›</button>':'<span class="fixture">'+rows.length+' ист.</span>')+'</div><nav class="filters" '+(ready||overview?'hidden':'')+'>'+[['all','Все'],['mission','Кампании'],['shop','Лавки'],['mode','Режимы']].map(([k,v])=>'<button class="'+(filter===k?'sel':'')+'" data-findfilter="'+k+'">'+v+'</button>').join('')+'</nav><div class="sources">'+sources+'</div><div class="actions" '+(ready||overview?'hidden':'')+'>'+action+'</div></section></section><div class="overlay" hidden></div></main></div>';
+  const root=$(host+' .find-r6');root.querySelector('.sources').scrollTop=scroll;
+  const redraw=()=>isGear?openItem(m.cid,FIND_UI.slot,FIND_UI.partId):openInfo(infoKey,true);
+  root.addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
+    const stop=()=>{e.preventDefault();e.stopPropagation();};
+    if(d.finddismiss){stop();root.findClose?.();return;}
+    if(d.findconfirm){
+      const quote=root.findQuote;
+      if(quote){
+        const fresh=findLiveSources(quote.ref.kind,quote.ref.id).find(x=>x.id===quote.rowId);
+        if(!fresh||fresh.available!==true||fresh.price!==quote.price||fresh.currency!==quote.currency||fresh.quantity!==quote.quantity||(fresh.route==='fbuy'&&findMax(fresh)<quote.qty)){stop();root.findClose?.();redraw();return;}
+      }
+      root.findClose?.();return;
+    }
+    if(d.findslot!==undefined){stop();FIND_UI.slot=+d.findslot;FIND_UI.target=null;FIND_UI.partId=null;FIND_UI.overview=false;FIND_UI.sourceId=null;return redraw();}
+    if(d.findoverview){stop();FIND_UI.overview=true;FIND_UI.sourceId=null;return redraw();}
+    if(d.findfarm){stop();const f=rows.find(x=>x.id===d.findfarm);if(!f)return;FIND_UI.slot=f.slot;FIND_UI.target=f.target;FIND_UI.partId=f.target.id.startsWith('frag:')?f.target.id.replace(/^frag:/,'part:'):null;FIND_UI.sourceId='mission:'+f.nodeId;FIND_UI.overview=false;FIND_UI.filter='all';return redraw();}
+    if(d.findtarget||d.findroot){stop();FIND_UI.target=d.findroot?resourceRef('gear',s.id):resourceRef('fragment',d.findtarget);FIND_UI.partId=d.findtarget?.startsWith('frag:')?d.findtarget.replace(/^frag:/,'part:'):null;FIND_UI.filter='all';FIND_UI.sourceId=null;return redraw();}
+    if(d.findfilter){stop();FIND_UI.filter=d.findfilter;FIND_UI.sourceId=null;return redraw();}
+    if(d.findsource){stop();FIND_UI.sourceId=d.findsource;return redraw();}
+    if(d.findqty){stop();FIND_UI.qty=d.findqty==='max'?findMax(row):FIND_UI.qty+Number(d.findqty);return redraw();}
+    if(d.findloot){stop();return findLoot(root,row,ref);}
+    if(d.findbuy){stop();return findShowPurchase(root,row,ref);}
+    if(d.findallquote){stop();return findDialog(root,'Надеть доступное','Комплект героя','<div class="dnotice">Будет установлено предметов: <b>'+m.readySlots.length+'</b>. Расход пересчитывается перед сохранением.</div><div class="dgrid">'+m.readySlots.map(i=>'<div class="ditem">'+findGearArt(m.slots[i].item)+'<b>'+findEsc(m.slots[i].item.n)+'</b></div>').join('')+'</div>','data-findconfirm="1" data-findall="'+findEsc(m.cid)+'"','Надеть');}
+    if(d.findnav){stop();openInfo.findNavigate?.(rows.find(x=>x.id===d.findnav));}
+  });
+  return true;
+}
+function renderFindGear(cid,k,partId,host){
+  if(FIND_UI?.type!=='gear'||FIND_UI.cid!==cid||FIND_UI.slot!==k)FIND_UI={type:'gear',cid,slot:k,target:null,partId:null,overview:false,filter:'all',sourceId:null,qty:5};
+  if(partId&&FIND_UI.partId!==partId){FIND_UI.partId=partId;FIND_UI.target=resourceRef('fragment',partId.replace(/^part:/,'frag:'));FIND_UI.overview=false;}
+  const m=findGearContext(cid,k,FIND_UI.target);if(!m)return false;
+  return findPanel(host,m);
+}
+function renderFindResource(key){
+  const [kind,id]=key.split(':');let ref;
+  if(kind==='shard'&&id)ref=resourceRef('shard',id);
+  else if(kind==='gegear'&&id)ref=resourceRef('gear',id);
+  else if(kind==='gefrag'&&id)ref=resourceRef('fragment',key.slice(7));
+  else if(kind==='frag'&&id&&ITEMS[id])ref=resourceRef(ITEMS[id].t<=5?'fragment':'gear',id);
+  else if(!id&&kind!=='shard'&&kind!=='frag'&&(RES_INFO[kind]||MEM_MATS[kind]))ref=resourceRef('resource',kind);
+  if(!ref)return false;
+  const m=findResourceContext(ref.kind,ref.id);if(!m)return false;
+  if(FIND_UI?.type!=='resource'||FIND_UI.key!==key)FIND_UI={type:'resource',key,filter:'all',sourceId:null,qty:5};
+  return findPanel('#overlay2',null,m);
+}
+openInfo.renderFindGear=renderFindGear;
+openInfo.resetFind=()=>{FIND_UI=null;};
 
 // ===== info popups =====
 function campRow(i, note) {
@@ -177,6 +366,7 @@ function openHeroDossier(id, d, p, rows) {
 }
 function openInfo(key, keepScroll) {
   infoKey = key;
+  if(renderFindResource(key))return;
   const [kind, id] = key.split(':');
   let head = '', body = '', rows = [];
   if (kind === 'bio' && id && CH[id]) {
@@ -280,6 +470,7 @@ function openInfo(key, keepScroll) {
   if (keepScroll) $('#overlay2 .sheet').scrollTop = prev;
 }
 function closeInfo(silent) {
+  if(!silent)openInfo.resetFind();
   const back = INFO_BACK, h = INFO_ON_CLOSE; INFO_BACK = null; INFO_ON_CLOSE = null; if (h) h();
   if (back && !silent) { infoKey = null; return back.open(); }
   infoKey = null; $('#overlay2').innerHTML = ''; if (typeof renderNotes === 'function') setTimeout(renderNotes, 0);
