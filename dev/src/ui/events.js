@@ -552,6 +552,23 @@ function cqVerifiedEconomyClick(d) {
 // live prog() reference or show an upgrade celebration before verified IO.
 // The original handlers below remain reachable only by the B0 ungated harness.
 function verifiedUpgradeClick(d) {
+  if(d.findall!==undefined){
+    // Explicit R6 bulk equip: one checkpoint, never an ungated partial write.
+    if(!loadSave.writer.state().gated)return true;
+    const cid=String(d.findall);
+    const tx=loadSave.writer.transact(()=>{
+      const p=S.roster?.[cid], plan=openInfo.findGearSetPlan(cid);
+      if(!p||!plan?.slots.length)return {commit:false,value:'none-ready'};
+      Object.assign(S.inv,plan.inventory);Object.assign(S.gearParts,plan.parts);
+      Object.assign(S.gearOwned,plan.owned);S.solari=plan.currencies.sol;S.plast=plan.currencies.pl;
+      p.eq=plan.equipped;quest('craft',plan.slots.length);
+      return {slots:plan.slots};
+    });
+    if(!tx.ok)return true;
+    toast('Установлено предметов: '+tx.value.slots.length);
+    render();openItem(cid,itemCtx?.cid===cid?itemCtx.k:0);heroUpgradeFeedback(cid);
+    return true;
+  }
   if (!loadSave.writer.state().gated) return false;
   if (!['glopen', 'skup', 'buildpart', 'craft', 'gup', 'relic', 'lvlto',
     'lvl', 'lvl5', 'star', 'gear'].some(k => d[k] !== undefined)) return false;
