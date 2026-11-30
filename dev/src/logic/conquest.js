@@ -122,6 +122,7 @@ function cqGoods(key, C = cq()) {
 // ---- карта ----
 const CQ_MEMO = {}, CQ_MEMO_CLR = () => { for (const k in CQ_MEMO) delete CQ_MEMO[k]; };
 function cqLayout(s, snapshot = null) {
+  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) snapshot = null;
   const C = snapshot || cq(), mk0 = C.wk + C.diff + ':v3:' + s;
   if (!snapshot && CQ_MEMO[mk0]) return CQ_MEMO[mk0];
   const r = sRng(ghash(mk0)), nodes = [];
@@ -190,6 +191,8 @@ function cqCommitRoute(a) {
   path[a.L] ??= a.key;
 }
 function cqOpen(a, snapshot = null, layout = null) {
+  // Array.filter(cqOpen) passes an index and array, not a save snapshot.
+  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) { snapshot = null; layout = null; }
   const C = snapshot || cq();
   if (C.wk !== cqWeek() || !a || !C.diff || C.pick || a.s > (C.open ?? 0)) return false;
   if (C.done?.[a.key]) return true; // also preserves replay of pre-J1 completed paths
