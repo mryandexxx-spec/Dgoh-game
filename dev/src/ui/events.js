@@ -230,6 +230,34 @@ function findModeSources(ref) {
 }
 openInfo.findExtraSources = findModeSources;
 
+openInfo.findReceiptClosed=()=>setTimeout(()=>{showCeleb();renderNotes();},50);
+openInfo.findNavigate=row=>{
+  if(!row)return;
+  closeInfo(true);closeOverlay();
+  if(row.kind==='mission')return campaign20JumpToMission(row.nodeId);
+  if(row.kind==='shop'){S.shopTab=row.market;set_view('shop');return render();}
+  if(row.kind==='trial'){S.trialSel=row.trialId;set_view('trials');return render();}
+  if(row.kind==='calendar')return openCalendar();
+  if(row.kind==='event'){set_view('story_events');selectStoryEvent(row.eventId);selectStoryStage(row.tier);return render();}
+  if(row.kind==='journey'){
+    if(row.route==='baron_journey'){set_view('baron_journey');selectBaronStage(row.tier);}
+    else{S.jKey=row.journeyId||'muaddib';set_view('legend');}
+    return render();
+  }
+  if(row.kind==='conquest'){
+    set_view('conq');render();
+    if(row.nodeKey&&row.canNavigate&&S.conq?.diff===row.difficulty){
+      if(loadSave.writer.state().gated)cqVerifiedEconomyClick({cqsec:String(row.sector),cqenter:'1'});
+      else cqClick({cqsec:String(row.sector),cqenter:'1'});
+      return cqClick({cqinspect:row.nodeKey});
+    }
+    if(S.conq?.diff&&!S.conq?.pick)cqClick({cqscreen:'rewards'});
+    return;
+  }
+  set_view(row.route==='daily'?'daily':row.route==='recycler'?'recycler':row.route==='raid'||row.kind==='raid'?'raid':'squad');render();
+};
+
+
 
 // ARCH-02C-B4-B4a: Conquest track claims live at the existing UI event seam.
 // The SHA-frozen ui/views/conq.js remains byte-identical. Do not fall through
@@ -567,6 +595,7 @@ function verifiedUpgradeClick(d) {
     if(!tx.ok)return true;
     toast('Установлено предметов: '+tx.value.slots.length);
     render();openItem(cid,itemCtx?.cid===cid?itemCtx.k:0);heroUpgradeFeedback(cid);
+    openInfo.findEquipReceipt?.(cid,tx.value.slots);
     return true;
   }
   if (!loadSave.writer.state().gated) return false;
@@ -908,20 +937,21 @@ document.addEventListener('click', e => {
     if (!item || !Number.isSafeInteger(q) || q < 1 || !id.startsWith('frag:') ||
         !recipeFor(item.id)?.parts?.some(p=>p.materials[0].id===id) || !(SHOP_FRAG[item.t]>0)) return;
     const cost = q * SHOP_FRAG[item.t];
-    if (!Number.isSafeInteger(cost)) return;
+    if (!Number.isSafeInteger(cost)||cost<=0) return;
+    const stockOk=()=>Number.isSafeInteger((S.inv[id]||0)+q)&&Number.isSafeInteger(S.inv[id]||0)&&(S.inv[id]||0)>=0;
     if (loadSave.writer.state().gated) {
       const tx = loadSave.writer.transact(() => {
-        if (S.teeth < cost) return { commit: false, value: 'funds' };
+        if (S.teeth < cost||!stockOk()) return { commit: false, value: 'funds' };
         S.teeth -= cost;
         S.inv[id] = (S.inv[id] || 0) + q;
         quest('shop');
         return true;
       });
       if (tx.ok) toast(`+${amt('frag', q)} ${item.n} · компонент`);
-      if (tx.ok) refreshAll();
+      if (tx.ok) { refreshAll(); openInfo.findPurchaseReceipt?.({kind:'fragment',id},q); }
       return; // refused or uncertain write must never reach the legacy purchase
     }
-    if (S.teeth >= cost) {
+    if (S.teeth >= cost&&stockOk()) {
       S.teeth -= cost; S.inv[id] = (S.inv[id] || 0) + q;
       quest('shop'); persist(); toast(`+${amt('frag', q)} ${item.n} · компонент`);
     }
@@ -1008,6 +1038,7 @@ document.addEventListener('click', e => {
       else if (item.kind === 'sh') toast(`+${amt('shard', item.qty, 'shard:' + item.id)} ${CH[item.id].sn}${unlocked ? ' — открыт!' : ''}`);
       else toast(`+${amt(item.kind, item.qty)} ${RW_NAME[item.kind]}`);
       refreshAll();
+      if(!postIntent)openInfo.findPurchaseReceipt?.({kind:item.kind==='sh'?'shard':'resource',id:item.kind==='sh'?item.id:item.kind},item.qty);
       return;
     }
     const it = findShopItem(d.buy); if (postIntent && !postQuoteCurrent(postIntent,it)) { render(); return; } if (!it) return; const left = shopLeft(it); if (left === 0) return; if (getRes(it.cur) < it.price) { toast(`Не хватает: ${RES_INFO[it.cur] ? RES_INFO[it.cur].n : 'соляриев'}`); return openInfo(it.cur); }

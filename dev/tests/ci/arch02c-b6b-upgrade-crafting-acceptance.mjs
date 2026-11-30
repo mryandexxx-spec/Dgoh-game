@@ -313,6 +313,21 @@ function prepareCraft(g, tier = 2) {
   assert.equal(blocked(g), true);
   pass('B635', 'craft-all quota cannot leave half-equipped heroes');
 }
+// FIND-D2: bulk action from the new search screen must have the same
+// writer guarantees as the existing hero-card craft-all action.
+{
+  const g=await boot();money(g,20);
+  g.run("(()=>{const p=prog('paul');p.gear=2;p.eq=[false,false,false,false,false,false];S.inv={};S.gearParts={};S.gearOwned={[slotState('paul',0).it.id]:1};persist()})()");
+  const old=ram(g), prior=g.store.get(KEY), keys=spy(g), expected=g.run("openInfo.findGearSetPlan('paul').slots.length");
+  assert.ok(expected>0);click(g,'findall','paul');
+  assert.equal(disk(g).roster.paul.eq.filter(Boolean).length,expected);verified(g,prior,keys);release(g);
+}
+{
+  const g=await boot();money(g,20);
+  g.run("(()=>{const p=prog('paul');p.gear=2;p.eq=[false,false,false,false,false,false];S.inv={};S.gearParts={};S.gearOwned={[slotState('paul',0).it.id]:1};persist()})()");
+  const old=ram(g), prior=g.store.get(KEY);quota(g);click(g,'findall','paul');
+  assert.equal(g.store.get(KEY),prior);assert.deepEqual(ram(g),old);assert.equal(blocked(g),true);
+}
 // B636: a released writer lease never reaches an unchecked upgrade handler.
 {
   const g = await boot(); money(g, 20);

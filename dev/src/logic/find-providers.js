@@ -28,7 +28,7 @@ function findTableProviders(d) {
   function mission(i,s) {
     const n=d.nodes[i], open=d.nodeOpen(i), stars=s.cleared[i]||0, energy=d.nodeEn(i), cost=d.nodeCost(i);
     const balance=s.balance(energy), canSim=stars===3;
-    return {title:d.nodeTitle(i),camp:n.camp,scene:n.scene,energy,cost,stars,open,canSim,
+    return {title:d.nodeTitle(i),camp:n.camp,scene:d.nodeScenes?.[i]||n.scene,energy,cost,stars,open,canSim,
       available:open&&balance>=cost,maxSim:canSim?Math.min(50,Math.max(0,Math.floor(balance/cost))):0,
       reason:!open?'locked':balance<cost?'funds':null,
       drops:findMissionDrops(i,d)};

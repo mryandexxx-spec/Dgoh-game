@@ -56,10 +56,11 @@ try {
     assert.ok(await page.$('[data-buildpart]'), width + ': component screen');
     await page.click('[data-buildpart]');
     assert.equal(await page.$$eval('[data-gearpart]', els=>els.length),2, width + ': returned to recipe');
-    await page.click('[data-gearfind]');
-    assert.ok(await page.$('#overlay2 .sheet'), width + ': search opened');
-    await page.click('#overlay2 button[data-iclose]');
-    assert.ok(await page.$('.e3sheet'), width + ': return from search');
+    await page.click('[data-findroot]');
+    assert.ok(await page.$('#overlay2 .find-r6 .sources'), width + ': integrated whole-item search');
+    assert.equal(await page.$$eval('#overlay2 .find-r6 .strip [data-findslot]',els=>els.length),6,width+': six slots');
+    await page.waitForFunction(()=>{const e=document.querySelector('#overlay2 .find-r6 .root .item-icon');return !!e&&e.complete&&e.naturalWidth>0;},{timeout:10000});
+    assert.ok(await page.$eval('#overlay2 .find-r6 .root .item-icon',e=>e.complete&&e.naturalWidth>0),width+': approved gear art loaded');
     await page.click('[data-craft]');
     const equipped = await page.evaluate(() => (0,eval)("prog('paul').eq[0]"));
     assert.equal(equipped,true,width + ': craft and equip works');
@@ -90,7 +91,6 @@ try {
         S.inv[frag]=0; S.inv[id]=0; S.gearParts[part.id]=0;
         S.cleared[node]=3; S.water=1000; S.candle=1000;
         openDetail('paul'); openItem('paul',0,part.id);
-        openInfo('gefrag:'+frag);
         return {cid:'paul',partId:part.id,node};
       })()`));
     await page.evaluate(node => (0,eval)(`doXSim('${node}:1')`), ctx.node);
@@ -101,7 +101,7 @@ try {
       const metrics=[...focus.querySelectorAll('.ge2-metrics b')].map(x=>Number(x.textContent.replace('+','')));
       const note=focus.querySelector('.ge2-progress')?.textContent || '';
       const footer=box.querySelector('.ge2-actions').getBoundingClientRect();
-      const tiles=box.querySelector('.ge2-tiles').getBoundingClientRect();
+      const tiles=box.querySelector('.dcontent').getBoundingClientRect();
       const outer=box.getBoundingClientRect();
       return {label,metrics,note,footerTop:footer.top,tilesBottom:tiles.bottom,
         width:outer.width,height:outer.height,viewportW:innerWidth,viewportH:innerHeight,
@@ -118,11 +118,19 @@ try {
     await page.screenshot({path:'dist/ge2-rewards-' + width + '.png'});
     await page.click('[data-rwok]');
     const stayed = await page.evaluate(() => (0,eval)(
-      '({partId:itemCtx.partId, title:document.querySelector(".e3sheet #it-name")?.textContent})'));
+      '({partId:itemCtx.partId, title:document.querySelector(".find-r6 .rhead h2")?.textContent})'));
     assert.equal(stayed.partId,ctx.partId,width + ': selected recipe component retained');
-    assert.ok(stayed.title && !stayed.title.includes('мк.'),
-      width + ': recipe part window remains open after simulation');
+    assert.ok(stayed.title && stayed.title.includes('·'),
+      width + ': recipe part target remains open after simulation');
 
+    await page.evaluate(()=>(0,eval)("openInfo.resetFind(); openInfo('water')"));
+    assert.ok(await page.$('#overlay2 .find-r6.infosheet'),width+': generic resource search');
+    await page.click('[data-findfilter="mode"]');
+    assert.ok(await page.$('[data-findsource="regen:water"]'),width+': real regeneration source');
+    const allAssets=await page.evaluate(()=>(0,eval)('Object.values(ITEMS).filter(i=>i.t===1).map(i=>assetUrl("ui/find/"+i.kind+".webp"))'));
+    assert.equal(allAssets.length,12);assert.ok(allAssets.every(Boolean));
+    const fits=await page.$eval('.find-r6',e=>{const b=e.getBoundingClientRect();return b.width<=innerWidth+2&&b.height<=innerHeight+2&&e.scrollHeight<=e.clientHeight+2;});
+    assert.ok(fits,width+': no screen-level scroll');
     assert.deepEqual(errors, [], width + ': no uncaught page errors');
     console.log('E3 browser PASS', width + '×' + height);
     await page.close();

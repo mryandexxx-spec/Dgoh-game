@@ -2,7 +2,7 @@
 import '../views/squad.js'; // порядок исполнения
 import { renderNotes } from '../notifications.js';
 import { fxText } from '../fx-text.js';
-import { itemSourceRows, set_INFO_ON_CLOSE, set_INFO_BACK, set_infoKey } from './info.js';
+import { itemSourceRows, set_INFO_ON_CLOSE, set_INFO_BACK, set_infoKey, openInfo } from './info.js';
 import { recipeFor, craftRequirements } from '../../logic/gear-crafting.js';
 import { gearBonus } from '../../data/gear-bonuses.js';
 import { heroHold } from '../../render3d/scenes/hero.js';
@@ -72,6 +72,7 @@ function openItem(cid, k, partId = null) {
     { sol: S.solari, pl: S.plast }, S.gearOwned || {}), part = partId ? recipe.parts?.find(x => x.id === partId) : null;
   const top = !!$('#overlay .csheet'), host = top ? '#overlay2' : '#overlay';
   if (top) { set_infoKey(null); heroHold(true); set_INFO_ON_CLOSE(() => heroHold(false)); }
+  if(openInfo.renderFindGear?.(cid,k,partId,host))return;
   const haveFrag = S.inv[it.id] || 0, complete = S.gearOwned?.[it.id] || 0;
   const pieces = (S.gearParts || {});
   const requirements = part
@@ -101,7 +102,7 @@ function openItem(cid, k, partId = null) {
   document.querySelectorAll(host + ' canvas[data-scene]').forEach(sceneThumb);
 }
 
-function closeOverlay() { DETAIL_BACK = null; $('#overlay').innerHTML = ''; if (typeof renderNotes === 'function') setTimeout(renderNotes, 0); }
+function closeOverlay() { openInfo.resetFind?.(); DETAIL_BACK = null; $('#overlay').innerHTML = ''; if (typeof renderNotes === 'function') setTimeout(renderNotes, 0); }
 
 function set_DETAIL_BACK(v) { return DETAIL_BACK = v; }
 function set_SQ_LP(v) { return SQ_LP = v; }

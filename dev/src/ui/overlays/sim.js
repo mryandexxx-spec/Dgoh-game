@@ -27,7 +27,8 @@ function refreshAll() {
   render();
   const it2 = !!$('#overlay2 .isheet');   // v73: окно предмета слоем над карточкой
   if ($('#overlay .csheet') && detailCid) openDetail(detailCid);
-  if (($('#overlay .isheet') || it2) && itemCtx) openItem(itemCtx.cid, itemCtx.k, itemCtx.partId); else if (infoKey) openInfo(infoKey, true);
+  if (infoKey && $('#overlay2 .find-r6.infosheet')) openInfo(infoKey,true);
+  else if (($('#overlay .isheet') || it2) && itemCtx) openItem(itemCtx.cid, itemCtx.k, itemCtx.partId); else if (infoKey) openInfo(infoKey, true);
 }
 function crefillN() { return S.crefills.d === todayKey() ? S.crefills.n : 0; }
 function crefillCost() { return refillPrice(crefillN()); }
@@ -84,6 +85,11 @@ function simFocus(key, context, r) {
         breadcrumb:CH[context.cid]?.sn + ' → Снаряжение → ' + part.name,
         icon:itemIcon(item,36),gained:r.fr[frag]||0,owned,need,legacy,
         remaining:Math.max(0,need-owned-legacy)};
+    }
+    const selected=openInfo.findSelection?.();
+    if(selected?.kind==='fragment'&&selected.id===item.id&&!recipe?.parts){
+      const owned=S.inv[item.id]||0,need=recipe.materials[0].count;
+      return {kind:'fragment',key:item.id,name:item.n,icon:itemIcon(item,36),breadcrumb:'Фрагменты предмета',gained:r.fr[item.id]||0,owned,need,legacy:0,remaining:Math.max(0,need-owned)};
     }
     const owned = S.gearOwned?.[item.id] || 0;
     return {kind:'gear',key:'gear:' + item.id,name:item.n,icon:itemIcon(item,36),
@@ -173,8 +179,10 @@ function doXSim(spec) {
   refreshAll();
   if (context?.partId) openItem(context.cid,context.k,context.partId);
   const more=enGet(en)>=cost;
+  const receipt={mission:nodeTitle(i),spent:amt(en,cost),focus,tiles:simulationTiles(r,focus?.key)};
+  if(openInfo.findSimReceipt?.(`Симуляция ×${kk}`,receipt,spec,more))return;
   rewardWin(`Симуляция ×${kk}`,r.lines,{
-    sim:{mission:nodeTitle(i),spent:amt(en,cost),focus,tiles:simulationTiles(r,focus?.key)},
+    sim:receipt,
     ok:'Готово',btns:`<button class="btn go ${more?'':'lack'}" data-isim="${spec}" ${more?'':'disabled'}>Ещё ×${kk}<small>${amt(en,cost)}</small></button>`
   });
 }
