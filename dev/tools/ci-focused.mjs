@@ -47,10 +47,10 @@ export const CONTENT_CASES = ['tests/arch01c2a-energy.mjs','tests/arch01c2b-node
 const ARTIFACTS = ['dist/pwa/index.html','dist/artifact.html'];
 
 export function commandsFor(plan) {
-  if(!plan || plan.mode!=='focused' || plan.scope!=='focused')throw Error('Not a focused CI plan');
+  if(!plan || !['focused','release'].includes(plan.mode) || plan.scope!=='focused')throw Error('Not a focused CI plan');
   validatePlan(plan);
   const expected=classify(plan.paths,{focused:true});
-  if(expected.scope!=='focused' || JSON.stringify(expected.groups)!==JSON.stringify(plan.groups) ||
+  if(expected.scope!=='focused' || (plan.mode==='focused' && JSON.stringify(expected.groups)!==JSON.stringify(plan.groups)) ||
      JSON.stringify(systemsForPaths(plan.paths))!==JSON.stringify(plan.systems))
     throw Error('Focused plan differs from actual path policy');
   const commands=[];
@@ -61,6 +61,15 @@ export function commandsFor(plan) {
   // A short real compiled startup is mandatory even for CI-only source changes.
   for(const artifact of ARTIFACTS)
     add('tests/ci/arch02c-b3-b1c-b3-mandatory-boot-acceptance.mjs',[artifact]);
+  // A version-only rebuild has immutable inherited behavior coverage checked
+  // by validatePlan above. Boot BOTH fresh artifacts; golden and PWA remain
+  // required by the release plan. Never interpret reuse as a fresh build.
+  if(plan.mode==='release'){
+    if(plan.proof?.exact!==false || !/^[a-f0-9]{64}$/.test(plan.proof.fingerprint||'') ||
+       plan.proof.fingerprint===plan.fingerprint)
+      throw Error('Invalid version-only rebuild proof');
+    return commands;
+  }
   for(const system of plan.systems) {
     if(!Object.prototype.hasOwnProperty.call(CASES,system))throw Error('No test contract for '+system);
     for(const test of CASES[system])for(const artifact of ARTIFACTS)
@@ -164,7 +173,7 @@ export function commandsFor(plan) {
 }
 export function runFocused(plan, runner=(file,args)=>execFileSync(process.execPath,[file,...args],{stdio:'inherit',env:process.env})) {
   const commands=commandsFor(plan);
-  console.log('Focused systems:',plan.systems.join(', '),'—',commands.length,'compiled checks; no full regression');
+  console.log('Focused systems:',plan.systems.join(', '),'—',commands.length,'compiled checks; mode:',plan.mode,'; no full regression');
   for(const [file,args] of commands)runner(file,args);
   return commands.length;
 }

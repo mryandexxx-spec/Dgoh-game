@@ -77,6 +77,18 @@ assert.deepEqual(run,commands);
 for(const patch of [{systems:['ui']},{paths:['unknown']},{groups:['build']},{coverage:['build']}])
   assert.throws(()=>commandsFor({...storage,...patch}));
 assert.throws(()=>commandsFor(classify(['dev/src/ui/common.js'])));
+ // A release-only rebuild can inherit complete immutable behavior coverage
+ // while scope remains focused. It must still boot both newly built formats.
+ const releaseBase=focus(['dev/src/ui/common.js','dev/version.json']);
+ const behavior='a'.repeat(64),fingerprint='b'.repeat(64);
+ const releasePlan={...releaseBase,mode:'release',groups:['build','golden','pwa'],behavior,fingerprint,
+  proof:{run_id:123,behavior,fingerprint:'c'.repeat(64),coverage:releaseBase.coverage,artifact_id:456,artifact_digest:'sha256:'+'d'.repeat(64),exact:false}};
+ const releaseCommands=commandsFor(releasePlan);
+ assert.deepEqual(releaseCommands,['dist/pwa/index.html','dist/artifact.html'].map(a=>['tests/ci/arch02c-b3-b1c-b3-mandatory-boot-acceptance.mjs',[a]]));
+ assert.ok(commandsFor(releaseBase).length>releaseCommands.length);
+ for(const patch of [{proof:undefined},{proof:{...releasePlan.proof,behavior:'e'.repeat(64)}},{proof:{...releasePlan.proof,coverage:['build']}},{proof:{...releasePlan.proof,exact:true}},{proof:{...releasePlan.proof,fingerprint}},{groups:['build']},{systems:['ci']},{coverage:['build']},{mode:'reuse'}])
+  assert.throws(()=>commandsFor({...releasePlan,...patch}));
+
 
 function needs(plan){
  return {plan:{result:'success',outputs:{decision:JSON.stringify(plan)}},
@@ -84,6 +96,9 @@ function needs(plan){
  ...Object.fromEntries(JOBS.map(k=>[k,{result:plan.groups.includes(k)?'success':'skipped'}]))};
 }
 assert.equal(checkGate(needs(storage)).mode,'focused');
+assert.equal(checkGate(needs(releasePlan)).mode,'release');
+const badRelease=needs(releasePlan);badRelease.pwa.result='skipped';
+assert.throws(()=>checkGate(badRelease),/pwa/);
 const bad=needs(storage);bad.golden.result='skipped';
 assert.throws(()=>checkGate(bad),/golden/);
 const skipped=needs(mixed);skipped['three-d'].result='skipped';
