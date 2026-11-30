@@ -56,16 +56,22 @@ try {
     const s = (0,eval)('start.writerLifecycle()');
     return s.armed && !s.blocked && s.writer.status==='owned';
   }, { timeout:30000, polling:100 });
-  // Normal boot opens the daily calendar; remove this unrelated modal via
-  // the existing closeInfo API before testing actual battle touch targets.
-  // (In a 390px SwiftShader viewport, Puppeteer's click on a scrolled
-  // calendar button is not a reliable test of the squad entry route.)
-  await page.evaluate(() => closeInfo(true));
-  await page.waitForFunction(() => !document.querySelector('#overlay2 .calsheet'), { timeout:5000 });
+  // Boot can schedule the login calendar while loadB3 is awaiting assets.
+  // Navigate before that await, so the boot callback's lobby-only guard
+  // cannot open a new calendar. Close any already mounted calendar after
+  // loading as well. Use the actual overlay, not the retired .calsheet.
   await page.evaluate(async () => {
+    closeInfo(true); S.skipDlg = true; set_view('camp'); render();
     if (!await loadB3()) throw Error('Babylon WebGL unavailable');
-    S.skipDlg = true; set_view('camp'); render(); openSquadSel('camp', 0);
+    closeInfo(true); openSquadSel('camp', 0);
   });
+  const squadReady=async()=>page.waitForFunction(()=>{
+    const b=document.querySelector('[data-sqgo]:not([disabled])');
+    if(!b||document.querySelector('#overlay2')?.children.length)return false;
+    const r=b.getBoundingClientRect();
+    return r.width>0&&r.height>0&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+  },{timeout:15000});
+  await squadReady();
   console.log('INITIAL',JSON.stringify(await detail()));
   await click('[data-sqgo]:not([disabled])');
   console.log('FIRST CLICK',JSON.stringify(await detail()));
@@ -91,6 +97,7 @@ try {
   assert.equal(afterExit.battle,false,'stale battle must not block re-entry');
   assert.equal(afterExit.status,'owned','writer must survive settings/retreat');
   await page.evaluate(() => { openSquadSel('camp', 0); });
+  await squadReady();
   await click('[data-sqgo]:not([disabled])');
   await page.waitForFunction(() => !!BT?.B && !BT.done && !!document.querySelector('#battle'), {timeout:20000});
   const resumed = await detail();
