@@ -1,5 +1,6 @@
 // LEGEND-05B: native shared catalogue/dossier. Read-only projections, no battle/reward authority.
 import './raid.js';
+import { registerRosterLegendGoal } from './squad.js';
 import { prog } from '../../logic/progress.js';
 import { S } from '../../core/state.js';
 import { ROMAN, CRY_JOURNEY } from '../../logic/economy.js';
@@ -48,6 +49,7 @@ function legendNeed(model,r,i,scope){
  return Math.min(r.relic,[2,3,4,5][i]);
 }
 function legendGood(p,r,relic=r.relic){return !!p&&p.stars>=r.stars&&p.gear>=r.gear&&(p.relic||0)>=relic;}
+registerRosterLegendGoal(()=>{const id=legendGoal();if(!id||!S?.roster)return null;const m=id==='muaddib'?legendMuadModel():legendBaronRead?.(S);if(!m)return null;return {id,name:legendNames[id],missing:new Set(m.requirements.filter(r=>!legendGood(S.roster[r.id],r)).map(r=>r.id))};});
 function legendVars(id){
  const theme=heroThemeUrl(id==='muaddib'?'frem':'hark');
  return '--lg-theme:url("'+theme+'");'+['844','667'].flatMap(size=>['normal','pressed','disabled'].map(state=>'--lg-c'+size+state+':url("'+assetUrl('ui/shop/c3-'+size+'-'+state+'.png')+'")')).join(';');

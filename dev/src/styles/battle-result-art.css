@@ -148,3 +148,29 @@
  #battle .br-result .br-rewards.br-single .br-grid .rwa>.itm,#battle .br-result .br-rewards.br-single .br-grid .rwa>.pt{max-height:100%;max-width:100%}
  #battle .br-result .br-rewards.br-single>ul,#battle .br-result .br-rewards.br-single>p,#battle .br-result .br-rewards.br-single>.acclv{flex:none;font-size:11px;line-height:1.15;margin:0}
 }
+
+/* LEGEND: exclusive, post-settlement seven-star ceremony; shared HeroStage, no extra WebGL context. */
+#battle .br-result .lg-unlock{position:absolute;inset:0;display:grid;grid-template-columns:minmax(0,1.14fr) minmax(0,1fr);background:#201c16;overflow:hidden;padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));gap:10px}
+.lg-unlock-world{min-width:0;min-height:0;position:relative;background:var(--lg-unlock-theme) center/cover no-repeat,#332c22;border:1px solid #9a8058;overflow:hidden;isolation:isolate}
+.lg-unlock-model{position:absolute;inset:0;min-width:0;min-height:0}
+.lg-unlock-model canvas{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;z-index:1}
+.lg-unlock-fallback{position:absolute;inset:4% 12%;display:flex;align-items:center;justify-content:center}
+.lg-unlock-fallback svg{width:100%;height:100%;object-fit:contain}
+.lg-unlock-model:has(canvas) .lg-unlock-fallback{visibility:hidden}
+.lg-unlock-world:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,#100c0833,transparent 28%,transparent 78%,#100c0866);pointer-events:none;z-index:2}
+.lg-unlock-copy{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:0;min-width:0;text-align:center;padding:8px 4px;gap:12px;background:radial-gradient(ellipse at 50% 42%,#6a503044,transparent 70%)}
+.lg-unlock-copy p{font:650 12px/1.1 'Dune Inter',Arial,sans-serif;letter-spacing:2px;color:#d4be92;margin:0}
+.lg-unlock-copy h2{font:500 clamp(26px,4.4vw,40px)/1.04 Georgia,serif;color:#f5e4bd;text-shadow:0 4px 12px #100d08;margin:0;animation:lg-unlock-name .7s ease 2.45s both}
+.lg-unlock-stars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));width:100%;gap:3px;align-items:center;max-width:330px}
+.lg-unlock-stars i{aspect-ratio:1;background:var(--br-star) center/contain no-repeat;filter:drop-shadow(0 3px 4px #0009);animation:lg-unlock-star .55s cubic-bezier(.15,.72,.23,1) var(--lg-star-delay) both}
+.lg-unlock-rank{color:#d8c49d;font-size:12px;animation:lg-unlock-name .6s 2.45s both}
+.lg-unlock-actions{display:grid;grid-template-columns:minmax(0,.76fr) minmax(0,1fr);width:100%;gap:6px;margin-top:8px}
+#battle .lg-unlock-actions button{min-height:44px;min-width:0;padding:0 8px;font:650 12px/1.15 'Dune Inter',Arial,sans-serif;color:#f1dfbf;border:1px solid #a48b61;background:linear-gradient(#403629,#252019);border-radius:3px;touch-action:manipulation}
+#battle .lg-unlock-actions .lg-unlock-open{background:var(--br-primary) center/100% 100% no-repeat,#c2a371;color:#231b12;border:0}
+.lg-unlock-world{animation:lg-unlock-world .55s ease both}
+@keyframes lg-unlock-star{0%{opacity:.15;transform:scale(.7);filter:grayscale(1) brightness(.5)}60%{opacity:1;transform:scale(1.16);filter:brightness(1.55)}100%{opacity:1;transform:scale(1);filter:drop-shadow(0 3px 4px #0009)}}
+@keyframes lg-unlock-name{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes lg-unlock-world{from{opacity:0}to{opacity:1}}
+.lg-unlock-static :is(.lg-unlock-world,.lg-unlock-stars i,.lg-unlock-copy h2,.lg-unlock-rank){animation:none!important}
+@media(prefers-reduced-motion:reduce){.lg-unlock :is(.lg-unlock-world,.lg-unlock-stars i,.lg-unlock-copy h2,.lg-unlock-rank){animation:none!important}}
+@media(max-width:740px){#battle .br-result .lg-unlock{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:7px}.lg-unlock-copy{gap:9px}.lg-unlock-copy h2{font-size:clamp(23px,4.2vw,32px)}.lg-unlock-actions{gap:4px}.lg-unlock-actions button{font-size:11px}}

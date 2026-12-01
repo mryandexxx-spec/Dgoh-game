@@ -1058,6 +1058,7 @@ document.addEventListener('click', e => {
   if (d.speed) { BT.speed = BT.speedPref = BT.speed >= 4 ? 1 : BT.speed * 2; renderBattle(); return; }
   if (d.quit) { clearTimeout(BT.timer); BT.B.over = 'B'; return finish(); }
   if (d.again) { leaveBattle(); return startBattle(+d.again); }
+  if(d.lgUnlockOpen){const id=d.lgUnlockOpen;if(BT?.done&&BT.legendUnlock===id&&['muaddib','baron_legend'].includes(id)&&prog(id)?.stars===7){leaveBattle();set_view('squad');render();openDetail(id);}return;}
   if (d.leave === 'lobby') { leaveBattle(); set_view('lobby'); return render(); }
   if (d.tocamp !== undefined || d.cnext !== undefined) {
     const i = +(d.cnext ?? d.tocamp), n = NODES[i], nx = d.cnext !== undefined ? i : (NODES[i + 1] && NODES[i + 1].camp === n.camp && nodeOpen(i + 1) ? i + 1 : (campNodes(n.camp).find(j => nodeOpen(j) && !S.cleared[j]) ?? i));

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 export default async function expedition({page,width,height,shots,run,click,scrollTap}) {
     // GLOBAL-05: navigation and actual map canvas, not mock screenshots.
+    const locationFormat=await page.evaluate(()=>location.pathname.split('/').pop());
     const expeditionShot=async(label,selector)=>{
       await page.waitForSelector(selector,{visible:true,timeout:15000});
       await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))});
@@ -98,6 +99,7 @@ export default async function expedition({page,width,height,shots,run,click,scro
     await expeditionShot('raid','#view[data-gfx-view="raid"]');
     await run("set_view('legend');render()");
     await expeditionShot('legend','#view[data-gfx-view="legend"]');
+    if(locationFormat==='index.html')console.log('LEGEND_FRAME '+width+' catalog '+await page.screenshot({type:'jpeg',quality:62,encoding:'base64'}));
     await scrollTap('[data-v="baron_journey"]');
     await expeditionShot('baron','.bh9journey');
     const legendReal=async(id)=>{
@@ -108,9 +110,12 @@ export default async function expedition({page,width,height,shots,run,click,scro
     };
     await legendReal('baron_legend');
     await expeditionShot('baron-real','.lg-model canvas');
+    const legendFrame=async label=>{if(locationFormat==='index.html'){const data=await page.screenshot({type:'jpeg',quality:62,encoding:'base64'});console.log('LEGEND_FRAME '+width+' '+label+' '+data);}};
+    await legendFrame('baron-dossier');
     await scrollTap('[data-lg-tab="requirements"]');
     assert.ok(await page.$('.lg-req-list .lg-req'));
     await expeditionShot('baron-requirements','.lg-req-list');
+    await legendFrame('baron-requirements');
     await scrollTap('[data-lg-tab="stages"]');
     await scrollTap('[data-bh9-stage="1"]');
     assert.equal(await page.$eval('[data-bh9-stage="1"]',e=>e.getAttribute('aria-pressed')),'true');
@@ -119,8 +124,18 @@ export default async function expedition({page,width,height,shots,run,click,scro
     await scrollTap('[data-lg-enter="muaddib"]');
     await legendReal('muaddib');
     await expeditionShot('muaddib-real','.lg-model canvas');
+    await legendFrame('muaddib-dossier');
     await scrollTap('[data-lg-track="muaddib"]');
     assert.equal(await page.$eval('[data-lg-track="muaddib"]',e=>e.getAttribute('aria-pressed')),'true');
+    const beforeGoal=await run('JSON.stringify(S.roster)');
+    const expectedGoal=await run('Object.entries(JREQ.muaddib).filter(([id,r])=>{const p=prog(id);return p.stars<7||p.gear<13||(p.relic||0)<r;}).map(([id])=>id).sort()');
+    await run("set_view('squad');render()");
+    assert.deepEqual(await page.$eval('.rgrid [data-hc]:has(.r-legend-goal)',es=>es.map(e=>e.dataset.hc).sort()),expectedGoal);
+    await click('.ros [data-rdd="f"]');await click('.ros [data-rstatus="goal"]');
+    assert.deepEqual(await page.$eval('.rgrid [data-hc]:not([hidden])',es=>es.map(e=>e.dataset.hc).sort()),expectedGoal);
+    await click('.ros [data-rdd="f"]');await click('.ros .rfilter-actions [data-rreset="1"]');
+    assert.equal(await run('JSON.stringify(S.roster)'),beforeGoal);
+    await run("set_view('legend');render()");
     await scrollTap('[data-lg-track="muaddib"]');
     await scrollTap('.lg-dossier [data-v="legend"]');
     await scrollTap('[data-v="story_events"]');

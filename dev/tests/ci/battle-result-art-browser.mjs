@@ -94,6 +94,34 @@ try {
    }
    assert.ok(await page.$('.br-refund'));
    await run("leaveBattle()");
+   for(const id of ['muaddib','baron_legend']){
+     await run(`(()=>{const id='${id}';if(id==='muaddib'){S.jKey=id;for(const [k,r] of Object.entries(JREQ.muaddib))Object.assign(prog(k),{stars:7,gear:13,relic:r,lvl:85,eq:Array(6).fill(true)});}else for(const r of BARON_BH9_ENCOUNTERS.requirements)Object.assign(prog(r.id),{stars:7,gear:13,relic:r.relic,lvl:85,eq:Array(6).fill(true)});S.journeys[id]={0:true,1:true,2:true,3:true};Object.assign(prog(id),{stars:0,shards:210});persist();set_view(id==='muaddib'?'legend':'baron_journey');render();})()`);
+     const launchFinal=async()=>{await run(`(()=>{if('${id}'==='baron_legend')return launchBaronLegend(4);const t=JOURNEYS.muaddib.tiers[4];return launch({mode:'journey',i:4,scene:JOURNEYS.muaddib.scenes[4],title:t.n,desert:t.desert,squad:JOURNEYS.muaddib.req.slice(0,4),scriptedMuaddib:true,enemy:jFoes('muaddib',4)});})()`);await page.waitForFunction(()=>!!BT?.B&&!BT.done,{timeout:60000});};
+     const winFinal=()=>run("(()=>{const b=BT.B;for(let i=0;i<3;i++){for(const u of b.units.filter(u=>u.side==='B'))u.alive=false;checkOver(b);if(b.over==='A')break;if(b.wavePending)advanceWave(b);}if(b.over!=='A')throw Error('final not won');finish();})()");
+     await launchFinal();await winFinal();
+     await page.waitForSelector('.lg-unlock',{visible:true,timeout:15000});
+     assert.equal(await run("prog('"+id+"').stars"),7);
+     assert.equal(await run("JSON.parse(localStorage.getItem('dune-goh-v1')).roster['"+id+"'].stars"),7,'ceremony only after durable unlock');
+     assert.equal(await page.$eval('.lg-unlock-stars i',es=>es.length),7);
+     if(gfx==='med'){
+       await page.waitForFunction(id=>HERO_STAGE?.def?.id===id&&HERO_STAGE.isCur()&&!!document.querySelector('.lg-unlock-model canvas')&&!HERO_STAGE.paused()&&HERO_STAGE.scene.isReady(),{timeout:60000},id);
+       assert.equal(await run('B3.EngineStore.Instances.filter(e=>!e.isDisposed).length'),1);
+       const delays=await page.$eval('.lg-unlock-stars i',es=>es.map(e=>e.getAnimations()[0]?.effect.getTiming().delay??parseFloat(e.style.getPropertyValue('--lg-star-delay'))));
+       assert.deepEqual(delays,Array.from({length:7},(_,i)=>450+i*310));
+       await page.evaluate(()=>{for(const a of document.querySelector('.lg-unlock').getAnimations({subtree:true}))if(Number.isFinite(a.effect?.getComputedTiming().endTime))a.finish();});
+     }else assert.ok(await page.$('.lg-unlock-static'));
+     await screenshot('legend-'+id);
+     if(path.basename(html)==='index.html')console.log('LEGEND_FRAME '+w+' unlock-'+id+' '+await page.screenshot({type:'jpeg',quality:62,encoding:'base64'}));
+     const action=await page.$eval('.lg-unlock-skip',e=>{const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return{x,y,hit:e.contains(document.elementFromPoint(x,y)),height:r.height};});
+     assert.ok(action.hit&&action.height>=44);await page.touchscreen.tap(action.x,action.y);
+     await page.waitForSelector('.br-result[data-phase="result"] [data-lg-unlock-open]:not([disabled])',{visible:true,timeout:10000});
+     const beforeReplay=await run("JSON.stringify([prog('"+id+"'),S.solari,S.cry,S.seal,S.wol,S.wring,S.acc,S.daily])");
+     await run("leaveBattle()");await launchFinal();await winFinal();
+     await page.waitForSelector('#battle .br-result');
+     assert.equal(await page.$('.lg-unlock'),null,'repeat cannot reveal a legend');
+     assert.equal(await run("JSON.stringify([prog('"+id+"'),S.solari,S.cry,S.seal,S.wol,S.wring,S.acc,S.daily])"),beforeReplay,'repeat cannot mint rewards or XP');
+     await skip();await run("leaveBattle()");
+   }
    // Render all remaining outcome presentations from committed-style receipts,
    // with no mutation of the writer, to cover small viewports and edge lists.
    for(const [label,mode,won,stars,raid] of [['one','camp',true,1,null],['two','conq',true,2,null],['trial','trial',true,3,null],['journey','journey',true,0,null],['raid','raid',false,0,{damage:124800,hp:322064,contribution:12.4,progress:.68,killed:false}],['boss','raid',true,0,{damage:124800,hp:0,contribution:12.4,progress:1,killed:true}],['ordinary-notes','camp',true,3,null],['many','camp',true,3,null]]){

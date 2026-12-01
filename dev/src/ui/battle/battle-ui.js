@@ -11,6 +11,7 @@ import { statInc } from '../../logic/stat-counters.js';
 import { trialFinish } from '../views/trials.js';
 import { WORM_BADGE } from '../hero-window.js';
 import { sleepStages } from '../../render3d/scenes/camp.js';
+import { mountHeroStage, HERO_STAGE, heroThemeUrl } from '../../render3d/scenes/hero.js';
 import { raidPct, raidReward } from '../views/raid.js';
 import { SQ, openSquadSel, set_SQ } from '../overlays/squad-select.js';
 import { closeInfo, openInfo, wormIco } from '../overlays/info.js';
@@ -729,7 +730,7 @@ function playBattleResultAudio(stars){
   }catch(e){stopBattleResultAudio();errLog('battle-result-sound',e);}
 }
 // R3.1 presentation is intentionally downstream of the verified settlement.
-function battleResultArt(el, html, btns, cfg, won, xpG, raidResult) {
+function battleResultArt(el, html, btns, cfg, won, xpG, raidResult, legendUnlock=null) {
   const source = document.createElement('div');
   source.innerHTML = html;
   const titleNode = source.querySelector('h3');
@@ -819,7 +820,7 @@ function battleResultArt(el, html, btns, cfg, won, xpG, raidResult) {
     cinema.hidden=true;box.hidden=false;el.dataset.phase='result';
     setTimeout(()=>{if(el.isConnected&&el.dataset.phase==='result')for(const button of readyButtons)button.disabled=false;},300);
   };
-  if(!low) {
+  if(!low && !legendUnlock) {
     box.hidden=true;cinema.hidden=false;el.dataset.phase='cinema';
     cinema.querySelector('.br-skip').addEventListener('click',e=>{e.stopPropagation();reveal();});
     cinema.addEventListener('click',reveal);
@@ -827,10 +828,33 @@ function battleResultArt(el, html, btns, cfg, won, xpG, raidResult) {
     if(stars)playBattleResultAudio(stars);
   }else stopBattleResultAudio();
 }
+// The only caller is downstream of the acknowledged writer settlement.
+function legendUnlockArt(el,id) {
+  if(!['muaddib','baron_legend'].includes(id)||prog(id)?.stars!==7||!BT?.done||BT.legendUnlock!==id)return;
+  const receipt=el.querySelector('.br-settlement');
+  if(!receipt)return;
+  const scene=document.createElement('section'), low=reduceMotion()||gfxLevel()==='low';
+  scene.className='lg-unlock'+(low?' lg-unlock-static':'');scene.dataset.legend=id;
+  scene.setAttribute('role','dialog');scene.setAttribute('aria-modal','true');scene.setAttribute('aria-label','Легенда получена');
+  const d=CH[id],theme=heroThemeUrl(id==='muaddib'?'frem':'hark');
+  if(theme)scene.style.setProperty('--lg-unlock-theme','url("'+theme+'")');
+  scene.innerHTML=`<div class="lg-unlock-world"><div class="lg-unlock-model"><div class="lg-unlock-fallback">${figureSVG(d,true)}</div></div></div><div class="lg-unlock-copy"><p>ЛЕГЕНДА ПОЛУЧЕНА</p><h2>${d.n}</h2><div class="lg-unlock-stars" role="img" aria-label="Семь звёзд">${Array.from({length:7},(_,i)=>`<i style="--lg-star-delay:${450+i*310}ms"></i>`).join('')}</div><span class="lg-unlock-rank">7★ · Новый герой вашего Дома</span><div class="lg-unlock-actions"><button class="lg-unlock-skip">К наградам ›</button><button class="lg-unlock-open" data-lg-unlock-open="${id}">Карточка героя</button></div></div>`;
+  const host=scene.querySelector('.lg-unlock-model');
+  const reveal=()=>{
+    if(!scene.isConnected)return;
+    try{if(HERO_STAGE?._el===host)HERO_STAGE.sleep({light:true});}catch(e){errLog('legend-stage-sleep',e);}
+    scene.remove();receipt.hidden=false;el.dataset.phase='result';
+    const buttons=[...receipt.querySelectorAll('button:not(:disabled)')];for(const b of buttons)b.disabled=true;
+    setTimeout(()=>{if(el.isConnected&&el.dataset.phase==='result')for(const b of buttons)b.disabled=false;},300);
+  };
+  scene.querySelector('.lg-unlock-skip').addEventListener('click',e=>{e.preventDefault();e.stopPropagation();reveal();});
+  receipt.hidden=true;el.dataset.phase='legend';el.appendChild(scene);
+  try{mountHeroStage(id,[],null,host);}catch(e){errLog('legend-stage',e);}
+}
 function finishLive() {
   if (!BT || BT.done) return false; BT.done = true; clearTimeout(BT.timer);
   const B = BT.B, won = B.over === 'A', cfg = BT.cfg;
-  let html, raidResult = null, journeyFirst = false, btns = `<button class="btn go" data-leave="1">Дальше</button>`;
+  let html, raidResult = null, journeyFirst = false, legendUnlock = null, btns = `<button class="btn go" data-leave="1">Дальше</button>`;
   if (won && !['trial','journey','baron_legend'].includes(cfg.mode)) statInc('wins');
   if (cfg.mode === 'trial') { if (won) statInc('wins'); ({ html, btns } = trialFinish(B, cfg, won)); }
   else if (cfg.mode === 'conq') ({ html, btns } = cqFinish(B, cfg, won));
@@ -864,7 +888,7 @@ function finishLive() {
     const result = won ? finishBaronBH9Battle(S, cfg.prepared) : { ok:false, reason:'battle' };
     if (!won) html = '<h3>Поражение</h3><ul><li>Прогресс восхождения сохранён, награды нет.</li></ul>';
     else if (result.ok) {
-      if (result.firstClear) { quest('journey'); statInc('wins'); }
+      if (result.firstClear) { quest('journey'); statInc('wins'); if(result.newlyUnlocked)legendUnlock='baron_legend'; }
       html = `<h3>Победа · Восхождение Барона</h3><ul><li>${result.firstClear ? '+'+amt('shard',result.shardsGranted,'shard:baron_legend')+' осколков Барона' : 'Повторная победа · без награды'}</li>${result.newlyUnlocked?'<li>Легенда разблокирована · 7★!</li>':''}</ul>`;
     } else html = `<h3>Победа</h3><ul><li>Награда не начислена: ${result.reason}</li></ul>`;
     btns = '<button class="btn go" data-leave="1">К восхождению</button>';
@@ -874,6 +898,7 @@ function finishLive() {
       const lines=[];
       journeyFirst=result.ok && result.firstClear;
       if(journeyFirst) {
+        if(result.newlyUnlocked)legendUnlock=lk;
         quest('journey'); statInc('wins'); S.cry+=CRY_JOURNEY; S.seal+=1;
         lines.push(`+${amt('cry',CRY_JOURNEY)} камней су`,`+${amt('seal',1)} Печать Ландсраада`);
         if(cfg.i===2||cfg.i===4){S.wol+=1;lines.push(`+${amt('wol',1)} Вода жизни!`);}
@@ -914,16 +939,19 @@ function finishLive() {
   // deferred request and account XP) before setting or showing result UI.
   if (loadSave.writer.state().gated &&
       !loadSave.writer.finishSettlement().ok) return false; el.className = 'result';
+  if(legendUnlock)btns='<button class="btn go" data-lg-unlock-open="'+legendUnlock+'">Карточка героя</button>'+btns;
   if (!won && !btns.includes('data-toroster')) btns += `<button class="btn" data-toroster="1">К персонажам<small>усилить отряд</small></button>`;
   el.className = 'result ' + (won ? 'won' : 'lost');
   el.innerHTML = `<div class="box" role="dialog" aria-modal="true"><div class="mousewrap">${MOUSE_SVG(!won)}</div>${html}<div class="acts" style="justify-content:center">${btns}</div></div>`;
   // A rendering fault must not turn a verified payout into a failed settlement.
   if(el.nodeType===1) {
-    try { battleResultArt(el,html,btns,cfg,won,xpG,raidResult); }
+    try { battleResultArt(el,html,btns,cfg,won,xpG,raidResult,legendUnlock); }
     catch(e) { clearTimeout(el.brTimer);stopBattleResultAudio();el.className='result '+(won?'won':'lost');el.removeAttribute('data-phase');el.removeAttribute('data-tone');el.innerHTML=`<div class="box" role="dialog" aria-modal="true"><div class="mousewrap">${MOUSE_SVG(!won)}</div>${html}<div class="acts" style="justify-content:center">${btns}</div></div>`;errLog('battle-result-art',e); }
   }
   const bt = $('#battle'); bt.classList.add('fin');   // фаза 7, шаг 7: пауза бесконечных анимаций под результатом (#battle пересоздаётся в launch)
   bt.appendChild(el);
+  // No presentation before commit; a visual fault cannot undo the awarded hero.
+  if(legendUnlock){BT.legendUnlock=legendUnlock;if(el.nodeType===1)try{legendUnlockArt(el,legendUnlock);}catch(e){el.querySelector('.lg-unlock')?.remove();const r=el.querySelector('.br-settlement');if(r)r.hidden=false;el.dataset.phase='result';errLog('legend-unlock-art',e);}}
   return true;
 }
 function leaveBattle() { const result=$('#battle .br-result');if(result?.brTimer)clearTimeout(result.brTimer);stopBattleResultAudio();battleMark(null); if (BT) clearTimeout(BT.timer); if (BT && BT.arena) BT.arena.dispose(); const pref = BT && { autoPref: BT.autoPref, speedPref: BT.speedPref }; set_BT(pref); closeOverlay(); render(); }
