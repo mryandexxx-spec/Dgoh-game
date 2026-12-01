@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { classify, validatePlan, systemsForPaths, RELEASE, directTestOnly, proofScopeKey } from './ci-policy.mjs';
+import { classify, validatePlan, systemsForPaths, RELEASE, directTestOnly, testOnlyNoRuntime, proofScopeKey } from './ci-policy.mjs';
 import { inputs, changedPaths, campaignRegistryOnly, git } from './ci-inputs.mjs';
 import { proveEventSelection } from './ci-event-proof.mjs';
 import { copyCandidate, verifyUiCopy } from './ci-ui-copy.mjs';
@@ -25,7 +25,7 @@ export async function planForEvent(eventName,event,head,cwd=process.cwd(),{looku
         const plan = {
           ...key, mode: 'reuse', scope: proof.scope,
           paths: [...proof.paths],
-          ...(proof.scope === 'focused' ? { systems: systemsForPaths(proof.paths), direct_test_only: directTestOnly(proof.paths) } : {}),
+          ...(proof.scope === 'focused' ? { systems: systemsForPaths(proof.paths), direct_test_only: directTestOnly(proof.paths), test_only_no_runtime: testOnlyNoRuntime(proof.paths) } : {}),
           ...(proof.art_event_proof===undefined?{}:{art_event_proof:proof.art_event_proof}),
           groups: ['build'],
           coverage: [...proof.coverage], proof,
@@ -67,7 +67,9 @@ export async function planForEvent(eventName,event,head,cwd=process.cwd(),{looku
   let proof;
   try { proof=await lookup({eventName,event,head,repo:env.GITHUB_REPOSITORY,runId:env.GITHUB_RUN_ID,token:env.GITHUB_TOKEN,...key,required:plan.groups,requiredScopeKey:proofScopeKey(plan.scope,plan.paths,plan.art_event_proof)}); }
   catch {plan.reason+='; proof unavailable, running selected checks';}
-  if(proof){
+  // A test-only receipt must never authorize a version-only rebuild without
+  // the release baseline. The scope key also distinguishes both routes.
+  if(proof && (!testOnlyNoRuntime(plan.paths)||proof.exact)){
     plan={...plan,proof,mode:proof.exact?'reuse':'release',groups:proof.exact?['build']:[...RELEASE],coverage:[...proof.coverage],reason:proof.exact?'Identical inputs: reuse verified build and coverage from run '+proof.run_id:'Only release version changed: rebuild + golden + PWA; inherit behavior checks from run '+proof.run_id};
   }
   return validatePlan(plan);

@@ -545,7 +545,7 @@ jobs:
         if: ${{ needs.plan.outputs.scope != 'economy' && needs.plan.outputs.scope != 'ui-copy' && needs.plan.outputs.scope != 'focused' }}
         run: npm test
       - name: CI-OPT-02 focused save-v1 Golden (PWA + HTML)
-        if: ${{ needs.plan.outputs.scope == 'economy' || needs.plan.outputs.scope == 'ui-copy' || needs.plan.outputs.scope == 'focused' }}
+        if: ${{ needs.plan.outputs.scope == 'economy' || needs.plan.outputs.scope == 'ui-copy' || (needs.plan.outputs.scope == 'focused' && (fromJSON(needs.plan.outputs.decision).test_only_no_runtime != true || needs.plan.outputs.mode == 'release')) }}
         run: |
           node tests/golden/saves.mjs dist/pwa/index.html
           node tests/golden/saves.mjs dist/artifact.html
@@ -610,6 +610,7 @@ jobs:
           chrome-version: stable
       - run: echo "CHROME_PATH=${{ steps.chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
       - name: Service worker installs even if optional 3D asset stalls
+        if: ${{ fromJSON(needs.plan.outputs.decision).test_only_no_runtime != true || needs.plan.outputs.mode == 'release' || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/sw-install-stall.mjs') }}
         run: node tests/sw-install-stall.mjs
       - name: Core model stalled on iPhone must not block 3D lobby
         if: ${{ (needs.plan.outputs.scope != 'economy' && needs.plan.outputs.scope != 'ui-copy' && needs.plan.outputs.scope != 'focused') || (needs.plan.outputs.scope == 'focused' && contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/core-model-stall.mjs')) }}
@@ -618,6 +619,7 @@ jobs:
         if: ${{ (needs.plan.outputs.scope != 'economy' && needs.plan.outputs.scope != 'ui-copy' && needs.plan.outputs.scope != 'focused') || (needs.plan.outputs.scope == 'focused' && contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/optional-model-boot.mjs')) }}
         run: node tests/smoke/optional-model-boot.mjs dist/pwa/index.html
       - name: PWA update and offline assets
+        if: ${{ fromJSON(needs.plan.outputs.decision).test_only_no_runtime != true || needs.plan.outputs.mode == 'release' || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/sw.mjs') }}
         run: node tests/smoke/sw.mjs .. dist/pwa
       # Validate this focused browser smoke during full CI as well, so a
       # changes-to-CI PR tests the runner before economy-only PRs use it.
@@ -627,7 +629,7 @@ jobs:
           node tests/ci/econ01-daily-dom-smoke.mjs dist/pwa/index.html
           node tests/ci/econ01-daily-dom-smoke.mjs dist/artifact.html
       - name: CI-OPT-02 UI-copy real Chromium display smoke (PWA + HTML)
-        if: ${{ needs.plan.outputs.scope == 'ui-copy' || needs.plan.outputs.scope == 'focused' || (github.event_name == 'pull_request' && contains(needs.plan.outputs.decision, 'dev/tests/ci/ui-copy-dom-smoke.mjs')) }}
+        if: ${{ needs.plan.outputs.scope == 'ui-copy' || (needs.plan.outputs.scope == 'focused' && (fromJSON(needs.plan.outputs.decision).test_only_no_runtime != true || needs.plan.outputs.mode == 'release')) || (github.event_name == 'pull_request' && contains(needs.plan.outputs.decision, 'dev/tests/ci/ui-copy-dom-smoke.mjs')) }}
         run: |
           node tests/ci/ui-copy-dom-smoke.mjs dist/pwa/index.html
           node tests/ci/ui-copy-dom-smoke.mjs dist/artifact.html
@@ -688,25 +690,25 @@ jobs:
         if: ${{ steps.ui-affected.outputs.recycler == 'true' }}
         run: node tests/smoke/memory-ix-dom.mjs dist/pwa/index.html
       - name: ARCH-01C5a-B1 real Conquest CELEB visible NOTES + save + DGM (cold/warm)
-        if: ${{ needs.plan.outputs.scope == 'full' || contains(needs.plan.outputs.decision, '"conquest"') }}
+        if: ${{ needs.plan.outputs.scope == 'full' || (fromJSON(needs.plan.outputs.decision).test_only_no_runtime != true && (contains(needs.plan.outputs.decision, '"conquest"'))) }}
         run: node tests/ci/arch01c5a-b1-real-lifecycle.mjs
       - name: ARCH-02C-B3-B1c-B3 REAL Chromium AUTOMATIC unflagged PWA startup
-        if: ${{ needs.plan.outputs.scope == 'full' || contains(needs.plan.outputs.decision, '"storage"') || contains(needs.plan.outputs.decision, '"pwa"') }}
+        if: ${{ needs.plan.outputs.scope == 'full' || (fromJSON(needs.plan.outputs.decision).test_only_no_runtime != true && (contains(needs.plan.outputs.decision, '"storage"') || contains(needs.plan.outputs.decision, '"pwa"'))) }}
         run: node tests/ci/arch02c-b3-b1c-b3-native-auto-chromium.mjs
       - name: ARCH-02C-B3-B1b REAL Chromium shared-origin multi-tab Web Locks (MANDATORY)
-        if: ${{ needs.plan.outputs.scope == 'full' || contains(needs.plan.outputs.decision, '"storage"') }}
+        if: ${{ needs.plan.outputs.scope == 'full' || (fromJSON(needs.plan.outputs.decision).test_only_no_runtime != true && (contains(needs.plan.outputs.decision, '"storage"'))) }}
         run: node tests/ci/arch02c-b3-b1b-real-multitab-chromium.mjs
       - name: ARCH-02C-B3-B2-A2 REAL Chromium protected import and user-confirmed recovery (MANDATORY)
-        if: ${{ needs.plan.outputs.scope == 'full' || contains(needs.plan.outputs.decision, '"storage"') }}
+        if: ${{ needs.plan.outputs.scope == 'full' || (fromJSON(needs.plan.outputs.decision).test_only_no_runtime != true && (contains(needs.plan.outputs.decision, '"storage"'))) }}
         run: node tests/ci/arch02c-b3-b2-a2-real-chromium.mjs
       - name: ARCH-02D-B4b1c REAL Chromium JSON download and native file import (PWA + standalone; NO RELEASE)
-        if: ${{ needs.plan.outputs.scope == 'full' || contains(needs.plan.outputs.decision, '"storage"') }}
+        if: ${{ needs.plan.outputs.scope == 'full' || (fromJSON(needs.plan.outputs.decision).test_only_no_runtime != true && (contains(needs.plan.outputs.decision, '"storage"'))) }}
         run: node tests/ci/arch02d-b4b1c-native-file-chromium.mjs
       - name: ARCH-02D-B4b1d REAL Chromium Conquest archive SHA-256 download and user-approved additive restore
-        if: ${{ needs.plan.outputs.scope == 'full' || contains(needs.plan.outputs.decision, '"storage"') || contains(needs.plan.outputs.decision, '"conquest"') }}
+        if: ${{ needs.plan.outputs.scope == 'full' || (fromJSON(needs.plan.outputs.decision).test_only_no_runtime != true && (contains(needs.plan.outputs.decision, '"storage"') || contains(needs.plan.outputs.decision, '"conquest"'))) }}
         run: node tests/ci/arch02d-b4b1d-native-archive-chromium.mjs
       - name: ARCH-02D-B4b1e REAL Chromium explicit oldest-week retention and native file restore
-        if: ${{ needs.plan.outputs.scope == 'full' || contains(needs.plan.outputs.decision, '"storage"') || contains(needs.plan.outputs.decision, '"conquest"') }}
+        if: ${{ needs.plan.outputs.scope == 'full' || (fromJSON(needs.plan.outputs.decision).test_only_no_runtime != true && (contains(needs.plan.outputs.decision, '"storage"') || contains(needs.plan.outputs.decision, '"conquest"'))) }}
         run: node tests/ci/arch02d-b4b1e-native-retention-chromium.mjs
       - name: E3 item/itempart DOM (affected items only)
         if: ${{ steps.ui-affected.outputs.item == 'true' }}
@@ -762,6 +764,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Package 10 B1 real panorama (844/667, MED/LOW, three zones)
+        if: ${{ fromJSON(needs.plan.outputs.decision).direct_test_only != true || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/pkg10-lobby.mjs') }}
         run: node tests/smoke/pkg10-lobby.mjs dist/pwa/index.html dist/pkg10-shots
       - name: Upload package 10 B1 panorama screenshots
         if: always()

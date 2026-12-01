@@ -350,7 +350,7 @@ const goldenSteps = scopeGolden.split(/\n      - /).slice(1);
 const goldenStep = label => goldenSteps.find(x=>x.includes('name: '+label+'\n'));
 const savesFocused=goldenStep('CI-OPT-02 focused save-v1 Golden (PWA + HTML)');
 assert.ok(savesFocused,'scoped economy save golden must exist');
-assert.match(savesFocused,/if: \$\{\{ needs\.plan\.outputs\.scope == 'economy' \|\| needs\.plan\.outputs\.scope == 'ui-copy' \|\| needs\.plan\.outputs\.scope == 'focused' \}\}/);
+assert.match(savesFocused,/scope == 'economy' \|\| needs\.plan\.outputs\.scope == 'ui-copy' \|\| \(needs\.plan\.outputs\.scope == 'focused' && \(fromJSON\(needs.plan.outputs.decision\).test_only_no_runtime != true \|\| needs\.plan\.outputs\.mode == 'release'\)\)/);
 for(const f of ['dist/pwa/index.html','dist/artifact.html'])
   assert.ok(savesFocused.includes('node tests/golden/saves.mjs '+f),'save v1 '+f+' required');
 const goldenFull=goldenStep('Golden full regression (200 battles, 41 screens, PWA + HTML)');

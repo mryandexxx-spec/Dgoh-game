@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { ART_CASES, artCasesForPaths, parseArtCases } from '../../tools/ci-art-scenarios.mjs';
 import fs from 'node:fs';
-import { classify, systemsForPaths, validatePlan, JOBS, uiBrowserCasesForPaths, uiHudAcceptanceForPaths, proofScopeKey } from '../../tools/ci-policy.mjs';
+import { classify, systemsForPaths, validatePlan, JOBS, uiBrowserCasesForPaths, uiHudAcceptanceForPaths, proofScopeKey, testOnlyNoRuntime, testGroups } from '../../tools/ci-policy.mjs';
 import { commandsFor, runFocused, CASES } from '../../tools/ci-focused.mjs';
 import { uiAffectedOutputs, uiAffected } from '../../tools/ci-ui-affected.mjs';
 import { checkGate } from '../../tools/ci-gate.mjs';
@@ -113,7 +113,7 @@ assert.doesNotMatch(fastTriggers,/pull_request:/);
 assert.match(workflow,/full_regression:/);
 assert.match(workflow,/node tools\/ci-focused\.mjs/);
 assert.match(workflow,/scope == 'focused' \|\| needs.plan.outputs.scope == 'ui-copy'|scope == 'ui-copy' \|\| needs.plan.outputs.scope == 'focused'/);
-assert.match(workflow,/scope == 'full' \|\| contains\(needs.plan.outputs.decision, '"storage"'\)/);
+assert.match(workflow,/scope == 'full' \|\| \(fromJSON\(needs.plan.outputs.decision\).test_only_no_runtime != true && \(contains\(needs.plan.outputs.decision, '"storage"'\)/);
 assert.match(workflow,/node tests\/smoke\/sw\.mjs \.\. dist\/pwa/);
 assert.match(workflow,/node dev\/tools\/ci-gate\.mjs/);
 assert.match(workflow,/node tools\/ci-artifact\.mjs rehearse/);
@@ -226,14 +226,14 @@ for(const name of ['gear-e3-dom','memory-ix-dom']) {
 // Historical direct-test paths used to lose their owning job after focused normalization.
 for(const [path,job] of [['dev/tests/smoke/campaign20.mjs','ui-campaign'],['dev/tests/smoke/campaign-lifecycle.mjs','campaign-lifecycle'],['dev/tests/smoke/duncan-meshy-webgl.mjs','ui-heroes'],['dev/tests/smoke/pkg8-layout.mjs','ui-arena'],['dev/tests/smoke/perf.mjs','perf'],['dev/tests/smoke/ab.mjs','arena-ab']]) {
  const direct=classify([path],{focused:true});
- assert.deepEqual(direct.groups,['build','golden','pwa',job],path+' must run only its actual owner plus baseline');
+ assert.deepEqual(direct.groups,['build','golden',job],path+' must run only its actual owner plus baseline');
  assert.equal(direct.direct_test_only,true);
  assert.equal(commandsFor(direct).length,2,'only compiled startup outside direct owner');
  assert.equal(checkGate(needs(direct)).scope,'focused');
  assert.throws(()=>validatePlan({...direct,direct_test_only:false}),/Forged/);
 }
 const directMixed=classify(['dev/tests/smoke/gear-e3-dom.mjs','dev/tests/smoke/perf.mjs'],{focused:true});
-assert.deepEqual(directMixed.groups,['build','golden','pwa','ui','perf']);
+assert.deepEqual(directMixed.groups,['build','golden','ui','perf']);
 assert.deepEqual(uiAffectedOutputs(directMixed),{gear:'true',recycler:'false',item:'false'});
 const sourceMixed=classify(['dev/tests/smoke/perf.mjs','dev/src/render3d/quality.js'],{focused:true});
 assert.equal(sourceMixed.direct_test_only,false);
@@ -353,4 +353,36 @@ console.log('PASS independent ART scenario contracts: exact owner, mixed union, 
  assert.ok(goldenJob.includes('Upload independently completed ART receipts')&&goldenJob.includes('dune-art-case-receipts-'));
  assert.ok(artCasesForPaths(['dev/tools/ci-art-receipts.mjs']).length===ART_CASES.length);
  console.log('PASS independent ART receipt key, both viewport markers, stale/foreign/partial/duplicate and transitive proof rejection');
+}
+
+// CI-OPT-D: positively isolated test edits are not runtime changes. Preserve
+// mandatory build/boot and exact test owners; a version bump restores baseline.
+{
+ const paths=['dev/tests/smoke/gear-e3-dom.mjs','dev/tests/smoke/memory-ix-dom.mjs','dev/tests/smoke/dom.mjs',
+  'dev/tests/smoke/battle-settings-reentry.mjs','dev/tests/smoke/pkg10-lobby.mjs','dev/tests/smoke/sw.mjs',
+  'dev/tests/sw-install-stall.mjs','dev/tests/smoke/core-model-stall.mjs','dev/tests/smoke/optional-model-boot.mjs'];
+ for(const file of paths){
+  const plan=classify([file],{focused:true}), owners=testGroups(file);
+  assert.equal(plan.test_only_no_runtime,true,file);
+  assert.deepEqual(plan.groups,JOBS.filter(j=>['build','golden',...owners].includes(j)),file);
+  assert.equal(checkGate(needs(plan)).scope,'focused');
+  for(const owner of owners){const bad=needs(plan);bad[owner].result='skipped';assert.throws(()=>checkGate(bad));}
+  assert.throws(()=>validatePlan({...plan,test_only_no_runtime:false}),/Forged/);
+  const shipping=classify([file,'dev/version.json'],{focused:true});
+  assert.equal(shipping.test_only_no_runtime,false);assert.ok(shipping.groups.includes('pwa'));
+  assert.notEqual(proofScopeKey('focused',[file]),proofScopeKey('focused',shipping.paths));
+ }
+ assert.deepEqual(uiAffectedOutputs(classify(['dev/tests/smoke/battle-settings-reentry.mjs'],{focused:true})),{gear:'false',recycler:'false',item:'false'});
+ assert.deepEqual(uiAffectedOutputs(classify(['dev/tests/smoke/gear-e3-dom.mjs','dev/tests/smoke/sw.mjs'],{focused:true})),{gear:'true',recycler:'false',item:'false'});
+ const art=classify(['dev/tests/ci/shop-art/combat.mjs'],{focused:true});
+ assert.equal(art.test_only_no_runtime,true);assert.deepEqual(art.groups,['build','golden']);
+ assert.equal(commandsFor(art).filter(([f])=>f.endsWith('shop-art-browser.mjs')).length,2);
+ for(const file of ['dev/version.json','dev/tools/build.mjs','dev/tests/lib/serve.mjs','dev/tests/fixtures/saves/03-late.json','dev/tests/ci/shop-art-browser.mjs','dev/src/ui/events.js'])
+  assert.equal(testOnlyNoRuntime([paths[0],file]),false,file);
+ assert.equal(testOnlyNoRuntime([paths[0],'dev/tests/ci/shop-art/combat.mjs']),false);
+ const campaign=workflow.split('\n  ui-campaign:\n')[1].split('\n  campaign-lifecycle:\n')[0];
+ assert.match(campaign,/direct_test_only != true \|\| contains\(fromJSON\(needs.plan.outputs.decision\).paths, 'dev\/tests\/smoke\/pkg10-lobby.mjs'\)/);
+ for(const file of ['dev/tests/sw-install-stall.mjs','dev/tests/smoke/sw.mjs'])assert.ok(pwaJob.includes("test_only_no_runtime != true || needs.plan.outputs.mode == 'release' || contains(fromJSON(needs.plan.outputs.decision).paths, '"+file+"')"));
+ assert.ok(goldenJob.includes("test_only_no_runtime != true || needs.plan.outputs.mode == 'release'"));
+ console.log('PASS isolated test-only runtime baseline exclusions, exact owners, version and mixed-diff rejection');
 }
