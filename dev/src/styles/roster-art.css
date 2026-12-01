@@ -43,7 +43,7 @@ body:has(#view > .roster-art)>.toast{pointer-events:none}
 .roster-art .hpt .ring{position:absolute;inset:auto;left:50%;top:46%;transform:translate(-50%,-50%);width:var(--r5-s);height:var(--r5-s);border:0;border-radius:0;background:var(--r5-frame) center/100% 100% no-repeat;box-shadow:none;filter:drop-shadow(0 3px 2px #000b)}
 .roster-art .hpt .rim{inset:auto;left:50%;top:46%;transform:translate(-50%,-50%);width:calc(var(--r5-s)*.67);height:calc(var(--r5-s)*.67);border:1.4px solid var(--rim);border-radius:50%;box-shadow:0 0 0 2.8px var(--side);background:#25251e;overflow:hidden}
 .roster-art .hpt .rim>:is(svg,img){display:block;width:100%;height:100%;object-fit:cover}.roster-art .hpt .rim::after{display:none}
-.roster-art .hpt[class*="dp-"]::before{inset:auto;left:50%;top:46%;transform:translate(-50%,-50%);width:calc(var(--r5-s)*.67 + 6px);height:calc(var(--r5-s)*.67 + 6px);border:2px solid var(--dp-color);box-shadow:0 0 5px 2px var(--dp-glow);z-index:3}
+.roster-art .hpt[class*="dp-"]::before{inset:auto;left:50%;top:46%;transform:translate(-50%,-50%);width:calc(var(--r5-s)*.67 + 6px);height:calc(var(--r5-s)*.67 + 6px);border:1.5px solid var(--dp-color);box-shadow:none;z-index:3}
 .roster-art .hpt.legend::after{inset:auto;left:50%;top:46%;transform:translate(-50%,-50%);width:calc(var(--r5-s) + 6px);height:calc(var(--r5-s) + 6px);border:0;border-radius:0;box-shadow:none;background:var(--r5-legend) center/100% 100% no-repeat;pointer-events:none;z-index:3}
 .roster-art .hpt.legend.locked::after{opacity:.55;box-shadow:none}.roster-art .hpt.locked .rim{filter:grayscale(1) brightness(.35);box-shadow:0 0 0 2px #51473a}.roster-art .hpt.locked .ring{opacity:.7;box-shadow:none}
 .roster-art .hpt .lock{inset:auto;left:50%;top:46%;width:32px;height:32px;transform:translate(-50%,-50%);z-index:4}.roster-art .hpt .lock svg{width:24px;height:24px}
@@ -76,3 +76,10 @@ body:has(.roster-art .rfilter-overlay:not([hidden]))>header.top{z-index:0;pointe
 /* R5.6: only the hero gallery scrolls; native vertical touch gestures, fixed HUD and filter bar. */
 .roster-art .rgrid:focus-visible{outline:2px solid #d7b57d;outline-offset:-2px}
 .roster-art .rgrid>button.hc{touch-action:pan-y}
+
+/* R3: only an unlocked hero with activated Other Memory receives this layer. */
+.roster-art .hpt.dp-light{--dp-color:#8ed4ff}
+.roster-art .hpt.dp-dark{--dp-color:#ff7464}
+.roster-art .hpt.dp-mach{--dp-color:#71d7d1}
+.roster-art .hpt[class*="dp-"] .ring{filter:brightness(.72) drop-shadow(0 3px 2px #000b)}
+.roster-art .hpt .r-dp-frame{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);width:var(--r5-s);height:var(--r5-s);overflow:visible;color:var(--dp-color);filter:drop-shadow(0 1px 1px #000);z-index:3;pointer-events:none}
