@@ -102,11 +102,11 @@ try {
      await page.waitForSelector('.lg-unlock',{visible:true,timeout:15000});
      assert.equal(await run("prog('"+id+"').stars"),7);
      assert.equal(await run("JSON.parse(localStorage.getItem('dune-goh-v1')).roster['"+id+"'].stars"),7,'ceremony only after durable unlock');
-     assert.equal(await page.$eval('.lg-unlock-stars i',es=>es.length),7);
+     assert.equal(await page.evaluate(()=>document.querySelectorAll('.lg-unlock-stars i').length),7);
      if(gfx==='med'){
        await page.waitForFunction(id=>HERO_STAGE?.def?.id===id&&HERO_STAGE.isCur()&&!!document.querySelector('.lg-unlock-model canvas')&&!HERO_STAGE.paused()&&HERO_STAGE.scene.isReady(),{timeout:60000},id);
        assert.equal(await run('B3.EngineStore.Instances.filter(e=>!e.isDisposed).length'),1);
-       const delays=await page.$eval('.lg-unlock-stars i',es=>es.map(e=>e.getAnimations()[0]?.effect.getTiming().delay??parseFloat(e.style.getPropertyValue('--lg-star-delay'))));
+       const delays=await page.evaluate(()=>Array.from(document.querySelectorAll('.lg-unlock-stars i'),e=>e.getAnimations()[0]?.effect.getTiming().delay??parseFloat(e.style.getPropertyValue('--lg-star-delay'))));
        assert.deepEqual(delays,Array.from({length:7},(_,i)=>450+i*310));
        await page.evaluate(()=>{for(const a of document.querySelector('.lg-unlock').getAnimations({subtree:true}))if(Number.isFinite(a.effect?.getComputedTiming().endTime))a.finish();});
      }else assert.ok(await page.$('.lg-unlock-static'));
