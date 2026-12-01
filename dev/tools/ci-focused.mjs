@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import { ART_CASES } from './ci-art-scenarios.mjs';
 import { EVENT_NODE_CASES, eventArtPaths } from './ci-event-policy.mjs';
 import { verifyEventPlan } from './ci-event-proof.mjs';
+import { runWithArtReceipts } from './ci-art-receipts.mjs';
 import { artCasesForPaths } from './ci-art-scenarios.mjs';
 import { classify, validatePlan, systemsForPaths, uiHudAcceptanceForPaths, directTestOnly } from './ci-policy.mjs';
 
@@ -201,5 +202,7 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
     const event=JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
     verifyEventPlan(plan,process.env.GITHUB_EVENT_NAME,event,process.env.GITHUB_SHA);
   }
-  runFocused(plan);
+  const commands=commandsFor(plan);
+  console.log('Focused systems:',plan.systems.join(', '),'—',commands.length,'compiled checks; mode:',plan.mode,'; no full regression');
+  await runWithArtReceipts(commands);
 }

@@ -556,7 +556,16 @@ jobs:
         if: ${{ needs.plan.outputs.scope == 'focused' && needs.plan.outputs.mode != 'reuse' }}
         env:
           CI_PLAN: ${{ needs.plan.outputs.decision }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: node tools/ci-focused.mjs
+      - name: Upload independently completed ART receipts
+        if: always() && needs.plan.outputs.scope == 'focused'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dune-art-case-receipts-${{ github.run_attempt }}
+          path: dev/ci-art-receipts/receipt.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload SHOP runtime visual evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -311,3 +311,46 @@ console.log('PASS independent ART scenario contracts: exact owner, mixed union, 
  assert.notEqual(proofScopeKey('focused',paths),proofScopeKey('focused',paths,EVENT_NODE_PROOF));
  console.log('PASS byte-exact semantic ART event proof, mixed union and receipt scope binding');
 }
+
+
+// Independent, non-transitive ART receipts: only the selected case's own
+// unchanged module + exact full runtime, shared harness, format and environment.
+{
+ const {caseTreeKey,artKey,expectedPasses,acceptCaseReceipt,isolatedModule}=await import('../../tools/ci-art-receipts.mjs');
+ const records=[...ART_CASES.map(id=>({name:'dev/tests/ci/shop-art/'+id+'.mjs',mode:'100644',blob:'a'.repeat(40)})),
+  {name:'dev/src/ui/events.js',mode:'100644',blob:'b'.repeat(40)},
+  {name:'dev/tests/ci/shop-art-browser.mjs',mode:'100644',blob:'c'.repeat(40)}];
+ const mutate=name=>records.map(r=>r.name===name?{...r,blob:'d'.repeat(40)}:r);
+ const tk=caseTreeKey(records,'shop'), build='b'.repeat(64), env={node:'22',chrome:'x',hour:'2026-11-30T23'};
+ const artifact='dist/pwa/index.html', key=artKey(tk,build,env,'shop',artifact), slot=JSON.stringify(['shop',artifact]);
+ assert.equal(caseTreeKey(mutate('dev/tests/ci/shop-art/archive.mjs'),'shop'),tk);
+ for(const p of ['dev/tests/ci/shop-art/shop.mjs','dev/src/ui/events.js','dev/tests/ci/shop-art-browser.mjs'])
+  assert.notEqual(caseTreeKey(mutate(p),'shop'),tk);
+ assert.notEqual(artKey(tk,'e'.repeat(64),env,'shop',artifact),key);
+ assert.notEqual(artKey(tk,build,{...env,hour:'2026-12-01T00'},'shop',artifact),key);
+ assert.notEqual(artKey(tk,build,env,'shop','dist/artifact.html'),key);
+ assert.ok(isolatedModule("import assert from 'node:assert/strict';export default async function shop(){assert.ok(true)}"));
+ for(const bad of ["import './archive.mjs';export default async function shop(){}","export default async function shop(){await import('./archive.mjs')}","export default async function shop(){process.env.X='x'}","console.log('side effect');export default async function shop(){}"])
+  assert.equal(isolatedModule(bad),false,bad);
+ const pass='PASS SHOP-ART index.html 844x390 shop 12ms\nPASS SHOP-ART index.html 667x375 shop 34ms\n';
+ expectedPasses(pass,'shop',artifact);
+ for(const bad of [pass.split('\n')[0],pass+pass,pass.replace('667x375','844x390'),pass.replace('shop 34','archive 34')])
+  assert.throws(()=>expectedPasses(bad,'shop',artifact),/Incomplete/);
+ const identity={repo:'owner/repo',pr:99,base:'a'.repeat(40),branch:'ci/task',run:20};
+ const self={workflow_id:5,path:'.github/workflows/validate-pwa.yml'};
+ const run={id:19,run_attempt:1,head_sha:'b'.repeat(40),status:'completed',conclusion:'failure',event:'pull_request',workflow_id:5,path:self.path,head_repository:{full_name:identity.repo},head_branch:identity.branch};
+ const entry={id:'shop',artifact,key,status:'fresh',reusable:true,viewports:['844x390','667x375']};
+ const receipt={schema:1,repository:identity.repo,run_id:19,attempt:1,head_sha:run.head_sha,source_sha:'c'.repeat(40),pr_number:99,base_sha:identity.base,entries:[entry]};
+ const keys=new Map([[slot,key]]);
+ assert.equal(acceptCaseReceipt(receipt,run,self,identity,keys,keys).size,1);
+ for(const patch of [{status:'inherited'},{reusable:false},{key:'f'.repeat(64)}])
+  assert.equal(acceptCaseReceipt({...receipt,entries:[{...entry,...patch}]},run,self,identity,keys,keys).size,0);
+ assert.equal(acceptCaseReceipt(receipt,run,self,identity,keys,new Map()).size,0);
+ for(const patch of [{attempt:2},{pr_number:100},{base_sha:'f'.repeat(40)},{entries:[entry,entry]},{entries:[{...entry,viewports:['844x390']}]}])
+  assert.throws(()=>acceptCaseReceipt({...receipt,...patch},run,self,identity,keys,keys));
+ for(const patch of [{conclusion:'cancelled'},{head_branch:'other'},{id:20},{workflow_id:6},{head_repository:{full_name:'fork/repo'}}])
+  assert.throws(()=>acceptCaseReceipt(receipt,{...run,...patch},self,identity,keys,keys));
+ assert.ok(goldenJob.includes('Upload independently completed ART receipts')&&goldenJob.includes('dune-art-case-receipts-'));
+ assert.ok(artCasesForPaths(['dev/tools/ci-art-receipts.mjs']).length===ART_CASES.length);
+ console.log('PASS independent ART receipt key, both viewport markers, stale/foreign/partial/duplicate and transitive proof rejection');
+}
