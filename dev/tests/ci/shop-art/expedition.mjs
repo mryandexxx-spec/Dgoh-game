@@ -99,19 +99,32 @@ export default async function expedition({page,width,height,shots,run,click,scro
     await expeditionShot('raid','#view[data-gfx-view="raid"]');
     await run("set_view('legend');render()");
     await expeditionShot('legend','#view[data-gfx-view="legend"]');
+    const catalogueArt=await page.evaluate(async()=>{const imgs=[...document.querySelectorAll('.lg-card-figure img')];return Promise.all(imgs.map(async img=>{try{await img.decode();return img.naturalWidth===416&&img.naturalHeight===352}catch{return false}}));});
+    assert.deepEqual(catalogueArt,[true,true],'both actual scene crops decode');
     if(locationFormat==='index.html')console.log('LEGEND_FRAME '+width+' catalog '+await page.screenshot({type:'jpeg',quality:62,encoding:'base64'}));
     await scrollTap('[data-v="baron_journey"]');
     await expeditionShot('baron','.bh9journey');
     const legendReal=async(id)=>{
       await page.waitForFunction(id=>{const host=document.querySelector('[data-lg-model="'+id+'"]');return !!(host&&host.querySelector('canvas')&&HERO_STAGE?.alive&&HERO_STAGE.def?.id===id&&HERO_STAGE.isCur()&&HERO_STAGE.scene.isReady());},{timeout:60000},id);
       assert.equal(await run('B3.EngineStore.Instances.filter(e=>!e.isDisposed).length'),1);
-      const fit=await page.evaluate(()=>[...document.querySelectorAll('.lg-head button,.lg-node,.lg-members button,.lg-actions button')].every(e=>{const r=e.getBoundingClientRect();return r.height>=43&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1;}));
-      assert.ok(fit,'Legend stage controls fit actual viewport');
+      await legendLayout();
+    };
+    const legendLayout=async()=>{
+      const fit=await page.evaluate(()=>{
+        const root=document.querySelector('.lg-root'),body=document.querySelector('.lg-stage-content');
+        const rect=e=>e.getBoundingClientRect(), within=(a,b)=>a.left>=b.left-1&&a.top>=b.top-1&&a.right<=b.right+1&&a.bottom<=b.bottom+1;
+        const rr=rect(root),r=rect(body),rows=[...body.children],boxes=rows.map(rect),chapter=body.querySelector('.lg-chapter'),team=body.querySelector('.lg-team'),reward=body.querySelector('.lg-rewards'),actions=body.querySelector('.lg-actions');
+        const controls=[...root.querySelectorAll('.lg-head button,.lg-tabs button,.lg-node,.lg-members button,.lg-actions button')];
+        return {root:root.scrollHeight<=root.clientHeight+1&&document.documentElement.scrollHeight<=innerHeight+1,rows:boxes.every(x=>within(x,r))&&boxes.slice(1).every((x,i)=>x.top>=boxes[i].bottom-1),text:[...chapter.children].every(e=>within(rect(e),rect(chapter)))&&chapter.scrollHeight<=chapter.clientHeight+1,team:[...team.querySelectorAll('.lg-team-label,.lg-members button,.lg-team-info')].every(e=>within(rect(e),rect(team))),reward:[...reward.children].every(e=>within(rect(e),rect(reward))),actions:[...actions.children].every(e=>within(rect(e),rect(actions))),controls:controls.every(e=>rect(e).height>=43&&within(rect(e),rr)),boxes:boxes.map(x=>[x.x,x.y,x.width,x.height])};
+      });
+      assert.ok(fit.root&&fit.rows&&fit.text&&fit.team&&fit.reward&&fit.actions&&fit.controls,'Legend stage geometry '+JSON.stringify(fit));
     };
     await legendReal('baron_legend');
     await expeditionShot('baron-real','.lg-model canvas');
     const legendFrame=async label=>{if(locationFormat==='index.html'){const data=await page.screenshot({type:'jpeg',quality:62,encoding:'base64'});console.log('LEGEND_FRAME '+width+' '+label+' '+data);}};
     await legendFrame('baron-dossier');
+    for(let i=0;i<5;i++){await scrollTap('[data-bh9-stage="'+i+'"]');await legendLayout();}
+    await scrollTap('[data-bh9-stage="0"]');
     await scrollTap('[data-lg-tab="requirements"]');
     assert.ok(await page.$('.lg-req-list .lg-req'));
     await expeditionShot('baron-requirements','.lg-req-list');
@@ -125,6 +138,8 @@ export default async function expedition({page,width,height,shots,run,click,scro
     await legendReal('muaddib');
     await expeditionShot('muaddib-real','.lg-model canvas');
     await legendFrame('muaddib-dossier');
+    for(let i=0;i<5;i++){await scrollTap('[data-lg-stage="'+i+'"]');await legendLayout();}
+    await legendFrame('muaddib-final');
     await scrollTap('[data-lg-track="muaddib"]');
     assert.equal(await page.$eval('[data-lg-track="muaddib"]',e=>e.getAttribute('aria-pressed')),'true');
     const beforeGoal=await run('JSON.stringify(S.roster)');

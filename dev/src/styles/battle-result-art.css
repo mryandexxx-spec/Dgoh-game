@@ -174,3 +174,6 @@
 .lg-unlock-static :is(.lg-unlock-world,.lg-unlock-stars i,.lg-unlock-copy h2,.lg-unlock-rank){animation:none!important}
 @media(prefers-reduced-motion:reduce){.lg-unlock :is(.lg-unlock-world,.lg-unlock-stars i,.lg-unlock-copy h2,.lg-unlock-rank){animation:none!important}}
 @media(max-width:740px){#battle .br-result .lg-unlock{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:7px}.lg-unlock-copy{gap:9px}.lg-unlock-copy h2{font-size:clamp(23px,4.2vw,32px)}.lg-unlock-actions{gap:4px}.lg-unlock-actions button{font-size:11px}}
+
+/* Real rendered fallback, never generic mannequin; compact ceremony fits both sizes. */
+.lg-unlock-fallback{inset:0}.lg-unlock-fallback img{display:block;width:100%;height:100%;object-fit:cover;object-position:center}.lg-unlock-copy{background:radial-gradient(ellipse at 50% 40%,#73533640,transparent 75%),linear-gradient(160deg,#30271e,#201d18 65%);border:1px solid #756044;padding-inline:10px}.lg-unlock-copy p{color:#e4cda2}.lg-unlock-stars{max-width:330px;gap:4px}.lg-unlock-actions{margin-top:12px}

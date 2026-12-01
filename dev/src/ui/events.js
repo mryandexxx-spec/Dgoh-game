@@ -836,6 +836,7 @@ document.addEventListener('click', e => {
   if (d.iclose !== undefined && (t.tagName === 'BUTTON' || e.target === t)) return closeInfo();
   if (d.goto) { closeInfo(true); if (BT && BT.B) leaveBattle(); closeOverlay(); set_view(d.goto); render(); return; }
   if (d.refill) return doRefill(d.refill);
+  if(d.lgMem && (view==='legend'||view==='baron_journey') && CH[d.lgMem] && prog(d.lgMem)?.stars){openDetail(d.lgMem);return hcMem(d.lgMem);}
   if (d.shfind) return openInfo('shard:' + d.shfind);
   if (d.bio) return openInfo('bio:' + d.bio);
   if (d.glopen) { const p = prog(d.glopen); if (!p.stars) return toast('Сначала откройте персонажа'); if (S.wol < 1) return hcFind('wol'); S.wol -= 1; p.gl = true; persist(); toast('Ультимативная способность открыта!'); render(); return openDetail(d.glopen); }

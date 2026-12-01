@@ -5,11 +5,10 @@ import { prog } from '../../logic/progress.js';
 import { S } from '../../core/state.js';
 import { ROMAN, CRY_JOURNEY } from '../../logic/economy.js';
 import { JK, JOURNEYS, JREQ, jReady, jRelic, jHeroOk } from '../../data/journeys.js';
-import { figureSVG, bakedFullPortraitUrl } from '../../render2d/figures.js';
+import { figureSVG } from '../../render2d/figures.js';
 import { CH } from '../../data/chars.js';
 import { ic } from '../../core/format.js';
 import { $ } from '../../core/dom.js';
-import { ptRound } from '../portrait.js';
 import { heroThemeUrl, mountHeroStage } from '../../render3d/scenes/hero.js';
 import { assetUrl } from '../../assets/models.js';
 
@@ -18,8 +17,8 @@ let legendBaronRead=null;
 function registerLegendBaron(read){legendBaronRead=read;}
 const legendEsc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const legendDescriptions={
- muaddib:['Уйдите от преследователей Харконненов в глубокую пустыню.','Выдержите испытание фрименов в сиетче Табр.','Противостойте силам, угрожающим пробуждению Муад’Диба.','Муад’Диб ведёт четырёх союзников против Харконненов.','Бросьте вызов Императору и его сардаукарам.'],
- baron_legend:['Создайте союз Харконненов и Бене Гессерит.','Добейтесь поддержки императорского двора.','Выдержите последствия предательства.','Сокрушите сопротивление в двух последовательных волнах.','Завершите восхождение Барона двумя решающими боями.']
+ muaddib:['Ускользните от Харконненов.','Пройдите испытание фрименов.','Защитите пробуждение Муад’Диба.','Возглавьте атаку на Харконненов.','Бросьте вызов Императору.'],
+ baron_legend:['Заключите опасный союз.','Заручитесь поддержкой двора.','Выдержите удар предателей.','Сломите сопротивление.','Завершите восхождение.']
 };
 const legendNames={muaddib:'Муад’Диб',baron_legend:'Барон Владимир'};
 const legendPath={muaddib:'Путь Муад’Диба',baron_legend:'Восхождение Барона'};
@@ -54,7 +53,7 @@ function legendVars(id){
  const theme=heroThemeUrl(id==='muaddib'?'frem':'hark');
  return '--lg-theme:url("'+theme+'");'+['844','667'].flatMap(size=>['normal','pressed','disabled'].map(state=>'--lg-c'+size+state+':url("'+assetUrl('ui/shop/c3-'+size+'-'+state+'.png')+'")')).join(';');
 }
-function legendPortrait(id,full=false){const url=full&&bakedFullPortraitUrl(id);return url?'<img src="'+legendEsc(url)+'" alt="" draggable="false">':figureSVG(CH[id],full);}
+function legendPortrait(id,full=false){const url=full&&assetUrl('ui/legend/'+id+'-showcase.jpg');return url?'<img src="'+legendEsc(url)+'" alt="" draggable="false">':figureSVG(CH[id],full);}
 function legendProgress(model,save){
  const total=model.requirements.length,ready=model.requirements.filter(r=>legendGood(save.roster[r.id],r)).length,done=model.stages.filter(s=>s.completed).length;
  return {total,ready,done,shards:model.owned?330:Math.min(330,model.hero.shards||0)};
@@ -62,7 +61,7 @@ function legendProgress(model,save){
 function legendCard(model,save){
  const id=model.id,p=legendProgress(model,save),open=model.owned,track=legendGoal()===id;
  const attr=id==='muaddib'?'data-lg-enter="muaddib"':'data-v="baron_journey"';
- return `<button class="lg-card ${id==='muaddib'?'lg-frem':'lg-hark'}" ${attr} style="${legendVars(id)}"><div class="lg-card-art"><span class="lg-kicker">${id==='muaddib'?'АРРАКИС · ФРИМЕНЫ':'ГИЕДИ ПРАЙМ · ХАРКОННЕНЫ'}</span><div class="lg-card-figure">${legendPortrait(id,true)}</div><span class="lg-card-status">${open?'Получен · 7★':'Закрыт · награда 7★'}${track?' · ◎ Цель':''}</span></div><div class="lg-card-info"><h2>${legendNames[id]}</h2><p>${legendPath[id]} · ${p.done}/5 испытаний</p><div class="lg-progress"><i style="width:${p.shards/330*100}%"></i></div><div class="lg-summary"><span>${p.shards}/330 осколков</span><span>${p.ready}/${p.total} героев готовы</span></div><span class="lg-primary">Открыть досье ›</span></div></button>`;
+ return `<button class="lg-card ${id==='muaddib'?'lg-frem':'lg-hark'}" ${attr} style="${legendVars(id)}"><div class="lg-card-art"><span class="lg-kicker">${id==='muaddib'?'АРРАКИС · ФРИМЕНЫ':'ГИЕДИ ПРАЙМ · ХАРКОННЕНЫ'}</span><div class="lg-card-figure">${legendPortrait(id,true)}</div><span class="lg-card-status">${open?'Получен · 7★':'Закрыт · награда 7★'}${track?' · ◎ Цель':''}</span></div><div class="lg-card-info"><h2>${legendNames[id]}</h2><p>${legendPath[id]} · ${p.done}/5 испытаний</p><div class="lg-progress"><i style="width:${p.shards/330*100}%"></i></div><div class="lg-summary"><span>${p.shards}/330 осколков</span><span>${open?'Легенда в ростере':p.ready+'/'+p.total+' героев готовы'}</span></div><span class="lg-primary">Открыть досье ›</span></div></button>`;
 }
 function legendCatalog(){
  const baron=legendBaronRead?.(S);
@@ -72,9 +71,9 @@ function legendReqHtml(model,save,i){
  const stage=model.stages[i], scope=LEGEND_UI.scope, fixed=model.id==='baron_legend';
  let req=model.requirements.filter(r=>scope==='final'||i===4||!fixed||stage.allies.includes(r.id)).map(r=>({...r,target:legendNeed(model,r,i,scope)}));
  req.sort((a,b)=>Number(legendGood(save.roster[a.id],a,a.target))-Number(legendGood(save.roster[b.id],b,b.target)));
- const item=r=>{const p=save.roster[r.id]||{stars:0,gear:1,relic:0,shards:0,lvl:1},ok=legendGood(p,r,r.target),attr=p.stars<7?'data-shfind="'+r.id+'"':'data-open="'+r.id+'"';
- return `<button class="lg-req ${ok?'lg-ready':'lg-missing'}" ${attr} title="${legendEsc(CH[r.id].n)}"><span class="lg-req-portrait">${ptRound(CH[r.id],p,{registry:true})}</span><span class="lg-req-text"><b>${legendEsc(CH[r.id].sn)}</b><span><i class="${p.stars<7?'lg-def':''}">${p.stars<7?(p.stars||0)+' → 7':'7'}★</i><i class="${p.gear<13?'lg-def':''}">${p.gear<13?(ROMAN[p.gear]||'I')+' → XIII':'XIII'}</i><i class="${(p.relic||0)<r.target?'lg-def':''}">ДП ${(p.relic||0)<r.target?(p.relic||0)+' → '+r.target:(p.relic||0)}</i></span></span><span class="lg-req-mark">${ok?'✓':'›'}</span></button>`;};
- return `<div class="lg-req-wrap"><div class="lg-scope"><button data-lg-scope="stage" aria-pressed="${scope==='stage'}">Испытание ${ROMAN[i+1]}</button><button data-lg-scope="final" aria-pressed="${scope==='final'}">Вся легенда</button></div><p class="lg-small">${scope==='final'||i===4?'Итоговые требования ко всем героям':fixed?'Только фиксированный отряд':'Выберите '+(i>=3?4:5)+' подготовленных героев'}</p><div class="lg-req-list roster-art">${req.map(item).join('')}</div></div>`;
+ const item=r=>{const p=save.roster[r.id]||{stars:0,gear:1,relic:0,shards:0,lvl:1},ok=legendGood(p,r,r.target),attr=p.stars<7?'data-shfind="'+r.id+'"':p.gear<13?'data-open="'+r.id+'"':(p.relic||0)<r.target?'data-lg-mem="'+r.id+'"':'data-open="'+r.id+'"';
+ return `<button class="lg-req ${ok?'lg-ready':'lg-missing'}" ${attr} title="${legendEsc(CH[r.id].n)}"><span class="lg-req-portrait">${figureSVG(CH[r.id])}</span><span class="lg-req-text"><b>${legendEsc(CH[r.id].sn)}</b><span><i class="${p.stars<7?'lg-def':''}">${p.stars<7?(p.stars||0)+' → 7':'7'}★</i><i class="${p.gear<13?'lg-def':''}">${p.gear<13?(ROMAN[p.gear]||'I')+' → XIII':'XIII'}</i><i class="${(p.relic||0)<r.target?'lg-def':''}">ДП ${(p.relic||0)<r.target?(p.relic||0)+' → '+r.target:(p.relic||0)}</i></span></span><span class="lg-req-mark">${ok?'✓':'›'}</span></button>`;};
+ return `<div class="lg-req-wrap"><div class="lg-scope"><button data-lg-scope="stage" aria-pressed="${scope==='stage'}">Испытание ${ROMAN[i+1]}</button><button data-lg-scope="final" aria-pressed="${scope==='final'}">Вся легенда</button></div><p class="lg-small">${scope==='final'||i===4?'Итоговые требования ко всем героям':fixed?'Только фиксированный отряд':'Выберите '+(i>=3?4:5)+' подготовленных героев'}</p><div class="lg-req-list">${req.map(item).join('')}</div></div>`;
 }
 function legendRewards(model,i){
  const st=model.stages[i],id=model.id;
@@ -85,9 +84,9 @@ function legendRewards(model,i){
 }
 function legendStageHtml(model,save,i){
  const id=model.id,st=model.stages[i],fixed=id==='baron_legend';
- const members=fixed?st.allies:[],readyCount=fixed?members.filter(x=>{const r=model.requirements.find(r=>r.id===x);return legendGood(save.roster[x],r,legendNeed(model,r,i,'stage'));}).length:model.requirements.filter(r=>jHeroOk('muaddib',r.id,i)).length;
+ const members=fixed?st.allies:[],readyCount=fixed?members.filter(x=>{const r=model.requirements.find(r=>r.id===x);return model.owned?!!save.roster[x]?.stars:legendGood(save.roster[x],r,legendNeed(model,r,i,'stage'));}).length:model.requirements.filter(r=>model.owned?!!save.roster[r.id]?.stars:jHeroOk('muaddib',r.id,i)).length;
  const attr=fixed?'data-bh9-start':'data-jgo';
- return `<div class="lg-stage-content"><div class="lg-chapter"><div class="lg-kicker">ИСПЫТАНИЕ ${ROMAN[i+1]} · ${st.waves} ${st.waves===1?'волна':'волны'}</div><h3>${legendEsc(st.title)}</h3><p>${legendDescriptions[id][i]}</p></div><div class="lg-team"><div class="lg-team-label"><b>${fixed?'Сюжетный отряд':i>=3?'Четыре героя + Муад’Диб':'Отряд из пяти героев'}</b><span>${fixed?readyCount+'/5 готовы':readyCount+' готовы'}</span></div>${fixed?`<div class="lg-members">${members.map(x=>`<button data-open="${x}" title="${legendEsc(CH[x].n)}"><span>${figureSVG(CH[x])}</span><small>${legendEsc(CH[x].sn)}</small></button>`).join('')}</div>`:'<div class="lg-team-info">Выберите участников на общем экране подготовки отряда.</div>'}</div>${legendRewards(model,i)}<div class="lg-actions"><button class="lg-minor" data-lg-tab="requirements">Требования</button><button class="lg-primary" ${attr}="${i}" ${st.available?'':'disabled'}>${st.available?(st.completed?'Повторить бой':fixed?'В бой':'Подготовить отряд'):st.lockReason==='sequence'||(i>0&&!model.stages[i-1].completed)?'Закрыт предыдущий этап':'Не готовы герои'}</button></div></div>`;
+ return `<div class="lg-stage-content"><div class="lg-chapter"><h3>${legendEsc(st.title)}</h3><p>${legendDescriptions[id][i]} <span class="lg-wave">· ${st.waves} ${st.waves===1?'волна':'волны'}</span></p></div><div class="lg-team"><div class="lg-team-label"><b>${fixed?'Сюжетный отряд':i>=3?'Четыре героя + Муад’Диб':'Отряд из пяти героев'}</b><span>${fixed?readyCount+'/5 готовы':readyCount+' доступно'}</span></div>${fixed?`<div class="lg-members">${members.map(x=>`<button data-open="${x}" title="${legendEsc(CH[x].n)}"><span>${figureSVG(CH[x])}</span><small>${legendEsc(CH[x].sn)}</small></button>`).join('')}</div>`:'<div class="lg-team-info">Состав выбирается перед боем.</div>'}</div>${legendRewards(model,i)}<div class="lg-actions"><button class="lg-minor" data-lg-tab="requirements">Требования</button><button class="lg-primary" ${attr}="${i}" ${st.available?'':'disabled'}>${st.available?(st.completed?'Повторить бой':fixed?'В бой':'Подготовить отряд'):st.lockReason==='sequence'||(i>0&&!model.stages[i-1].completed)?'Пройдите прошлый этап':'Не готовы герои'}</button></div></div>`;
 }
 function legendDossierHtml(model,save=S,active=legendStage(model)){
  const id=model.id,i=Math.max(0,Math.min(4,active)),p=legendProgress(model,save),d=CH[id],tracked=legendGoal()===id;

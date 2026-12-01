@@ -973,3 +973,62 @@ body:has(#view:is([data-gfx-view="rules"],[data-gfx-view="recycler"])) #notes {d
 .lg-hero-tab{min-height:0;overflow:auto;display:flex;flex-direction:column;gap:5px;padding:3px;font-size:12px}
 .lg-hero-tab h3{font:600 18px Georgia,serif}.lg-hero-tab p{color:#d9cdb8}
 @media(max-width:740px){#view>.lg-root{--lg-cn:var(--lg-c667normal);--lg-cp:var(--lg-c667pressed);--lg-cd:var(--lg-c667disabled);gap:3px}.lg-root .lg-head h2{font-size:21px}.lg-layout{grid-template-columns:minmax(0,.66fr) minmax(0,1.34fr);gap:5px}.lg-main{padding:3px;gap:2px;grid-template-rows:32px 44px minmax(0,1fr)}.lg-stage-content{gap:2px}.lg-chapter h3{font-size:17px}.lg-chapter p{font-size:10px}.lg-rewards{gap:3px}.lg-reward .ico{width:20px;height:20px}.lg-reward-label{max-width:39px;font-size:9px}.lg-card-info h2{font-size:20px}.lg-root .lg-primary{font-size:11px}.lg-card-info{padding:5px 8px}.lg-req-text i{font-size:9px}}
+
+/* LEGEND-06: actual 844/667 frames showed clipped sections and duplicate HUD.
+   A dedicated full landscape shell, same art materials, no global scroll. */
+html:has(body>#view>.lg-root),body:has(>#view>.lg-root){height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body:has(>#view>.lg-root)>header.top,body:has(>#view>.lg-root)>.appver,body:has(>#view>.lg-root)>#notes{display:none}
+#view:is([data-gfx-view="legend"],[data-gfx-view="baron_journey"]):has(>.lg-root){position:fixed;inset:0;box-sizing:border-box;width:100%;height:100dvh;min-height:0;max-width:none;margin:0;padding:max(4px,env(safe-area-inset-top,0px)) max(8px,env(safe-area-inset-right,0px)) max(6px,env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));overflow:hidden}
+#view>.lg-root{grid-template-rows:44px minmax(0,1fr);gap:5px;background:linear-gradient(145deg,#322c22,#201e19 64%);border:0}
+#view .lg-root :is(.lg-head h2,.lg-card-info h2,.lg-chapter h3,.lg-hero-tab h3){font-family:Georgia,serif;font-weight:600;letter-spacing:0;text-transform:none;text-shadow:0 1px 2px #0009}
+#view .lg-root .lg-head h2{font-size:25px;line-height:1.04}
+.lg-root .lg-head{padding:0 4px;box-shadow:0 2px 6px #0005}
+.lg-root .lg-primary{background:var(--lg-cn) center/100% 100% no-repeat,linear-gradient(#cbb181,#9e7b4c);color:#241b11;text-shadow:0 1px #fff3;min-height:44px;font-weight:750}
+.lg-root .lg-primary:disabled{background:var(--lg-cd) center/100% 100% no-repeat,#332e24;color:#c5b8a2;text-shadow:none}
+.lg-root .lg-primary:active:not(:disabled){background:var(--lg-cp) center/100% 100% no-repeat,#9c7542}
+.lg-root .lg-minor{background:linear-gradient(160deg,#493e2b,#25221b 55%,#332a1d);color:#f3dfb9}
+.lg-cards{gap:10px;padding:2px 3px}
+.lg-root .lg-card{border:1px solid #aa926a;box-shadow:inset 0 0 0 2px #151310,0 3px 8px #0007;grid-template-rows:minmax(0,1fr) auto}
+.lg-card-art{isolation:isolate;background:#2e2820}
+.lg-card-figure{inset:0;overflow:hidden}
+.lg-card-figure img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 23%}
+.lg-card-art:after{z-index:1;background:linear-gradient(180deg,#100d0a99,transparent 30%,transparent 60%,#130e0bb8)}
+.lg-card-art .lg-kicker{background:#211c15b8;padding:4px 7px;border:1px solid #b2986d80;letter-spacing:.8px}
+.lg-card-info{padding:7px 10px 6px;gap:4px;background:linear-gradient(135deg,#3b3226,#201e19 55%)}
+#view .lg-root .lg-card-info h2{font-size:23px}
+.lg-card-info .lg-primary{width:100%;min-height:44px}
+.lg-summary,.lg-card-info p{font-size:12px}
+.lg-layout{grid-template-columns:minmax(0,.84fr) minmax(0,1.3fr);gap:8px}
+.lg-main{box-sizing:border-box;grid-template-rows:44px 48px minmax(0,1fr);gap:4px;padding:5px 7px}
+.lg-tabs button{min-height:44px;font-size:12px}
+.lg-root .lg-node{height:44px;width:50px}
+.lg-stage-content{grid-template-rows:auto minmax(62px,1fr) 42px 44px;gap:4px;min-height:0;overflow:visible}
+.lg-chapter{display:flex;flex-direction:column;justify-content:center;gap:3px;min-height:0;overflow:visible;padding:2px 0}
+#view .lg-root .lg-chapter h3{font-size:20px;line-height:1.08;overflow-wrap:normal}
+.lg-chapter p{font-size:12px;line-height:1.2;color:#dbceb7}
+.lg-wave{white-space:nowrap;color:#c9b18a}
+.lg-team{box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;min-height:62px;padding:3px 5px;gap:2px}
+.lg-team-label{font-size:11px;line-height:1.15;flex:none}
+.lg-members{flex:none}
+.lg-root .lg-members button{height:44px;grid-template-rows:31px minmax(0,1fr);align-content:center}
+.lg-members small{font-size:10px}
+.lg-team-info{font-size:12px;padding:3px 0}
+.lg-rewards{height:42px;box-sizing:border-box;gap:6px;align-self:stretch;border-top:1px solid #8a7550;background:linear-gradient(90deg,#2c261d,#211f1a);padding:2px 4px}
+.lg-reward .ico{width:26px;height:26px}
+.lg-reward b,.lg-final-reward b{font-size:13px}
+.lg-reward small,.lg-final-reward small{font-size:10px}
+.lg-reward-label{max-width:48px;font-size:11px}
+.lg-model-fallback{inset:0}
+.lg-model-fallback img{object-fit:cover;object-position:center}
+.lg-model-label{padding:6px 8px;gap:3px;background:linear-gradient(#30291e,#211e19)}
+.lg-model-label b{font-size:22px}
+.lg-model-label span,.lg-model-label small{font-size:12px}
+.lg-req-wrap{grid-template-rows:44px auto minmax(0,1fr);gap:4px}
+.lg-scope button{min-height:44px;font-size:12px}
+.lg-small{font-size:12px;line-height:1.15}
+.lg-root .lg-req{min-height:52px;grid-template-columns:46px minmax(0,1fr) 12px;gap:5px;padding:3px 4px}
+.lg-req-portrait{width:44px;height:44px;display:grid;place-items:center;overflow:hidden;border:1px solid #a48b61;border-radius:50%;background:#27241e;box-shadow:0 1px 2px #0009}
+.lg-req-portrait :is(svg,img){width:100%;height:100%;object-fit:cover}
+.lg-req-text{font-size:12px;line-height:1.16}
+.lg-req-text i{font-size:11px}
+@media(max-width:740px){#view .lg-root .lg-head h2{font-size:22px}.lg-layout{grid-template-columns:minmax(0,.72fr) minmax(0,1.34fr);gap:5px}.lg-main{grid-template-rows:44px 44px minmax(0,1fr);padding:4px 5px;gap:3px}.lg-stage-content{gap:3px;grid-template-rows:auto minmax(60px,1fr) 40px 44px}#view .lg-root .lg-chapter h3{font-size:18px}.lg-chapter p{font-size:11px}.lg-team{min-height:60px;padding:2px 4px}.lg-team-info{font-size:11px}.lg-rewards{height:40px;gap:4px;padding-inline:2px}.lg-reward .ico{width:22px;height:22px}.lg-reward b,.lg-final-reward b{font-size:12px}.lg-reward small,.lg-final-reward small{font-size:9px}.lg-reward-label{max-width:37px;font-size:9px}.lg-card-info p,.lg-summary{font-size:11px}.lg-model-label b{font-size:20px}.lg-req-text{font-size:11px}.lg-req-text i{font-size:10px}}

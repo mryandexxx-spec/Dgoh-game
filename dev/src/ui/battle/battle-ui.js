@@ -31,6 +31,7 @@ import { CRY_3STAR, CRY_JOURNEY, CRY_WIN, campReward, enemyProg } from '../../lo
 import { JK, JP, JR, jSelectedReady } from '../../data/journeys.js';
 import { NODES, NODE_SCENES, nodeCost, nodeEn, nodeOpen, nodeTitle } from '../../data/campaigns.js';
 import { gfxLevel } from '../../render3d/quality.js';
+import { assetUrl } from '../../assets/models.js';
 import { Arena3D } from '../../render3d/scenes/arena.js';
 import { HAS3D, HAS_GL, loadB3 } from '../../render3d/base.js';
 import { FXLayer } from '../../render2d/fx-layer.js';
@@ -838,7 +839,7 @@ function legendUnlockArt(el,id) {
   scene.setAttribute('role','dialog');scene.setAttribute('aria-modal','true');scene.setAttribute('aria-label','Легенда получена');
   const d=CH[id],theme=heroThemeUrl(id==='muaddib'?'frem':'hark');
   if(theme)scene.style.setProperty('--lg-unlock-theme','url("'+theme+'")');
-  scene.innerHTML=`<div class="lg-unlock-world"><div class="lg-unlock-model"><div class="lg-unlock-fallback">${figureSVG(d,true)}</div></div></div><div class="lg-unlock-copy"><p>ЛЕГЕНДА ПОЛУЧЕНА</p><h2>${d.n}</h2><div class="lg-unlock-stars" role="img" aria-label="Семь звёзд">${Array.from({length:7},(_,i)=>`<i style="--lg-star-delay:${450+i*310}ms"></i>`).join('')}</div><span class="lg-unlock-rank">7★ · Новый герой вашего Дома</span><div class="lg-unlock-actions"><button class="lg-unlock-skip">К наградам ›</button><button class="lg-unlock-open" data-lg-unlock-open="${id}">Карточка героя</button></div></div>`;
+  scene.innerHTML=`<div class="lg-unlock-world"><div class="lg-unlock-model"><div class="lg-unlock-fallback"><img src="${assetUrl('ui/legend/'+id+'-showcase.jpg')}" alt="" draggable="false"></div></div></div><div class="lg-unlock-copy"><p>ЛЕГЕНДА ПОЛУЧЕНА</p><h2>${d.n}</h2><div class="lg-unlock-stars" role="img" aria-label="Семь звёзд">${Array.from({length:7},(_,i)=>`<i style="--lg-star-delay:${450+i*310}ms"></i>`).join('')}</div><span class="lg-unlock-rank">7★ · Новый герой вашего Дома</span><div class="lg-unlock-actions"><button class="lg-unlock-skip">К наградам ›</button><button class="lg-unlock-open" data-lg-unlock-open="${id}">Карточка героя</button></div></div>`;
   const host=scene.querySelector('.lg-unlock-model');
   const reveal=()=>{
     if(!scene.isConnected)return;
