@@ -101,6 +101,8 @@ export default async function expedition({page,width,height,shots,run,click,scro
     await expeditionShot('legend','#view[data-gfx-view="legend"]');
     const catalogueArt=await page.evaluate(async()=>{const imgs=[...document.querySelectorAll('.lg-card-figure img')];return Promise.all(imgs.map(async img=>{try{await img.decode();return img.naturalWidth===416&&img.naturalHeight===352}catch{return false}}));});
     assert.deepEqual(catalogueArt,[true,true],'both actual scene crops decode');
+    const artVars=await page.evaluate(()=>[...document.querySelectorAll('.lg-card')].map(e=>{const style=getComputedStyle(e),btn=getComputedStyle(e.querySelector('.lg-primary'));return style.getPropertyValue('--lg-theme').includes('url(')&&style.getPropertyValue('--lg-render').includes('url(')&&btn.backgroundImage.includes('url(')&&!btn.backgroundImage.includes('url(\"null\")');}));
+    assert.deepEqual(artVars,[true,true],'quoted asset CSS values and actual C3 art survive HTML rendering');
     if(locationFormat==='index.html')console.log('LEGEND_FRAME '+width+' catalog '+await page.screenshot({type:'jpeg',quality:62,encoding:'base64'}));
     await scrollTap('[data-v="baron_journey"]');
     await expeditionShot('baron','.bh9journey');
