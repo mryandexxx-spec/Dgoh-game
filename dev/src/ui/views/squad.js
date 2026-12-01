@@ -22,9 +22,13 @@ const roSave = () => { try { localStorage.setItem(RKEY, JSON.stringify(RO)); } c
 
 // порядок героев на экране (и для листания в карточке героя)
 // The scrollport is presentation only: detail navigation keeps the complete filtered order.
+let rosterLegendGoalRead=()=>null;
+function registerRosterLegendGoal(read){rosterLegendGoalRead=read;}
+function rosterGoalMissing(){return rosterLegendGoalRead()?.missing||null;}
 function rosterResult() {
-  const v=rosterView(RO);
-  return {open:RO.status==='locked'?[]:v.open,locked:RO.status==='open'?[]:v.locked};
+  const v=rosterView(RO), missing=rosterGoalMissing();
+  const match=id=>RO.status!=='goal'||!missing||missing.has(id);
+  return {open:RO.status==='locked'?[]:v.open.filter(match),locked:RO.status==='open'?[]:v.locked.filter(match)};
 }
 function rosterList(){const v=rosterResult();return [...v.open,...v.locked].map(id=>CH[id]);}
 
@@ -38,11 +42,12 @@ const registryName = d => REGISTRY_NAMES[d.id] || d.n;
 
 // In-memory only; keep the gallery position when returning from a hero card.
 let rosterScrollTop = 0;
-const RSTATUS = { all: 'Все', open: 'Открытые', locked: 'Не открыты' };
+const RSTATUS = { all: 'Все', open: 'Открытые', locked: 'Не открыты', goal:'Цель легенды' };
 const rosterOptions = (items, selected) => items.map(([k,n]) => `<option value="${k}"${k === selected ? ' selected' : ''}>${n}</option>`).join('');
 const rosterFilters = () => [RO.status && RO.status !== 'all' ? RSTATUS[RO.status] : '', RO.f !== 'all' ? fName(RO.f) : '', RO.r !== 'all' ? rName(RO.r) : ''].filter(Boolean);
 function renderSquad() {
   const previous=$('#rgrid'); if(previous)rosterScrollTop=previous.scrollTop;
+  const goal=rosterLegendGoalRead();if(RO.status==='goal'&&!goal){RO={...RO,status:'all'};roSave();}
   const all=heroes(), open=all.filter(c=>prog(c.id).stars), lead=S.squad[0];
   const total=open.reduce((s,c)=>s+unitPower(c,prog(c.id)),0);
   const factions=[['all','Все фракции'],...ROSTER_SIDES.map(s=>[s,SIDE_N[s]]),...Object.entries(FACTIONS).map(([k,v])=>[k,v.n])];
@@ -54,13 +59,13 @@ function renderSquad() {
     </div><div class="rgrid" id="rgrid" role="region" aria-label="Список героев" tabindex="0">`;
   for(const d of all){
     const p=prog(d.id),inSq=S.squad.includes(d.id);
-    h+=`<button class="hc${p.stars?'':' lockd'}" data-open="${d.id}" data-hc="${d.id}" title="${d.n}">${ptRound(d,p,{lead:d.id===lead,registry:true})}<span class="nm">${inSq?'<i class="sq"></i>':''}${registryName(d)}</span>${ptShards(d,p)}</button>`;
+    h+=`<button class="hc${p.stars?'':' lockd'}" data-open="${d.id}" data-hc="${d.id}" title="${d.n}">${ptRound(d,p,{lead:d.id===lead,registry:true})}<span class="nm">${inSq?'<i class="sq"></i>':''}${registryName(d)}</span>${ptShards(d,p)}${goal?.missing.has(d.id)?'<span class="r-legend-goal" aria-label="Нужен для '+goal.name+'" title="Нужен для '+goal.name+'">◎</span>':''}</button>`;
   }
   h+=`<div class="rempty" id="rempty" hidden>Нет героев с такими условиями <button class="btn mini" data-rreset="1">Сбросить</button></div></div>
     </div>
     <div class="rfilter-overlay" hidden><button class="rscrim" data-rdd="0" aria-label="Закрыть фильтры" tabindex="-1"></button><section class="rpop" id="rpop-f" role="dialog" aria-modal="true" aria-labelledby="roster-filter-title" hidden>
     <div class="rfilter-head"><div><h2 id="roster-filter-title">Фильтры</h2></div><button data-rdd="0" aria-label="Закрыть фильтры">×</button></div>
-    <div class="rstatus">${Object.entries(RSTATUS).map(([k,n])=>`<button class="ropt" data-rstatus="${k}" aria-pressed="${(RO.status||'all')===k}">${n}</button>`).join('')}</div>
+    <div class="rstatus">${Object.entries(RSTATUS).filter(([k])=>k!=='goal'||!!goal).map(([k,n])=>`<button class="ropt" data-rstatus="${k}" aria-pressed="${(RO.status||'all')===k}">${n}</button>`).join('')}</div>
     <div class="rfilter-fields"><label>Сторона / фракция<select id="roster-faction" aria-label="Сторона или фракция">${rosterOptions(factions,RO.f)}</select></label><label>Роль<select id="roster-role" aria-label="Роль">${rosterOptions(roles,RO.r)}</select></label></div>
     <div class="rfilter-actions"><button data-rreset="1">Сбросить фильтры</button><button class="rfilter-done" data-rdd="0">Показать героев <b id="roster-filter-result"></b></button></div></section></div></section>`;
   $('#view').innerHTML=h;
@@ -107,7 +112,7 @@ document.addEventListener('keydown',e=>{
   else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
 },true);
 function rosterSet(k,v){
-  if(k==='status'&&!Object.hasOwn(RSTATUS,v))return;
+  if(k==='status'&&(!Object.hasOwn(RSTATUS,v)||(v==='goal'&&!rosterGoalMissing())))return;
   if(k==='s'&&!Object.hasOwn(ROSTER_SORTS,v))return;
   if(k==='f'&&v!=='all'&&!ROSTER_SIDES.includes(v)&&!Object.hasOwn(FACTIONS,v))return;
   if(k==='r'&&v!=='all'&&!Object.hasOwn(ROLES,v))return;
@@ -123,4 +128,4 @@ function rosterClick(d){
   return false;
 }
 
-export { nextShards, canStar, rosterList, renderSquad, rosterClick };
+export { registerRosterLegendGoal, nextShards, canStar, rosterList, renderSquad, rosterClick };

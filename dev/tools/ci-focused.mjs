@@ -86,6 +86,11 @@ export function commandsFor(plan) {
     if(system==='content')for(const file of CONTENT_CASES)for(const artifact of ARTIFACTS)add(file,[artifact]);
   }
   if(plan.paths.some(p=>['dev/src/logic/battle/atreides.js','dev/src/logic/battle/atreides-preview.js','dev/tests/atreides-core.mjs','dev/tests/atreides-preview.mjs'].includes(p))){add('tests/atreides-core.mjs');add('tests/atreides-preview.mjs');}
+  // LEGEND-05: both compiled variants + existing fixed-squad contracts.
+  if(plan.paths.some(p=>/^dev\/src\/(?:data\/(?:journeys|baron-bh9-balance)|logic\/(?:journey-gates|baron-legend-contract|baron-bh9-event|baron-bh9-rewards|rewards)|ui\/battle\/battle-ui)\.js$/.test(p)||p==='dev/tests/ci/legend-rules-acceptance.mjs')){
+    for(const artifact of ARTIFACTS)add('tests/ci/legend-rules-acceptance.mjs',[artifact]);
+    for(const file of ['baron-legend-contract','baron-legend-progress','baron-bh9-event','baron-bh9-encounters','baron-bh9-battle','baron-bh99-public-journey'])add('tests/'+file+'.mjs');
+  }
   // FIND-C1: source-only, read-only resolver contract.
   if(plan.paths.some(p=>['dev/src/logic/find-core.js','dev/tests/ci/find-core.mjs'].includes(p)))
     add('tests/ci/find-core.mjs');

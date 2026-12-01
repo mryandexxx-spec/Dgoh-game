@@ -22,7 +22,7 @@ assert.equal(commitBaronLegendWin(save, baronLegendWin(config, save, roster, 1))
 assert.deepEqual(baronLegendProgress(save), { 0: true, 1: true });
 assert.deepEqual(save.journeys.muaddib, { 0: true, 1: true });
 const badRoster = structuredClone(roster);
-badRoster.baron.relic = 6;
+badRoster.baron.relic = 1;
 assert.deepEqual(baronLegendWin(config, { journeys: {} }, badRoster, 0), { ok: false, reason: 'locked' });
 assert.equal(baronLegendWin(config, { journeys: {} }, badRoster, 0, true).firstClear, true);
 assert.deepEqual(baronLegendWin({ requirements: [], stages: [] }, save, roster, 0), { ok: false, reason: 'config' });

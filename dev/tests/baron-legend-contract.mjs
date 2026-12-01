@@ -18,7 +18,7 @@ assert.equal(baronStageAvailable(config, roster, { 0: true }, 2), false);
 assert.equal(baronStageAvailable(config, roster, { 0: true, 1: true, 2: true, 3: true }, 4), true);
 assert.equal(baronStageAvailable(config, roster, {}, 5), false);
 const incomplete = structuredClone(roster);
-incomplete.baron.relic = 6;
+incomplete.baron.relic = 1;
 assert.equal(baronRequirementsStatus(config.requirements, incomplete).ready, false);
 assert.deepEqual(baronRequirementsStatus(config.requirements, incomplete).missing, ['baron']);
 assert.equal(baronStageAvailable(config, incomplete, {}, 0), false);

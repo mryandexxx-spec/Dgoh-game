@@ -46,13 +46,24 @@ function baronRequirementsStatus(requirements, roster) {
   return { ready: missing.length === 0, completed: requirements.length - missing.length, total: requirements.length, missing };
 }
 
-// The first stage requires all ten prerequisites; later stages additionally require the previous win.
+// LEGEND-05: participants qualify by stage; all ten are required for the final.
 // Already unlocked legends retain access, preserving the existing Muad'Dib grandfathering policy.
 function baronStageAvailable(config, roster, completed, stageIndex, alreadyUnlocked = false) {
   if (validateBaronLegendConfig(config).length) return false;
   if (!Number.isInteger(stageIndex) || stageIndex < 0 || stageIndex >= BARON_LEGEND_STAGE_COUNT) return false;
-  if (!alreadyUnlocked && !baronRequirementsStatus(config.requirements, roster).ready) return false;
-  return stageIndex === 0 || Boolean(completed?.[stageIndex - 1]);
+  if (!baronStageRequirementsReady(config,roster,stageIndex,alreadyUnlocked)) return false;
+  return Array.from({length:stageIndex},(_,i)=>i).every(i=>completed?.[i]===true);
 }
 
-export { BARON_LEGEND_ID, BARON_LEGEND_REQUIREMENT_COUNT, BARON_LEGEND_STAGE_COUNT, validateBaronLegendConfig, baronRequirementsStatus, baronStageAvailable };
+function baronStageRequirementsReady(config,roster,index,owned=false) {
+  const stage=config?.stages?.[index];
+  if (!stage || !Array.isArray(stage.allies) || !stage.allies.every(id=>roster?.[id]?.stars>0)) return false;
+  if (owned) return true;
+  if (index===4) return baronRequirementsStatus(config.requirements,roster).ready;
+  const cap=[2,3,4,5][index];
+  return stage.allies.every(id=>{
+    const r=config.requirements.find(x=>x.id===id), p=roster[id];
+    return !!r && p.stars>=r.stars && p.gear>=r.gear && (p.relic||0)>=Math.min(r.relic,cap);
+  });
+}
+export { baronStageRequirementsReady, BARON_LEGEND_ID, BARON_LEGEND_REQUIREMENT_COUNT, BARON_LEGEND_STAGE_COUNT, validateBaronLegendConfig, baronRequirementsStatus, baronStageAvailable };

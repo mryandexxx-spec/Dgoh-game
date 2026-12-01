@@ -15,10 +15,10 @@ const JOURNEYS = {
   ],
  },
 };
-// All eleven heroes must reach the target before any Muad'Dib unlock fight. The already unlocked legend is grandfathered.
+// LEGEND-05: all eleven final requirements remain; early stages use participant caps.
 const JREQ = { muaddib: { paul: 5, duncan: 5, leto: 4, jessica: 5, gurney: 3, stilgar: 4, chani: 4, kynes: 3, mohiam: 4, baron: 3, shaddam: 3 } };
-for (const J of Object.values(JOURNEYS)) J.tiers.forEach((t, i) => { t.el = [70, 75, 80, 85, 85][i]; t.lvl = t.el; t.erl = [2, 3, 4, 6, 7][i]; t.epow = [1.05, 1.1, 1.15, 1.2, 1.3][i]; });
-const jRelic = (k, id, t) => Math.ceil(((JREQ[k] || {})[id] || 0) * t / 4);
+for (const J of Object.values(JOURNEYS)) J.tiers.forEach((t, i) => { t.el = [70, 70, 70, 75, 80][i]; t.lvl = t.el; t.erl = [1, 2, 2, 4, 6][i]; t.epow = [.945, .99, .92, .96, 1.17][i]; });
+const jRelic = (k, id, t) => Math.min((JREQ[k] || {})[id] || 0, [2,3,4,5,7][t] ?? 7);
 // Compatibility port for unchanged journey consumers, including the locked camp UI.
 // State/progress rules live in logic/journey-gates.js and are registered by core/boot.js.
 // A missing bootstrap binding is an error; never substitute default progression values.

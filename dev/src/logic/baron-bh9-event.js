@@ -2,7 +2,7 @@
 // No public UI route is registered until Margot/Yue and balance are approved.
 import { BARON_BH9_ENCOUNTERS, validateBH9Encounters } from '../data/baron-legend-encounters.js';
 import { BH9_SCENES, BH9_STORY_DESERT, baronBH9EnemyProgress, validateBH9Balance } from '../data/baron-bh9-balance.js';
-import { baronRequirementsStatus, baronStageAvailable } from './baron-legend-contract.js';
+import { baronRequirementsStatus, baronStageAvailable, baronStageRequirementsReady } from './baron-legend-contract.js';
 import { baronLegendProgress } from './baron-legend-progress.js';
 import { CH } from '../data/chars.js';
 
@@ -13,9 +13,9 @@ function baronBH9EventModel(save, heroDefinitions = CH) {
   const heroUnlocked = (save?.roster?.baron_legend?.stars || 0) >= 7;
   const stages = BARON_BH9_ENCOUNTERS.stages.map((stage, index) => {
     const missingKits = stage.allies.filter(id => !heroDefinitions?.[id]);
-    const sequential = index === 0 || completed[index - 1] === true;
+    const sequential = Array.from({length:index},(_,i)=>i).every(i=>completed[i]===true);
     const victory = completed[index] === true;
-    const requirementsReady = requirements.ready || heroUnlocked;
+    const requirementsReady = baronStageRequirementsReady(BARON_BH9_ENCOUNTERS,save?.roster,index,heroUnlocked);
     return {
       index, title: stage.title, allies: [...stage.allies],
       enemies: stage.waves.map(w => [...w]),

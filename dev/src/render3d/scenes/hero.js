@@ -304,7 +304,7 @@ class HeroStage extends Stage3D {
   warmEnd(o) { if (!this.warm || this.warm.o !== o) return; o.root.setEnabled(false); o.root.scaling.copyFrom(o.sc0); o.root.getChildMeshes().forEach(m => { m.alwaysSelectAsActiveMesh = false; }); this.warm = null; }
   pfIdle() { return !this.warm && !(this.want || []).some(x => !this.pool.has(x.id)); }
   // пакет 6: под полноэкранной «Другой памятью» фигура не видна — кадр не рисуем (режим paused)
-  paused() { return HERO_HOLD || super.paused(); }
+  paused() { return HERO_HOLD || (super.paused() && !this._el?.closest('.lg-unlock')); }
   // пакет 5: в покое — профильная частота (MED idle 30, LOW idle 20); active — интро, вспышка, вращение пальцем и его инерция
   idleMode(now) { return this.quiet(now) && !this.warm ? gfx(this.small).heroIdle : 'active'; }
   cancelCinematic() {
@@ -439,9 +439,9 @@ class HeroStage extends Stage3D {
 let HERO_STAGE = null, HERO_SNAP = null, HERO_HOLD = false;
 function heroHold(on) { const next = !!on; if (next !== HERO_HOLD && HERO_STAGE) { HERO_STAGE.motionLast = null; if (next && HERO_STAGE.pilot) HERO_STAGE.cancelCinematic(); } HERO_HOLD = next; }
 function heroFeedback(id, kind) { return !!(heroShowcasePilot(id) && HERO_STAGE?.def?.id === id && HERO_STAGE.playCinematic(kind)); }
-function mountHeroStage(id, near, staged = null) {
-  const host = document.querySelector('#overlay .hcfig'); if (!host) return;
-  if (!HAS3D) { if (HAS_GL) loadB3().then(ok => { if (ok && host.isConnected && host.closest('.hc')?.dataset.cid === id) mountHeroStage(id, near, staged); }); return; }   // фаза 4: пока грузится чанк — 2D-фигура
+function mountHeroStage(id, near, staged = null, externalHost = null) {
+  const host = externalHost || document.querySelector('#overlay .hcfig'); if (!host) return;
+  if (!HAS3D) { if (HAS_GL) loadB3().then(ok => { if (ok && host.isConnected && (externalHost ? (host.closest('.lg-unlock')||!document.querySelector('#overlay .hc,#overlay .battle,#overlay #sq-art')) : host.closest('.hc')?.dataset.cid === id)) mountHeroStage(id, near, staged, externalHost); }); return; }   // фаза 4: пока грузится чанк — 2D-фигура
   try {
     if (!HERO_STAGE || !HERO_STAGE.alive) HERO_STAGE = new HeroStage();
     const p = staged?.progress || prog(id), d = staged?.def || CH[id];

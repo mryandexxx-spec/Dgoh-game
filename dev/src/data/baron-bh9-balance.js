@@ -5,13 +5,13 @@ import { BARON_BH9_ENCOUNTERS } from './baron-legend-encounters.js';
 
 // stage 1 -> 5; wave 1 -> 2. The second wave is the stronger named command.
 const BH9_BALANCE_PROFILES = Object.freeze([
-  Object.freeze([{ lvl: 80, stars: 7, gear: 13, relic: 2, pow: 1.00 }]),
-  Object.freeze([{ lvl: 82, stars: 7, gear: 13, relic: 3, pow: 1.04 }]),
-  Object.freeze([{ lvl: 84, stars: 7, gear: 13, relic: 4, pow: 1.08 }]),
-  Object.freeze([{ lvl: 84, stars: 7, gear: 13, relic: 4, pow: 1.06 },
-                 { lvl: 85, stars: 7, gear: 13, relic: 5, pow: 1.13 }]),
-  Object.freeze([{ lvl: 85, stars: 7, gear: 13, relic: 5, pow: 1.10 },
-                 { lvl: 85, stars: 7, gear: 13, relic: 6, pow: 1.19 }]),
+  Object.freeze([{ lvl: 70, stars: 7, gear: 13, relic: 0, pow: .8 }]),
+  Object.freeze([{ lvl: 70, stars: 7, gear: 13, relic: 0, pow: .8 }]),
+  Object.freeze([{ lvl: 70, stars: 7, gear: 13, relic: 1, pow: .8 }]),
+  Object.freeze([{ lvl: 74, stars: 7, gear: 13, relic: 2, pow: .82 },
+                 { lvl: 75, stars: 7, gear: 13, relic: 3, pow: .83 }]),
+  Object.freeze([{ lvl: 70, stars: 7, gear: 13, relic: 2, pow: .8 },
+                 { lvl: 70, stars: 7, gear: 13, relic: 3, pow: .833 }]),
 ].map(stage => Object.freeze(stage.map(w => Object.freeze({ ...w })))));
 
 const BH9_SCENES = Object.freeze(['giedi', 'court', 'court', 'arrakeen', 'court']);

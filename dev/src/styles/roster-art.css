@@ -83,3 +83,7 @@ body:has(.roster-art .rfilter-overlay:not([hidden]))>header.top{z-index:0;pointe
 .roster-art .hpt.dp-mach{--dp-color:#71d7d1}
 .roster-art .hpt[class*="dp-"] .ring{filter:brightness(.72) drop-shadow(0 3px 2px #000b)}
 .roster-art .hpt .r-dp-frame{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);width:var(--r5-s);height:var(--r5-s);overflow:visible;color:var(--dp-color);filter:drop-shadow(0 1px 1px #000);z-index:3;pointer-events:none}
+
+/* LEGEND goal: independent of DP/star/gear frame, only unmet final prerequisites. */
+.roster-art .rgrid>button.hc .r-legend-goal{position:absolute;z-index:6;top:3px;right:4px;width:19px;height:19px;display:grid;place-items:center;border:1px solid #d6b77c;border-radius:50%;background:#27241c;color:#ffe1a3;font:700 15px/1 'Dune Inter',Arial,sans-serif;pointer-events:none;box-shadow:0 1px 3px #000b}
+.roster-art .rstatus:has([data-rstatus="goal"]){grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}

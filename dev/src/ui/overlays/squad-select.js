@@ -71,14 +71,14 @@ function renderSquadSel() {
   let warn = '';
   if (!a.length) warn = scripted ? 'Выберите четырёх героев пути' : 'Отряд пуст: выберите до 5 героев';
   else if (!lead.leader) warn = `${lead.sn} стоит лидером, но лидерской способности нет${leadersIn.length ? ` — сделайте лидером ${leadersIn.map(id => CH[id].sn).join(' или ')}` : ''}`;
-  if (scripted && !jSelectedReady(JK(), SQ.i, a)) warn = 'Нужно ровно 4 героя пути: каждый 7★, снаряжение XIII и нужная Другая память';
+  if (SQ.mode === 'journey' && !jSelectedReady(JK(), SQ.i, a)) warn = 'Проверьте состав и требования текущего испытания';
   if (SQ.mode === 'camp') { const miss = reqMissing(SQ.i, a); if (miss.length) warn = 'В отряде обязательно: ' + miss.map(id => CH[id].sn + (prog(id).stars ? '' : ' (не открыт)')).join(', '); }
   const facs = ['all', 'light', 'dark', ...Object.keys(FACTIONS)].filter(f => f === 'all' || pool.some(id => f === 'light' || f === 'dark' ? CH[id].side === f : CH[id].f.includes(f)));
   const facN = f => f === 'all' ? 'Все' : f === 'light' ? 'Светлые' : f === 'dark' ? 'Тёмные' : FACTIONS[f].n;
   const max=scripted?4:5, displayIds=scripted?[...a,'muaddib']:[...a];
   const short=id=>id==='baron_legend'?'Барон Владимир':id==='baron'?'Молодой Барон':CH[id].sn;
   const list = pool.filter(id=>!a.includes(id)).filter(id => SQ.f === 'all' || (SQ.f === 'light' || SQ.f === 'dark' ? CH[id].side === SQ.f : CH[id].f.includes(SQ.f))).sort((x, y) => used.has(x) - used.has(y) || unitPower(CH[y], prog(y)) - unitPower(CH[x], prog(x)));
-  const canGo=a.length && !(SQ.mode === 'camp' && reqMissing(SQ.i, a).length) && !(SQ.mode === 'trial' && a.length < TRIAL_SQ) && !(scripted && !jSelectedReady(JK(), SQ.i, a));
+  const canGo=a.length && !(SQ.mode === 'camp' && reqMissing(SQ.i, a).length) && !(SQ.mode === 'trial' && a.length < TRIAL_SQ) && !(SQ.mode === 'journey' && !jSelectedReady(JK(), SQ.i, a));
   const action=SQ.mode==='raid'?'Атаковать':SQ.mode==='trial'&&a.length<TRIAL_SQ?'Нужно '+TRIAL_SQ+' героев':'Бой';
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const card=id=>{const d=CH[id],p=prog(id),u=used.has(id);return `<div class="sq-entry"><button class="sq-roster-card ${u?'used':''}" data-sqadd="${id}" ${u?'disabled':''} title="${esc(d.n)}">${ptRound(d,p,{registry:true})}<span class="nm">${esc(short(id))}</span><span class="sq-roster-value">${u?'уже атаковал':fmt(unitPower(d,p))}${SQ.mode==='conq'?' · '+cqSta(id)+'%':''}</span></button><button class="sq-card-info" data-sq-art-detail="${id}" aria-label="Карточка ${esc(short(id))}" title="Карточка героя">ⓘ</button></div>`;};
