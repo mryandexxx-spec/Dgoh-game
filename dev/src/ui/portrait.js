@@ -17,6 +17,22 @@ function memoryBadge(level, locked = false) {
 }
 const canPromote = p => { const n = SHARDS_NEXT[p.stars]; return !!(p.stars && n && p.shards >= n); };
 
+// R5.6 / DP R3: approved metal segments with recessed energy channels.
+// Registry only: unique per-character SVG paint IDs, no new images or animation.
+function registryMemoryFrame(id) {
+  const key = 'registry-dp-' + id;
+  const metal = key + '-metal', face = key + '-face', rail = key + '-rail';
+  return `<svg class="r-dp-frame" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><defs><linearGradient id="${metal}" x1="0" y1="0" x2=".18" y2="1"><stop stop-color="#f1d8ae"/><stop offset=".12" stop-color="#a69579"/><stop offset=".25" stop-color="#655c4b"/><stop offset=".40" stop-color="#c0a682"/><stop offset=".59" stop-color="#655b4a"/><stop offset=".82" stop-color="#302e29"/><stop offset="1" stop-color="#9f8866"/></linearGradient><linearGradient id="${face}" x1="0" y1="0" x2=".2" y2="1"><stop stop-color="#91816a"/><stop offset=".27" stop-color="#b6a387"/><stop offset=".5" stop-color="#726653"/><stop offset=".8" stop-color="#3b3931"/><stop offset="1" stop-color="#514737"/></linearGradient><g id="${rail}">
+<path d="M22.31 15.81 L24.03 8.45 L39.81 2.07 L43.04 0.49 L56.96 0.49 L60.19 2.07 L75.97 8.45 L77.69 15.81 L70.02 20.32 A35.8 35.8 0 0 0 29.98 20.32 Z" fill="url(#${metal})" stroke="#181713" stroke-width="1.1" stroke-linejoin="round"/>
+<path d="M24.48 13.55 L26.50 9.30 L73.50 9.30 L75.52 13.55 L68.40 18.13 A36.8 36.8 0 0 0 31.60 18.13 Z" fill="url(#${face})" stroke="#b6a17d" stroke-width=".55" stroke-linejoin="round"/>
+<path d="M27.70 9.77 A46 46 0 0 1 72.30 9.77" stroke="#e9d2a8" stroke-width=".85" fill="none" opacity=".8"/><path d="M31.50 17.96 A37 37 0 0 1 68.50 17.96" fill="none" stroke="#c2ad8b" stroke-width=".65"/>
+<path d="M29.88 13.70 A41.5 41.5 0 0 1 70.12 13.70" fill="none" stroke="#181b1a" stroke-width="7" stroke-linecap="round"/><path d="M30.52 13.36 A41.5 41.5 0 0 1 69.48 13.36" fill="none" stroke="#5d5344" stroke-width="5.6" stroke-linecap="round"/>
+<path d="M31.81 12.70 A41.5 41.5 0 0 1 45.66 8.73 M54.34 8.73 A41.5 41.5 0 0 1 68.19 12.70" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="4.7" stroke-linecap="round"/>
+<path d="M31.81 12.70 A41.5 41.5 0 0 1 45.66 8.73 M54.34 8.73 A41.5 41.5 0 0 1 68.19 12.70" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+<path d="M32.46 12.39 A41.5 41.5 0 0 1 44.94 8.81 M55.06 8.81 A41.5 41.5 0 0 1 67.54 12.39" fill="none" stroke="#fff8e9" stroke-opacity=".83" stroke-width=".9" stroke-linecap="round"/>
+<path d="M46.5 4.5 H53.5 L52.5 13 H47.5 Z" fill="url(#${metal})" stroke="#22221e" stroke-width=".8"/><path d="M48.4 7.3v3.8m3.2-3.8v3.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><circle cx="26.04" cy="13.10" r=".95" fill="#28251e" stroke="#d5b98b" stroke-width=".5"/><circle cx="73.96" cy="13.10" r=".95" fill="#28251e" stroke="#d5b98b" stroke-width=".5"/></g></defs>${[0,90,180,270].map(angle=>`<use href="#${rail}" transform="rotate(${angle} 50 50)"/>`).join('')}</svg>`;
+}
+
 // o: { lead } — ромб «Л» (лидер отряда)
 function ptRound(d, p, o = {}) {
   const locked = !p.stars;
@@ -25,6 +41,7 @@ function ptRound(d, p, o = {}) {
   const dp = !locked && p.relic > 0 ? ` dp-${d.side === 'light' ? 'light' : d.side === 'dark' ? 'dark' : 'mach'}` : '';
   let h = `<span class="hpt${locked ? ' locked' : ''}${d.legendary ? ' legend' : ''}${dp}" style="--fc:var(--${d.f[0]});--side:var(--${d.side});--rim:${locked ? '#3a3028' : TIER_COL[p.gear]}">`
     + `<span class="ring"></span><span class="rim">${figureSVG(d)}</span>`;
+  if (o.registry && dp) h += registryMemoryFrame(d.id);
   if (locked) h += `<span class="lock">${LOCK_SVG}</span>`;
   else {
     let st = ''; for (let i = 0; i < 7; i++) st += i < p.stars ? '<i class="on">★</i>' : '<i>★</i>';

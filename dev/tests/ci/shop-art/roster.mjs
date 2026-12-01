@@ -145,6 +145,21 @@ export default async function roster({page,width,height,shots,run,click,scrollTa
     assert.equal(await run("JSON.stringify(CHARS.filter(c=>!c.npc).map(c=>prog(c.id)))"),rosterBefore,'filters and scrolling never change progression');
     const ranks=await run("Array.from({length:7},(_,i)=>ptRound(CH.duncan,{...prog('duncan'),stars:7,relic:i+1},{registry:true}))");
     for(let i=0;i<7;i++){assert.ok(ranks[i].includes('class="mem r-memory"')&&ranks[i].includes('Другая память: '+(i+1))&&ranks[i].includes('<b>'+(i+1)+'</b>'))}
+    // R3: compare actual renderer for every rank and side; no-DP, locked and
+    // other ptRound consumers must not receive the new registry frame.
+    for(const html of ranks){assert.ok(html.includes('class="r-dp-frame"'));assert.equal((html.match(/<use href="#registry-dp-/g)||[]).length,4)}
+    const dpStates=await run("['light','dark','mach'].map(side=>[0,1,7].map(relic=>ptRound({...CH.duncan,side},{...prog('duncan'),stars:7,relic},{registry:true})))");
+    for(const [plain,active,max] of dpStates){assert.ok(!plain.includes('r-dp-frame')&&active.includes('r-dp-frame')&&max.includes('r-dp-frame'))}
+    assert.ok(!(await run("ptRound(CH.duncan,{...prog('duncan'),stars:0,relic:7},{registry:true})")).includes('r-dp-frame'));
+    assert.ok(!(await run("ptRound(CH.duncan,{...prog('duncan'),stars:7,relic:7})")).includes('r-dp-frame'));
+    assert.ok((await run("ptRound(CH.muaddib,{...prog('muaddib'),stars:7,relic:7},{registry:true})")).includes(' legend dp-'));
+    const dpFrames=await page.$$eval('.roster-art .hpt',els=>els.map(e=>{
+      const active=!e.classList.contains('locked')&&['dp-light','dp-dark','dp-mach'].some(c=>e.classList.contains(c));
+      const f=e.querySelector('.r-dp-frame');
+      return {active,present:!!f,fit:!f||(()=>{const a=f.getBoundingClientRect(),b=e.getBoundingClientRect();return a.width>0&&a.height>0&&a.left>=b.left-1&&a.right<=b.right+1&&a.top>=b.top-1&&a.bottom<=b.bottom+1&&getComputedStyle(f).pointerEvents==='none'})()};
+    }));
+    assert.ok(dpFrames.some(e=>e.active)&&dpFrames.some(e=>!e.active)&&dpFrames.every(e=>e.active===e.present&&e.fit),JSON.stringify(dpFrames));
+    await page.screenshot({path:path.join(shots,width+'-roster-dp-r3.png')});
     assert.equal(await run('NOTES.length'),queuedNotes,'roster does not dismiss reward notifications');
     assert.ok(await run('loadB3()'),'hero WebGL available');
     // Real native tap from the registry opens the existing hero route.
