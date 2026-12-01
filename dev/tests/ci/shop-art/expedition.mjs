@@ -130,9 +130,9 @@ export default async function expedition({page,width,height,shots,run,click,scro
     const beforeGoal=await run('JSON.stringify(S.roster)');
     const expectedGoal=await run('Object.entries(JREQ.muaddib).filter(([id,r])=>{const p=prog(id);return p.stars<7||p.gear<13||(p.relic||0)<r;}).map(([id])=>id).sort()');
     await run("set_view('squad');render()");
-    assert.deepEqual(await page.$eval('.rgrid [data-hc]:has(.r-legend-goal)',es=>es.map(e=>e.dataset.hc).sort()),expectedGoal);
+    assert.deepEqual(await page.evaluate(()=>Array.from(document.querySelectorAll('.rgrid [data-hc]:has(.r-legend-goal)'),e=>e.dataset.hc).sort()),expectedGoal);
     await click('.ros [data-rdd="f"]');await click('.ros [data-rstatus="goal"]');
-    assert.deepEqual(await page.$eval('.rgrid [data-hc]:not([hidden])',es=>es.map(e=>e.dataset.hc).sort()),expectedGoal);
+    assert.deepEqual(await page.evaluate(()=>Array.from(document.querySelectorAll('.rgrid [data-hc]:not([hidden])'),e=>e.dataset.hc).sort()),expectedGoal);
     await click('.ros [data-rdd="f"]');await click('.ros .rfilter-actions [data-rreset="1"]');
     assert.equal(await run('JSON.stringify(S.roster)'),beforeGoal);
     await run("set_view('legend');render()");
