@@ -153,7 +153,7 @@ export default async function roster({page,width,height,shots,run,click,scrollTa
     assert.ok(!(await run("ptRound(CH.duncan,{...prog('duncan'),stars:0,relic:7},{registry:true})")).includes('r-dp-frame'));
     assert.ok(!(await run("ptRound(CH.duncan,{...prog('duncan'),stars:7,relic:7})")).includes('r-dp-frame'));
     assert.ok((await run("ptRound(CH.muaddib,{...prog('muaddib'),stars:7,relic:7},{registry:true})")).includes(' legend dp-'));
-    const dpFrames=await page.$eval('.roster-art .hpt',els=>els.map(e=>{
+    const dpFrames=await page.$$eval('.roster-art .hpt',els=>els.map(e=>{
       const active=!e.classList.contains('locked')&&['dp-light','dp-dark','dp-mach'].some(c=>e.classList.contains(c));
       const f=e.querySelector('.r-dp-frame');
       return {active,present:!!f,fit:!f||(()=>{const a=f.getBoundingClientRect(),b=e.getBoundingClientRect();return a.width>0&&a.height>0&&a.left>=b.left-1&&a.right<=b.right+1&&a.top>=b.top-1&&a.bottom<=b.bottom+1&&getComputedStyle(f).pointerEvents==='none'})()};
