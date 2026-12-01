@@ -86,6 +86,8 @@ export function commandsFor(plan) {
     if(system==='content')for(const file of CONTENT_CASES)for(const artifact of ARTIFACTS)add(file,[artifact]);
   }
   if(plan.paths.some(p=>['dev/src/logic/battle/atreides.js','dev/src/logic/battle/atreides-preview.js','dev/tests/atreides-core.mjs','dev/tests/atreides-preview.mjs'].includes(p))){add('tests/atreides-core.mjs');add('tests/atreides-preview.mjs');}
+  // Research-only diagnostic: exact changed file, one compiled PWA, no new runtime coverage claim.
+  if(plan.paths.includes('dev/tests/ci/legend-balance-study.mjs'))add('tests/ci/legend-balance-study.mjs',[ARTIFACTS[0]]);
   // FIND-C1: source-only, read-only resolver contract.
   if(plan.paths.some(p=>['dev/src/logic/find-core.js','dev/tests/ci/find-core.mjs'].includes(p)))
     add('tests/ci/find-core.mjs');
