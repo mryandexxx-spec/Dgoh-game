@@ -4,6 +4,7 @@ import { S } from '../core/state.js';
 import { prog } from './progress.js';
 import { RELIC_AT, unlockNeed } from './relics.js';
 import { CH } from '../data/chars.js';
+import { JOURNEYS, jSelectedReady } from '../data/journeys.js';
 import { ACC_MAX, ACC_UPS, GEAR_CAP_AT, accNeed, accReward } from './account-rules.js';
 import { CANDLE_BASE, CMAX, MAX_LVL, ROMAN, WATER_BASE, WMAX } from './economy.js';
 // UI подписывается при загрузке (ui/overlays/squad-select): тот же момент вызова, что был в монолите
@@ -17,6 +18,22 @@ function grantShards(id, k) {
   const un = unlockNeed(CH[id]);
   if (p.stars === 0 && p.shards >= un && !['muaddib','baron_legend'].includes(id)) { p.shards -= un; p.stars = un > 10 ? 7 : 1; rewardHooks.unlock(id); return true; }
   return false;
+}
+// First clear is the only shard grant. Mutations are part of the existing writer settlement.
+function awardMuaddibFirstClear(k,t,ids,won) {
+  if (!won || k!=='muaddib' || !jSelectedReady(k,t,ids)) return {ok:false,reason:'locked'};
+  const hero=prog(k), done=S.journeys?.[k]||{};
+  if (!hero || !Number.isInteger(hero.shards) || hero.shards<0 || ![0,7].includes(hero.stars)) return {ok:false,reason:'roster'};
+  if (done[t]) return {ok:true,firstClear:false,shardsGranted:0,newlyUnlocked:false};
+  const grant=JOURNEYS[k].tiers[t].sh, total=hero.shards+grant;
+  if (!hero.stars && t===4 && total<330) return {ok:false,reason:'shards'};
+  S.journeys ??= {};
+  S.journeys[k]={...done,[t]:true};
+  const newlyUnlocked=hero.stars===0 && t===4;
+  if (newlyUnlocked) { hero.stars=7; hero.shards=total-330; }
+  else if (!hero.stars) hero.shards=total;
+  else S.wring=(S.wring||0)+grant*RING_RATE; // preserve legacy owned first-clear conversion
+  return {ok:true,firstClear:true,shardsGranted:grant,newlyUnlocked};
 }
 // начислить список наград; вернуть записи для показа (порядок и побочные эффекты — как в прежнем giveRewards)
 function applyRewards(list) {
@@ -48,4 +65,4 @@ function accGain(n) {
 }
 
 
-export { rewardHooks, addRes, RING_RATE, grantShards, applyRewards, accGain };
+export { awardMuaddibFirstClear, rewardHooks, addRes, RING_RATE, grantShards, applyRewards, accGain };
