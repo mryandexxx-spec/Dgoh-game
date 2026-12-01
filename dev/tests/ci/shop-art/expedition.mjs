@@ -101,8 +101,8 @@ export default async function expedition({page,width,height,shots,run,click,scro
     await expeditionShot('legend','#view[data-gfx-view="legend"]');
     const catalogueArt=await page.evaluate(async()=>{const imgs=[...document.querySelectorAll('.lg-card-figure img')];return Promise.all(imgs.map(async img=>{try{await img.decode();return img.naturalWidth===416&&img.naturalHeight===352}catch{return false}}));});
     assert.deepEqual(catalogueArt,[true,true],'both actual scene crops decode');
-    const artVars=await page.evaluate(()=>[...document.querySelectorAll('.lg-card')].map(e=>{const style=getComputedStyle(e),btn=getComputedStyle(e.querySelector('.lg-primary'));return style.getPropertyValue('--lg-theme').includes('url(')&&style.getPropertyValue('--lg-render').includes('url(')&&btn.backgroundImage.includes('url(')&&!btn.backgroundImage.includes('url(\"null\")');}));
-    assert.deepEqual(artVars,[true,true],'quoted asset CSS values and actual C3 art survive HTML rendering');
+    const artVars=await page.evaluate(()=>[...document.querySelectorAll('.lg-card')].map(e=>{const style=getComputedStyle(e),btn=getComputedStyle(e.querySelector('.lg-primary')),name=getComputedStyle(e.querySelector('.lg-card-info h2'));return style.getPropertyValue('--lg-theme').includes('url(')&&style.getPropertyValue('--lg-render').includes('url(')&&btn.backgroundImage.includes('button-primary.')&&!btn.backgroundImage.includes('c3-')&&btn.color==='rgb(33, 29, 22)'&&name.color==='rgb(243, 228, 202)';}));
+    assert.deepEqual(artVars,[true,true],'real scene assets, single-action plate and readable catalogue text');
     if(locationFormat==='index.html')console.log('LEGEND_FRAME '+width+' catalog '+await page.screenshot({type:'jpeg',quality:62,encoding:'base64'}));
     await scrollTap('[data-v="baron_journey"]');
     await expeditionShot('baron','.bh9journey');
@@ -117,9 +117,10 @@ export default async function expedition({page,width,height,shots,run,click,scro
         const rect=e=>e.getBoundingClientRect(), within=(a,b)=>a.left>=b.left-1&&a.top>=b.top-1&&a.right<=b.right+1&&a.bottom<=b.bottom+1;
         const rr=rect(root),r=rect(body),rows=[...body.children],boxes=rows.map(rect),chapter=body.querySelector('.lg-chapter'),team=body.querySelector('.lg-team'),reward=body.querySelector('.lg-rewards'),actions=body.querySelector('.lg-actions');
         const controls=[...root.querySelectorAll('.lg-head button,.lg-tabs button,.lg-node,.lg-members button,.lg-actions button')];
-        return {root:root.scrollHeight<=root.clientHeight+1&&document.documentElement.scrollHeight<=innerHeight+1,rows:boxes.every(x=>within(x,r))&&boxes.slice(1).every((x,i)=>x.top>=boxes[i].bottom-1),text:[...chapter.children].every(e=>within(rect(e),rect(chapter)))&&chapter.scrollHeight<=chapter.clientHeight+1,team:[...team.querySelectorAll('.lg-team-label,.lg-members button,.lg-team-info')].every(e=>within(rect(e),rect(team))),reward:[...reward.children].every(e=>within(rect(e),rect(reward))),actions:[...actions.children].every(e=>within(rect(e),rect(actions))),controls:controls.every(e=>rect(e).height>=43&&within(rect(e),rr)),boxes:boxes.map(x=>[x.x,x.y,x.width,x.height])};
+        const primary=actions.querySelector('.lg-primary'),paint=getComputedStyle(primary),primaryArt=primary.disabled?!paint.backgroundImage.includes('button-primary.')&&paint.color==='rgb(197, 184, 162)':paint.backgroundImage.includes('button-primary.')&&paint.color==='rgb(33, 29, 22)';
+        return {primaryArt,root:root.scrollHeight<=root.clientHeight+1&&document.documentElement.scrollHeight<=innerHeight+1,rows:boxes.every(x=>within(x,r))&&boxes.slice(1).every((x,i)=>x.top>=boxes[i].bottom-1),text:[...chapter.children].every(e=>within(rect(e),rect(chapter)))&&chapter.scrollHeight<=chapter.clientHeight+1,team:[...team.querySelectorAll('.lg-team-label,.lg-members button,.lg-team-info')].every(e=>within(rect(e),rect(team))),reward:[...reward.children].every(e=>within(rect(e),rect(reward))),actions:[...actions.children].every(e=>within(rect(e),rect(actions))),controls:controls.every(e=>rect(e).height>=43&&within(rect(e),rr)),boxes:boxes.map(x=>[x.x,x.y,x.width,x.height])};
       });
-      assert.ok(fit.root&&fit.rows&&fit.text&&fit.team&&fit.reward&&fit.actions&&fit.controls,'Legend stage geometry '+JSON.stringify(fit));
+      assert.ok(fit.primaryArt&&fit.root&&fit.rows&&fit.text&&fit.team&&fit.reward&&fit.actions&&fit.controls,'Legend stage geometry '+JSON.stringify(fit));
     };
     await legendReal('baron_legend');
     await expeditionShot('baron-real','.lg-model canvas');
