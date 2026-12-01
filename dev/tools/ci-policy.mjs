@@ -1,4 +1,5 @@
 import { validateEventSelection } from './ci-event-policy.mjs';
+import { ART_CASES, ART_DIR } from './ci-art-scenarios.mjs';
 // Positive scope rules. Any unrecognised input keeps the complete regression suite.
 export const JOBS = ['build','golden','pwa','ui','ui-campaign','campaign-lifecycle','ui-heroes','ui-arena','three-d','three-d-desktop','perf','bh8-preview','bh98-procedural','md-ult1','arena-animation','arena-ab'];
 export const RELEASE = ['build','golden','pwa'];
@@ -104,7 +105,7 @@ export function uiBrowserCasesForPaths(paths) {
     // they do not grant a UI filename exemption in a mixed code diff.
     if (/^\.github\/workflows\/.+\.ya?ml$/.test(p) ||
         /^dev\/(?:tools\/|tests\/ci\/(?:selection|focused|proof|resource-growth|ui-copy-proof)\.mjs$)/.test(p)) continue;
-    if (UI_HUD_ONLY.has(p)) continue;
+    if (UI_HUD_ONLY.has(p) || p==='dev/tests/smoke/battle-settings-reentry.mjs') continue;
     if (UI_GEAR_ONLY.has(p)) { selected.add('gear'); continue; }
     if (UI_RECYCLER_ONLY.has(p)) { selected.add('recycler'); continue; }
     if (UI_ITEM_ONLY.has(p)) { selected.add('item'); continue; }
@@ -135,8 +136,8 @@ export const isCampaign = p => /^dev\/src\/render3d\/scenes\/campaign-[\w-]+\.js
   || ['dev/src/data/campaign-map-presets.js','dev/src/ui/views/campaign20.js','dev/src/styles/campaign20.css','dev/tests/smoke/campaign20.mjs','dev/tests/campaign-gestures.mjs'].includes(p);
 const TEST_GROUPS = {
   'sw-install-stall.mjs':['pwa'], 'smoke/sw.mjs':['pwa'], 'smoke/core-model-stall.mjs':['pwa'], 'smoke/optional-model-boot.mjs':['pwa'],
-  'smoke/gear-e3-dom.mjs':['ui'], 'smoke/memory-ix-dom.mjs':['ui'], 'smoke/dom.mjs':['ui','ui-arena'],
-  'smoke/campaign20.mjs':['ui-campaign'], 'campaign-gestures.mjs':['ui-campaign'], 'smoke/campaign-lifecycle.mjs':['campaign-lifecycle'],
+  'smoke/gear-e3-dom.mjs':['ui'], 'smoke/memory-ix-dom.mjs':['ui'], 'smoke/dom.mjs':['ui','ui-arena'], 'smoke/battle-settings-reentry.mjs':['ui'],
+  'smoke/campaign20.mjs':['ui-campaign'], 'campaign-gestures.mjs':['ui-campaign'], 'smoke/pkg10-lobby.mjs':['ui-campaign'], 'smoke/campaign-lifecycle.mjs':['campaign-lifecycle'],
   'smoke/duncan-meshy-webgl.mjs':['ui-heroes'], 'smoke/duncan-meshy-arena.mjs':['ui-heroes'], 'smoke/muad-dib.mjs':['ui-heroes'], 'smoke/young-baron.mjs':['ui-heroes'],
   'smoke/pkg8-layout.mjs':['ui-arena'], 'smoke/arena-framing-preview.mjs':['ui-arena'], 'smoke/pkg9-hud.mjs':['ui-arena'],
   'smoke/3d.mjs':['three-d','three-d-desktop'], 'smoke/perf.mjs':['perf'], 'smoke/ab.mjs':['arena-ab'],
@@ -151,15 +152,24 @@ export function directTestOnly(paths) {
   const code=paths.filter(p=>!isDoc(p)&&p!=='dev/version.json');
   return code.length>0 && code.every(p=>testGroups(p));
 }
+// Only explicitly registered standalone tests or isolated ART modules.
+// A version bump, shared harness, fixture, router, workflow or runtime edit
+// keeps the established release baseline. Do not mix the two test families
+// until their union has an exact owner contract.
+export function testOnlyNoRuntime(paths) {
+  const code=paths.filter(p=>!isDoc(p));
+  return code.length>0 && (code.every(p=>testGroups(p)) ||
+    code.every(p=>ART_CASES.some(id=>p===ART_DIR+id+'.mjs')));
+}
 // Do not inherit group-level coverage from a different diff. Docs/version
 // do not change the required behavior; every other path remains significant.
 export function proofScopeKey(scope,paths,artEventProof) {
-  return JSON.stringify([scope,[...new Set(paths.filter(p=>!isDoc(p)&&p!=='dev/version.json'))].sort(),...(artEventProof===undefined?[]:[artEventProof])]);
+  return JSON.stringify([scope,[...new Set(paths.filter(p=>!isDoc(p)&&p!=='dev/version.json'))].sort(),...(artEventProof===undefined?[]:[artEventProof]),...(scope==='focused'&&testOnlyNoRuntime(paths)?['standalone-test-only-v1']:[])]);
 }
 export function groupsFor(scope, paths=[]) {
   if(scope==='focused') {
     const systems=systemsForPaths(paths);
-    const selected=new Set(RELEASE);
+    const selected=new Set(testOnlyNoRuntime(paths)?['build','golden']:RELEASE);
     if(directTestOnly(paths)) {
       for(const path of paths)for(const group of testGroups(path)||[])selected.add(group);
       return JOBS.filter(k=>selected.has(k));
@@ -209,7 +219,7 @@ export function classify(paths, { forceFull = false, campaignRegistry = false, v
     systemsForPaths(paths);
     scope='focused';
   }
-  return { mode: scope, scope, ...(scope==='focused'?{systems:systemsForPaths(paths),direct_test_only:directTestOnly(paths)}:{}), groups: groupsFor(scope,paths), coverage: groupsFor(scope,paths), paths, reason: 'Scope: ' + scope };
+  return { mode: scope, scope, ...(scope==='focused'?{systems:systemsForPaths(paths),direct_test_only:directTestOnly(paths),test_only_no_runtime:testOnlyNoRuntime(paths)}:{}), groups: groupsFor(scope,paths), coverage: groupsFor(scope,paths), paths, reason: 'Scope: ' + scope };
 }
 export function validatePlan(plan) {
   if (!plan || !['docs','release','pwa','economy','ui-copy','tests','campaign','focused','full','reuse'].includes(plan.mode)) throw Error('Missing/invalid CI mode');
@@ -217,6 +227,7 @@ export function validatePlan(plan) {
   const required = groupsFor(plan.scope,plan.paths);
   if(plan.scope==='focused' && JSON.stringify(plan.systems)!==JSON.stringify(systemsForPaths(plan.paths)))throw Error('Forged focused subsystem mapping');
   if(plan.scope==='focused' && Boolean(plan.direct_test_only)!==directTestOnly(plan.paths))throw Error('Forged direct test-only scope');
+  if(plan.scope==='focused' && Boolean(plan.test_only_no_runtime)!==testOnlyNoRuntime(plan.paths))throw Error('Forged test-only runtime exclusion');
   const selected = plan.mode === 'reuse' ? ['build'] : groupsFor(plan.mode,plan.paths);
   if (JSON.stringify(plan.groups) !== JSON.stringify(selected)) throw Error('Invalid selected jobs');
   if (!Array.isArray(plan.coverage) || new Set(plan.coverage).size !== plan.coverage.length || plan.coverage.some(k => !JOBS.includes(k)) || required.some(k => !plan.coverage.includes(k))) throw Error('Incomplete validation coverage');
