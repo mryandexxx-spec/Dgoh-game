@@ -112,7 +112,7 @@ assert.match(fastTriggers,/on:\n  workflow_dispatch:/);
 assert.doesNotMatch(fastTriggers,/pull_request:/);
 assert.match(workflow,/full_regression:/);
 assert.match(workflow,/node tools\/ci-focused\.mjs/);
-assert.match(workflow,/scope == 'focused' \|\| needs.plan.outputs.scope == 'ui-copy'|scope == 'ui-copy' \|\| needs.plan.outputs.scope == 'focused'/);
+assert.match(workflow,/scope == 'ui-copy' \|\| \(needs.plan.outputs.scope == 'focused' && \(fromJSON\(needs.plan.outputs.decision\).test_only_no_runtime != true/);
 assert.match(workflow,/scope == 'full' \|\| \(fromJSON\(needs.plan.outputs.decision\).test_only_no_runtime != true && \(contains\(needs.plan.outputs.decision, '"storage"'\)/);
 assert.match(workflow,/node tests\/smoke\/sw\.mjs \.\. dist\/pwa/);
 assert.match(workflow,/node dev\/tools\/ci-gate\.mjs/);
