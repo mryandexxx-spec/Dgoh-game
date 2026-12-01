@@ -46,7 +46,7 @@ function baronJourneyHtml(save, active = selectedStage) {
       <h3>Герои пути · ${model.requirements.completed}/10</h3>
       <p class="sub" style="font-size:10px;margin:2px 0 5px">Все десять: 7★ · снаряжение XIII · требуемая Другая память. Нажмите героя, чтобы открыть его карточку.</p>
       <div class="req" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px">${requirements}</div>
-      <p class="sub" style="font-size:10px;margin:5px 0 0">${model.unlocked?'Легенда получена · доступ сохранён':model.requirements.ready?'Все требования выполнены':'Первый бой заблокирован, пока все требования не выполнены'}</p>
+      <p class="sub" style="font-size:10px;margin:5px 0 0">${model.unlocked?'Легенда получена · доступ сохранён':model.requirements.ready?'Все требования выполнены':'Все десять нужны для финала; ранние этапы — по составу'}</p>
     </div>
     <div class="panel" style="padding:7px;min-width:0">
       <h3>Пять этапов · ${model.completedStages}/5</h3>
@@ -57,7 +57,7 @@ function baronJourneyHtml(save, active = selectedStage) {
           <p class="sub" style="font-size:10px;margin:3px 0"><b>Союзники:</b> ${names(chosen.allies)}</p>
           ${chosen.enemies.map((wave,i)=>`<p class="sub" style="font-size:10px;margin:3px 0"><b>Волна ${i+1}:</b> ${names(wave)}</p>`).join('')}
           <p class="sub" style="font-size:10px;margin:4px 0">Первая победа: +${chosen.rewardShards} осколков; повтор: 0. Всего 330 за пять этапов.</p>
-          <button type="button" class="btn go" data-bh9-start="${index}" ${canStart?'':'disabled'}>${canStart?'В бой':chosen.lockReason==='requirements'?'Подготовьте 10 героев':chosen.lockReason==='sequence'?'Пройдите предыдущий':'Недоступно'}</button>
+          <button type="button" class="btn go" data-bh9-start="${index}" ${canStart?'':'disabled'}>${canStart?'В бой':chosen.lockReason==='requirements'?(index===4?'Подготовьте 10 героев':'Подготовьте сюжетный отряд'):chosen.lockReason==='sequence'?'Пройдите предыдущий':'Недоступно'}</button>
           ${model.unlocked?'<button class="btn" data-open="baron_legend" style="margin-top:4px">Карточка легенды</button>':''}
         </div>
       </div>

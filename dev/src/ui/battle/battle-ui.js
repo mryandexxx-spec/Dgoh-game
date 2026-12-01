@@ -27,7 +27,8 @@ import { loadSave, persist } from '../../core/save.js';
 import { TIER_COL, grantFrags, raidFrags } from '../../logic/gear.js';
 import { RELIC_COL, isLegend } from '../../logic/relics.js';
 import { CRY_3STAR, CRY_JOURNEY, CRY_WIN, campReward, enemyProg } from '../../logic/economy.js';
-import { JK, JP, JR } from '../../data/journeys.js';
+import { JK, JP, JR, jSelectedReady } from '../../data/journeys.js';
+import { awardMuaddibFirstClear } from '../../logic/journey-gates.js';
 import { NODES, NODE_SCENES, nodeCost, nodeEn, nodeOpen, nodeTitle } from '../../data/campaigns.js';
 import { gfxLevel } from '../../render3d/quality.js';
 import { Arena3D } from '../../render3d/scenes/arena.js';
@@ -95,6 +96,7 @@ function startBattle(i) {
 }
 let LAUNCH_WAIT = false, B3_TRIED = false;
 function launch(cfg) {
+  if (cfg.mode === 'journey' && !jSelectedReady(JK(),cfg.i,cfg.squad)) return;
   armBattleResultAudio();
   if (cfg.mode === 'baron_legend' && (!cfg.prepared?.ok || !cfg.prepared.battle || !Number.isInteger(cfg.prepared.stageIndex))) return;
   if (cfg.mode === 'story_unlock' && (!cfg.prepared?.ok || !cfg.prepared.battle ||
@@ -829,8 +831,8 @@ function battleResultArt(el, html, btns, cfg, won, xpG, raidResult) {
 function finishLive() {
   if (!BT || BT.done) return false; BT.done = true; clearTimeout(BT.timer);
   const B = BT.B, won = B.over === 'A', cfg = BT.cfg;
-  let html, raidResult = null, btns = `<button class="btn go" data-leave="1">Дальше</button>`;
-  if (won && cfg.mode !== 'trial') statInc('wins');
+  let html, raidResult = null, journeyFirst = false, btns = `<button class="btn go" data-leave="1">Дальше</button>`;
+  if (won && !['trial','journey','baron_legend'].includes(cfg.mode)) statInc('wins');
   if (cfg.mode === 'trial') { if (won) statInc('wins'); ({ html, btns } = trialFinish(B, cfg, won)); }
   else if (cfg.mode === 'conq') ({ html, btns } = cqFinish(B, cfg, won));
   else if (cfg.mode === 'raid') {
@@ -863,20 +865,23 @@ function finishLive() {
     const result = won ? finishBaronBH9Battle(S, cfg.prepared) : { ok:false, reason:'battle' };
     if (!won) html = '<h3>Поражение</h3><ul><li>Прогресс восхождения сохранён, награды нет.</li></ul>';
     else if (result.ok) {
-      if (result.firstClear) quest('journey');
-      html = `<h3>Победа · Восхождение Барона</h3><ul><li>${result.firstClear ? '+'+amt('shard',result.shardsGranted,'shard:baron_legend')+' осколков Барона' : 'Повторная победа · без награды'}</li>${result.unlocked?'<li>Легенда разблокирована · 7★!</li>':''}</ul>`;
+      if (result.firstClear) { quest('journey'); statInc('wins'); }
+      html = `<h3>Победа · Восхождение Барона</h3><ul><li>${result.firstClear ? '+'+amt('shard',result.shardsGranted,'shard:baron_legend')+' осколков Барона' : 'Повторная победа · без награды'}</li>${result.newlyUnlocked?'<li>Легенда разблокирована · 7★!</li>':''}</ul>`;
     } else html = `<h3>Победа</h3><ul><li>Награда не начислена: ${result.reason}</li></ul>`;
     btns = '<button class="btn go" data-leave="1">К восхождению</button>';
   } else if (cfg.mode === 'journey') {
-    quest('journey');
-    const t = JR().tiers[cfg.i];
     if (won) {
-      const first = !JP()[cfg.i]; JP()[cfg.i] = true;
-      const lines = [];
-      if (first) { S.cry += CRY_JOURNEY; S.seal += 1; lines.push(`+${amt('cry', CRY_JOURNEY)} камней су`, `+${amt('seal', 1)} Печать Ландсраада`); if (cfg.i === 2 || cfg.i === 4) { S.wol += 1; lines.push(`+${amt('wol', 1)} Вода жизни!`); } const lk = JK(), un = grantShards(lk, t.sh); lines.push(`+${amt('shard', t.sh, 'shard:' + lk)} ${CH[lk].sn}${un ? ` — ${CH[lk].n} присоединяется к вам!` : ''}`); }
-      else { S.solari += 2000; lines.push(`+${amt('sol', 2000)} (повтор)`); }
-      html = `<h3>Победа</h3><ul>${lines.map(l => `<li>${l}</li>`).join('')}</ul>`;
-    } else html = `<h3>Поражение</h3><ul><li>Путь не пройден. Поднимите уровни героев пути или смените лидера.</li></ul>`;
+      const lk=JK(), result=awardMuaddibFirstClear(lk,cfg.i,cfg.squad,!B.wavePending && !B.wave?.remaining?.length);
+      const lines=[];
+      journeyFirst=result.ok && result.firstClear;
+      if(journeyFirst) {
+        quest('journey'); statInc('wins'); S.cry+=CRY_JOURNEY; S.seal+=1;
+        lines.push(`+${amt('cry',CRY_JOURNEY)} камней су`,`+${amt('seal',1)} Печать Ландсраада`);
+        if(cfg.i===2||cfg.i===4){S.wol+=1;lines.push(`+${amt('wol',1)} Вода жизни!`);}
+        lines.push(`+${amt('shard',result.shardsGranted,'shard:'+lk)} ${CH[lk].sn}${result.newlyUnlocked?' — легенда получена · 7★!':''}`);
+      } else lines.push(result.ok?'Повторная победа · без награды':'Награда не начислена: '+result.reason);
+      html=`<h3>Победа</h3><ul>${lines.map(l=>`<li>${l}</li>`).join('')}</ul>`;
+    } else html='<h3>Поражение</h3><ul><li>Путь не пройден. Усильте отряд.</li></ul>';
     btns = `<button class="btn go" data-leave="1">К путешествию</button>`;
   } else {
     const i = BT.i, n = NODES[i];
@@ -899,7 +904,7 @@ function finishLive() {
     const nx = NODES[i + 1] && NODES[i + 1].camp === n.camp && nodeOpen(i + 1) ? i + 1 : null;
     btns = `${won && nx !== null ? `<button class="btn go" data-cnext="${nx}">Следующая миссия<small>${NODES[nx].m + 1}. ${NODES[nx].n}</small></button>` : ''}<button class="btn ${won && nx !== null ? '' : 'go'}" data-again="${i}">Ещё раз<small>${amt(nodeEn(i), nodeCost(i))}</small></button><button class="btn" data-tocamp="${i}">В кампанию</button><button class="btn" data-toroster="1">Персонажи</button>`;
   }
-  const xpG = !won ? (cfg.mode === 'raid' ? 30 : 0) : cfg.mode === 'camp' ? nodeCost(BT.i) * 3 : cfg.mode === 'trial' ? 15 : cfg.mode === 'journey' ? 40 : cfg.mode === 'raid' ? 30 : cfg.mode === 'conq' ? 25 : 0;
+  const xpG = !won ? (cfg.mode === 'raid' ? 30 : 0) : cfg.mode === 'camp' ? nodeCost(BT.i) * 3 : cfg.mode === 'trial' ? 15 : cfg.mode === 'journey' ? (journeyFirst ? 40 : 0) : cfg.mode === 'raid' ? 30 : cfg.mode === 'conq' ? 25 : 0;
   if (xpG) { const al = accXP(xpG); html = html.replace(/<\/ul>(?![\s\S]*<\/ul>)/, `<li class="xpl">+${xpG} опыта аккаунта · ур. ${S.acc.lvl}</li>${al.map(l => `<li>${l}</li>`).join('')}</ul>`); }
   // Legacy event integration requires persist() immediately before
   // preparing the result element. Under B4's active writer settlement this is

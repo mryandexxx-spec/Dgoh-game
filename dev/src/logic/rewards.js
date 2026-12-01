@@ -15,7 +15,7 @@ function grantShards(id, k) {
   if (p.stars >= 7) { const n = k * RING_RATE; S.wring = (S.wring || 0) + n; rewardHooks.shardConv(n); return false; }
   p.shards += k;
   const un = unlockNeed(CH[id]);
-  if (p.stars === 0 && p.shards >= un) { p.shards -= un; p.stars = un > 10 ? 7 : 1; rewardHooks.unlock(id); return true; }
+  if (p.stars === 0 && p.shards >= un && !['muaddib','baron_legend'].includes(id)) { p.shards -= un; p.stars = un > 10 ? 7 : 1; rewardHooks.unlock(id); return true; }
   return false;
 }
 // начислить список наград; вернуть записи для показа (порядок и побочные эффекты — как в прежнем giveRewards)

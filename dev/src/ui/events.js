@@ -117,7 +117,8 @@ function findModeSources(ref) {
   // as a repeatable source of legendary shards.
   for(const [id,J] of Object.entries(JOURNEYS))for(let i=0;i<J.tiers.length;i++){
     const done=S.journeys?.[id]||{}, first=!done[i], ready=jReady(id,i)&&(i===0||!!done[i-1]);
-    const list=first?[['shard',J.tiers[i].sh,id],['seal',1],['cry',CRY_JOURNEY],...([2,4].includes(i)?[['wol',1]]:[])]:[['sol',2000]];
+    if(!first)continue;
+    const list=[['shard',J.tiers[i].sh,id],['seal',1],['cry',CRY_JOURNEY],...([2,4].includes(i)?[['wol',1]]:[])];
     reward({id:'journey:'+id+':'+i,kind:'journey',route:'legend',journeyId:id,tier:i,title:J.tiers[i].n,available:!!ready,reason:ready?null:'requirements',oneTime:first},list);
   }
   if(ref.kind==='shard'){

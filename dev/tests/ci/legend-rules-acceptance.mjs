@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import {loadGame} from '../lib/load.mjs';
+const g=loadGame(process.argv[2]||'dist/pwa/index.html'), run=s=>g.run(s);
+const eq=(s,v,m)=>assert.equal(run(s),v,m);
+run('set_S(newSave()); metaFill(S); S.jKey="muaddib"; S.journeys={muaddib:{},baron_legend:{}}; for(const id of JOURNEYS.muaddib.req) Object.assign(S.roster[id],{stars:0,gear:1,relic:0}); Object.assign(S.roster.muaddib,{stars:0,shards:0}); globalThis.__team=JOURNEYS.muaddib.req.slice(0,5); for(const id of __team)Object.assign(S.roster[id],{stars:7,gear:13,relic:2});');
+eq('jReady("muaddib",0)',true,'early access');
+eq('jReady("muaddib",1)',false,'no sequence skip');
+eq('jSelectedReady("muaddib",0,__team.slice(0,4))',false);
+eq('jSelectedReady("muaddib",0,[...__team.slice(0,4),__team[0]])',false);
+eq('awardMuaddibFirstClear("muaddib",0,__team,false).ok',false);
+eq('awardMuaddibFirstClear("muaddib",0,__team,true).shardsGranted',20);
+eq('S.roster.muaddib.stars',0);
+const first=run('JSON.stringify(S)');
+eq('awardMuaddibFirstClear("muaddib",0,__team,true).firstClear',false);
+eq('JSON.stringify(S)',first,'replay read-only');
+eq('findLiveSources("resource","sol").some(r=>r.id==="journey:muaddib:0")',false);
+run('for(const [id,relic] of Object.entries(JREQ.muaddib))Object.assign(S.roster[id],{stars:7,gear:13,relic});');
+for(let i=1;i<5;i++){
+  eq('awardMuaddibFirstClear("muaddib",'+i+',__team.slice(0,'+(i>=3?4:5)+'),true).firstClear',true);
+  eq('S.roster.muaddib.stars',i===4?7:0);
+}
+eq('S.roster.muaddib.shards',0);
+run('Object.assign(S.roster.muaddib,{stars:0,shards:320}); S.journeys.muaddib={};');
+eq('grantShards("muaddib",10)',false,'ordinary shard grant cannot open legend');
+eq('S.roster.muaddib.stars',0);
+eq('awardMuaddibFirstClear("muaddib",0,__team,true).newlyUnlocked',false,'overstock cannot unlock early');
+eq('S.roster.muaddib.stars',0);
+run('Object.assign(S.roster.baron_legend,{stars:0,shards:320}); for(const r of BARON_BH9_ENCOUNTERS.requirements)Object.assign(S.roster[r.id],{stars:7,gear:13,relic:r.relic});');
+eq('validateBH9Balance().length',0);
+eq('awardBaronBH9FirstClear(S,0,true).newlyUnlocked',false);
+eq('S.roster.baron_legend.stars',0);
+eq('awardBaronBH9FirstClear(S,0,true).shardsGranted',0);
+eq('awardBaronBH9FirstClear(S,4,true).ok',false);
+console.log('LEGEND-05 PASS: stage caps, sequence, unique squad, replay zero, 7-star final only, FIND no repeat source, legacy overstock not early unlock');
