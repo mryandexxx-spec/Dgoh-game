@@ -133,7 +133,17 @@ export default async function expedition({page,width,height,shots,run,click,scro
     assert.deepEqual(await page.evaluate(()=>Array.from(document.querySelectorAll('.rgrid [data-hc]:has(.r-legend-goal)'),e=>e.dataset.hc).sort()),expectedGoal);
     await click('.ros [data-rdd="f"]');await click('.ros [data-rstatus="goal"]');
     assert.deepEqual(await page.evaluate(()=>Array.from(document.querySelectorAll('.rgrid [data-hc]:not([hidden])'),e=>e.dataset.hc).sort()),expectedGoal);
-    await click('.ros [data-rdd="f"]');await click('.ros .rfilter-actions [data-rreset="1"]');
+    // Status changes apply immediately but leave the filter modal open.
+    assert.equal(await page.$eval('.ros #rpop-f',e=>e.hidden),false);
+    await click('.ros .rfilter-done');
+    assert.equal(await page.$eval('.ros #rpop-f',e=>e.hidden),true);
+    assert.deepEqual(await page.evaluate(()=>Array.from(document.querySelectorAll('.rgrid [data-hc]:not([hidden])'),e=>e.dataset.hc).sort()),expectedGoal);
+    await click('.ros [data-rdd="f"]');
+    await click('.ros .rfilter-actions [data-rreset="1"]');
+    await click('.ros .rfilter-done');
+    assert.equal(await page.$eval('.ros #rpop-f',e=>e.hidden),true);
+    assert.equal(await page.$eval('.ros [data-rdd="f"]',e=>e.getAttribute('aria-expanded')),'false');
+    assert.equal(await page.evaluate(()=>document.querySelectorAll('.rgrid [data-hc]:not([hidden])').length),await run('CHARS.filter(c=>!c.npc).length'));
     assert.equal(await run('JSON.stringify(S.roster)'),beforeGoal);
     await run("set_view('legend');render()");
     await scrollTap('[data-lg-track="muaddib"]');
