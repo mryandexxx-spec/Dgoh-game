@@ -28,6 +28,7 @@ import { campaign20Action, campaign20Start, campaign20Legacy, campaign20FocusCur
 import { render } from './router.js';
 import { selectStoryEvent, selectStoryStage } from './views/story-events.js';
 import { selectBaronStage } from './views/baron-journey.js';
+import { legendAction, legendReset, selectMuadStage, LEGEND_UI } from './views/legend.js';
 import { prepareStoryUnlockBattle } from '../logic/bh94-story-battle.js';
 import { renderRes, toast } from './common.js';
 import { getRes, prog } from '../logic/progress.js';
@@ -242,7 +243,7 @@ openInfo.findNavigate=row=>{
   if(row.kind==='event'){set_view('story_events');selectStoryEvent(row.eventId);selectStoryStage(row.tier);return render();}
   if(row.kind==='journey'){
     if(row.route==='baron_journey'){set_view('baron_journey');selectBaronStage(row.tier);}
-    else{S.jKey=row.journeyId||'muaddib';set_view('legend');}
+    else{S.jKey=row.journeyId||'muaddib';selectMuadStage(row.tier);set_view('legend');}
     return render();
   }
   if(row.kind==='conquest'){
@@ -808,6 +809,8 @@ document.addEventListener('click', e => {
   if (metaClick(d) || meta2Click(d) || celebClick(d) || cqVerifiedClaimClick(d) || cqVerifiedDiskClick(d) || cqVerifiedEconomyClick(d) || cqClick(d)) return;
   if (verifiedUpgradeClick(d)) return;
   if (verifiedRaidStartClick(d)) return;
+  if (d.lgHome!==undefined){legendReset();set_view('legend');return render();}
+  if ((view==='legend'||view==='baron_journey') && legendAction(d,view==='baron_journey'?'baron_legend':'muaddib'))return render();
   if (d.bh9Stage !== undefined) { if (selectBaronStage(Number(d.bh9Stage))) render(); return; }
   if (d.bh9Start !== undefined) { const outcome=launchBaronLegend(Number(d.bh9Start)); if (!outcome.ok) toast('Восхождение недоступно: '+outcome.reason); return; }
   if (d.storyEvent) { if(selectStoryEvent(d.storyEvent))render(); return; }
@@ -828,7 +831,7 @@ document.addEventListener('click', e => {
     set_view('camp'); render(); return;
   }
   if (campaign20Action(d)) { render(); return; }
-  if (d.v) { if (d.v === 'camp') campaign20Start(); set_view(d.v); render(); return; }
+  if (d.v) { if (d.v === 'camp') campaign20Start(); if(d.v==='legend'||d.v==='baron_journey')legendReset(); set_view(d.v); render(); return; }
   if (d.csel !== undefined) { set_campSel(+d.csel); render(); return; }
   if (d.iclose !== undefined && (t.tagName === 'BUTTON' || e.target === t)) return closeInfo();
   if (d.goto) { closeInfo(true); if (BT && BT.B) leaveBattle(); closeOverlay(); set_view(d.goto); render(); return; }
@@ -865,7 +868,7 @@ document.addEventListener('click', e => {
   if (d.iswitch) return openInfo(d.iswitch);
   if (d.ishow) { closeInfo(true); return openDetail(d.ishow); }
   if (d.xsim) return doXSim(d.xsim);
-  if (d.jkey) { S.jKey = d.jkey; persist(); closeInfo(true); closeOverlay(); set_view('legend'); render(); return; }
+  if (d.jkey) { LEGEND_UI.mode='dossier'; S.jKey = d.jkey; persist(); closeInfo(true); closeOverlay(); set_view('legend'); render(); return; }
   if (d.ctab) { campaign20Legacy(); S.campTab = d.ctab; set_campSel(null); closeInfo(true); closeOverlay(); set_view('camp'); render(); return; }
   if (d.cch !== undefined) { S.campCh[S.campTab] = +d.cch; set_campSel(null); render(); return; }
   if (shopPostAction(d)) return;
@@ -958,8 +961,8 @@ document.addEventListener('click', e => {
     }
     refreshAll(); return;
   }
-  if (d.dback || (d.close && (t.tagName === 'BUTTON' || e.target === t) && DETAIL_BACK && $('#overlay .csheet'))) { const f = DETAIL_BACK; set_DETAIL_BACK(null); return f ? f() : closeOverlay(); }
-  if (d.close && (t.tagName === 'BUTTON' || e.target === t)) return closeOverlay();
+  if (d.dback || (d.close && (t.tagName === 'BUTTON' || e.target === t) && DETAIL_BACK && $('#overlay .csheet'))) { const f = DETAIL_BACK; set_DETAIL_BACK(null); if(f)return f();closeOverlay();if(view==='legend'||view==='baron_journey')render();return; }
+  if (d.close && (t.tagName === 'BUTTON' || e.target === t)) {closeOverlay();if(view==='legend'||view==='baron_journey')render();return;}
   if (d.sq) { const id = d.sq; if (S.squad.includes(id)) S.squad = S.squad.filter(x => x !== id); else if (isLegend(id) && S.squad.some(isLegend)) { toast('В отряде может быть только одна легенда'); return; } else if (S.squad.length < 5) S.squad.push(id); persist(); render(); return openDetail(id); }
   if (d.lead) { S.squad = [d.lead, ...S.squad.filter(x => x !== d.lead)]; persist(); render(); return openDetail(d.lead); }
   if (d.sksel) { const [cid, k] = d.sksel.split(':'); set_detailSk(k); const sc = $('#overlay .csheet') && $('#overlay .csheet').scrollTop; openDetail(cid); if ($('#overlay .csheet')) $('#overlay .csheet').scrollTop = sc; return; }

@@ -439,9 +439,9 @@ class HeroStage extends Stage3D {
 let HERO_STAGE = null, HERO_SNAP = null, HERO_HOLD = false;
 function heroHold(on) { const next = !!on; if (next !== HERO_HOLD && HERO_STAGE) { HERO_STAGE.motionLast = null; if (next && HERO_STAGE.pilot) HERO_STAGE.cancelCinematic(); } HERO_HOLD = next; }
 function heroFeedback(id, kind) { return !!(heroShowcasePilot(id) && HERO_STAGE?.def?.id === id && HERO_STAGE.playCinematic(kind)); }
-function mountHeroStage(id, near, staged = null) {
-  const host = document.querySelector('#overlay .hcfig'); if (!host) return;
-  if (!HAS3D) { if (HAS_GL) loadB3().then(ok => { if (ok && host.isConnected && host.closest('.hc')?.dataset.cid === id) mountHeroStage(id, near, staged); }); return; }   // фаза 4: пока грузится чанк — 2D-фигура
+function mountHeroStage(id, near, staged = null, externalHost = null) {
+  const host = externalHost || document.querySelector('#overlay .hcfig'); if (!host) return;
+  if (!HAS3D) { if (HAS_GL) loadB3().then(ok => { if (ok && host.isConnected && (externalHost ? !document.querySelector('#overlay .hc,#overlay .battle,#overlay #sq-art') : host.closest('.hc')?.dataset.cid === id)) mountHeroStage(id, near, staged, externalHost); }); return; }   // фаза 4: пока грузится чанк — 2D-фигура
   try {
     if (!HERO_STAGE || !HERO_STAGE.alive) HERO_STAGE = new HeroStage();
     const p = staged?.progress || prog(id), d = staged?.def || CH[id];
