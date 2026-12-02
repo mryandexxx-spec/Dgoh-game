@@ -10,52 +10,15 @@ import { EVENT_NODE_CASES, eventArtPaths } from './ci-event-policy.mjs';
 import { verifyEventPlan } from './ci-event-proof.mjs';
 import { runWithArtReceipts } from './ci-art-receipts.mjs';
 import { artCasesForPaths } from './ci-art-scenarios.mjs';
-import { classify, validatePlan, systemsForPaths, uiHudAcceptanceForPaths, directTestOnly } from './ci-policy.mjs';
+import { classify, validatePlan, systemsForPaths, uiHudAcceptanceForPaths, directTestOnly, compiledTestOnly } from './ci-policy.mjs';
 
-export const CASES = Object.freeze({
-  ci: [],
-  pwa: [],
-  storage: [
-    'arch02b1-storage-acceptance',
-    'arch02c-b1-checkpoint-acceptance',
-    'arch02c-b2-transfer-acceptance',
-    'arch02c-b3-b1c-b3-mandatory-boot-acceptance',
-  ],
-  clock: [
-    'arch02d-b2-gameclock-daily-acceptance',
-    'arch02d-b3-regen-clock-acceptance',
-    'arch02d-b4-offline-clock-characterization',
-  ],
-  economy: ['econ01-energy-acceptance','econ01-daily-acceptance'],
-  daily: ['arch02c-b5a-daily-claims-acceptance','arch02c-b5b-login-calendar-acceptance'],
-  battle: [
-    'arch02c-b4-b1-battle-commit-acceptance',
-    'arch02c-b4-b2-entry-checkpoint-acceptance',
-    'arch02c-b4-b3-reward-checkpoint-acceptance',
-  ],
-  conquest: [
-    'arch02c-b4-b4a-conquest-claims-acceptance',
-    'arch02c-b4-b4b1-conquest-disks-acceptance',
-    'arch02c-b4-b4b2-conquest-economy-acceptance',
-    'arch02d-b4b1-conquest-week-retention',
-    'arch02d-b4b1b-archive-pressure',
-  ],
-  progression: [
-    'arch02c-b6a-market-recycler-acceptance',
-    'arch02c-b6b-upgrade-crafting-acceptance',
-    'arch02c-b6c-feat-raid-acceptance',
-  ],
-  content: [],
-  ui: [],
-  render3d: [],
-});
-export const CONTENT_CASES = ['tests/arch01c2a-energy.mjs','tests/arch01c2b-node-open.mjs','tests/arch01c2c-nodes-digest.mjs'];
-const ARTIFACTS = ['dist/pwa/index.html','dist/artifact.html'];
+import { CASES, CONTENT_CASES, ARTIFACTS, directFocusedCommands, impactBootstrap, BOOTSTRAP_DIRECT, BOOTSTRAP_ART } from './ci-focused-contracts.mjs';
+export { CASES, CONTENT_CASES } from './ci-focused-contracts.mjs';
 
 export function commandsFor(plan) {
   if(!plan || !['focused','release'].includes(plan.mode) || plan.scope!=='focused')throw Error('Not a focused CI plan');
   validatePlan(plan);
-  const expected=classify(plan.paths,{focused:true});
+  const expected=classify(plan.paths,{focused:true,scopedCssProof:plan.scoped_css_proof});
   if(expected.scope!=='focused' || (plan.mode==='focused' && JSON.stringify(expected.groups)!==JSON.stringify(plan.groups)) ||
      JSON.stringify(systemsForPaths(plan.paths))!==JSON.stringify(plan.systems))
     throw Error('Focused plan differs from actual path policy');
@@ -79,6 +42,12 @@ export function commandsFor(plan) {
   // Registered test-only changes are owned by their exact jobs. Preserve
   // compiled boot, but do not add HUD, model or other incidental acceptances.
   if(directTestOnly(plan.paths))return commands;
+  // Positive standalone CLI ownership; shared harnesses and mixed/version
+  // changes do not use this shortcut.
+  if(compiledTestOnly(plan.paths)){
+    for(const [file,args] of directFocusedCommands(plan.paths))add(file,args);
+    return commands;
+  }
   for(const system of plan.systems) {
     if(!Object.prototype.hasOwnProperty.call(CASES,system))throw Error('No test contract for '+system);
     for(const test of CASES[system])for(const artifact of ARTIFACTS)
@@ -136,13 +105,14 @@ export function commandsFor(plan) {
   ].includes(p)))
     for(const artifact of ARTIFACTS)add('tests/ci/squad-art-browser.mjs',[artifact]);
   // Only HUD/shared UI changes require the HUD-specific Chromium acceptance.
-  if (plan.systems.includes('ui') && uiHudAcceptanceForPaths(plan.paths))
+  if (plan.systems.includes('ui') && plan.scoped_css_proof===undefined && uiHudAcceptanceForPaths(plan.paths))
     for (const artifact of ARTIFACTS)
       add('tests/ci/hud01-resource-acceptance.mjs',[artifact]);
   // Independently qualified visual/transaction scenarios. A registry or
   // shared runner change selects all seven; a domain diff selects its owners.
   const artSet=new Set(artCasesForPaths(eventArtPaths(plan)));
   if(plan.art_event_proof!==undefined)EVENT_NODE_CASES.forEach(id=>artSet.add(id));
+  if(impactBootstrap(plan.paths))BOOTSTRAP_ART.forEach(id=>artSet.add(id));
   const artCases=ART_CASES.filter(id=>artSet.has(id));
   if(artCases.length)for(const artifact of ARTIFACTS)
     add('tests/ci/shop-art-browser.mjs',[artifact,'--cases='+artCases.join(',')]);
@@ -194,6 +164,10 @@ export function commandsFor(plan) {
   if(plan.paths.some(p=>['dev/assets/img/candle-glowglobe.webp', 'dev/tests/ci/ui01-candle-glowglobe-acceptance.mjs', 'dev/src/core/format.js', 'dev/tools/build.mjs'].includes(p)))
     for(const artifact of ARTIFACTS)
       add('tests/ci/ui01-candle-glowglobe-acceptance.mjs',[artifact]);
+  // A directly edited registered CLI must execute even in a mixed diff,
+  // independently of the broad source subsystem that selected other checks.
+  for(const [file,args] of directFocusedCommands(plan.paths))add(file,args);
+  if(impactBootstrap(plan.paths))for(const [file,args] of directFocusedCommands(BOOTSTRAP_DIRECT))add(file,args);
   return commands;
 }
 export function runFocused(plan, runner=(file,args)=>execFileSync(process.execPath,[file,...args],{stdio:'inherit',env:process.env})) {

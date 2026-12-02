@@ -1,5 +1,7 @@
 import { validateEventSelection } from './ci-event-policy.mjs';
 import { ART_CASES, ART_DIR } from './ci-art-scenarios.mjs';
+import { focusedOwner } from './ci-focused-contracts.mjs';
+import { SCOPED_CSS_PROOF, scopedCssCandidate, validateScopedCssSelection } from './ci-scoped-css-policy.mjs';
 // Positive scope rules. Any unrecognised input keeps the complete regression suite.
 export const JOBS = ['build','golden','pwa','ui','ui-campaign','campaign-lifecycle','ui-heroes','ui-arena','three-d','three-d-desktop','perf','bh8-preview','bh98-procedural','md-ult1','arena-animation','arena-ab'];
 export const RELEASE = ['build','golden','pwa'];
@@ -156,20 +158,29 @@ export function directTestOnly(paths) {
 // A version bump, shared harness, fixture, router, workflow or runtime edit
 // keeps the established release baseline. Do not mix the two test families
 // until their union has an exact owner contract.
+export function compiledTestOnly(paths) {
+  const code=paths.filter(p=>!isDoc(p));
+  return code.length>0&&code.every(p=>focusedOwner(p));
+}
 export function testOnlyNoRuntime(paths) {
   const code=paths.filter(p=>!isDoc(p));
-  return code.length>0 && (code.every(p=>testGroups(p)) ||
+  return code.length>0 && (compiledTestOnly(paths) || code.every(p=>testGroups(p)) ||
     code.every(p=>ART_CASES.some(id=>p===ART_DIR+id+'.mjs')));
 }
 // Do not inherit group-level coverage from a different diff. Docs/version
 // do not change the required behavior; every other path remains significant.
-export function proofScopeKey(scope,paths,artEventProof) {
-  return JSON.stringify([scope,[...new Set(paths.filter(p=>!isDoc(p)&&p!=='dev/version.json'))].sort(),...(artEventProof===undefined?[]:[artEventProof]),...(scope==='focused'&&testOnlyNoRuntime(paths)?['standalone-test-only-v1']:[])]);
+export function proofScopeKey(scope,paths,artEventProof,scopedCssProof) {
+  return JSON.stringify([scope,[...new Set(paths.filter(p=>!isDoc(p)&&p!=='dev/version.json'))].sort(),...(artEventProof===undefined?[]:[artEventProof]),...(scopedCssProof===undefined?[]:['scoped-css',scopedCssProof]),...(scope==='focused'&&testOnlyNoRuntime(paths)?['standalone-test-only-v1']:[])]);
 }
-export function groupsFor(scope, paths=[]) {
+export function groupsFor(scope, paths=[], scopedCssProof) {
   if(scope==='focused') {
     const systems=systemsForPaths(paths);
     const selected=new Set(testOnlyNoRuntime(paths)?['build','golden']:RELEASE);
+    if(scopedCssProof!==undefined){
+      if(scopedCssProof!==SCOPED_CSS_PROOF||!scopedCssCandidate(paths,isDoc))throw Error('Invalid scoped CSS owner');
+      return [...RELEASE];
+    }
+    if(compiledTestOnly(paths))return JOBS.filter(k=>selected.has(k));
     if(directTestOnly(paths)) {
       for(const path of paths)for(const group of testGroups(path)||[])selected.add(group);
       return JOBS.filter(k=>selected.has(k));
@@ -196,7 +207,7 @@ export function groupsFor(scope, paths=[]) {
   if (!groups) throw Error('Unknown CI scope: ' + scope);
   return [...groups];
 }
-export function classify(paths, { forceFull = false, campaignRegistry = false, verifiedUiCopy = false, focused = false } = {}) {
+export function classify(paths, { forceFull = false, campaignRegistry = false, verifiedUiCopy = false, focused = false, scopedCssProof } = {}) {
   const code = paths.filter(p => !isDoc(p));
   let scope = 'full';
   if (!forceFull && paths.length) {
@@ -219,22 +230,24 @@ export function classify(paths, { forceFull = false, campaignRegistry = false, v
     systemsForPaths(paths);
     scope='focused';
   }
-  return { mode: scope, scope, ...(scope==='focused'?{systems:systemsForPaths(paths),direct_test_only:directTestOnly(paths),test_only_no_runtime:testOnlyNoRuntime(paths)}:{}), groups: groupsFor(scope,paths), coverage: groupsFor(scope,paths), paths, reason: 'Scope: ' + scope };
+  const plan={ mode: scope, scope, ...(scope==='focused'?{systems:systemsForPaths(paths),direct_test_only:directTestOnly(paths),test_only_no_runtime:testOnlyNoRuntime(paths)}:{}), ...(scopedCssProof===undefined?{}:{scoped_css_proof:scopedCssProof}), groups: groupsFor(scope,paths,scopedCssProof), coverage: groupsFor(scope,paths,scopedCssProof), paths, reason: 'Scope: ' + scope };
+  return validateScopedCssSelection(plan,isDoc);
 }
 export function validatePlan(plan) {
   if (!plan || !['docs','release','pwa','economy','ui-copy','tests','campaign','focused','full','reuse'].includes(plan.mode)) throw Error('Missing/invalid CI mode');
   validateEventSelection(plan);
-  const required = groupsFor(plan.scope,plan.paths);
+  validateScopedCssSelection(plan,isDoc);
+  const required = groupsFor(plan.scope,plan.paths,plan.scoped_css_proof);
   if(plan.scope==='focused' && JSON.stringify(plan.systems)!==JSON.stringify(systemsForPaths(plan.paths)))throw Error('Forged focused subsystem mapping');
   if(plan.scope==='focused' && Boolean(plan.direct_test_only)!==directTestOnly(plan.paths))throw Error('Forged direct test-only scope');
   if(plan.scope==='focused' && Boolean(plan.test_only_no_runtime)!==testOnlyNoRuntime(plan.paths))throw Error('Forged test-only runtime exclusion');
-  const selected = plan.mode === 'reuse' ? ['build'] : groupsFor(plan.mode,plan.paths);
+  const selected = plan.mode === 'reuse' ? ['build'] : groupsFor(plan.mode,plan.paths,plan.mode==='focused'?plan.scoped_css_proof:undefined);
   if (JSON.stringify(plan.groups) !== JSON.stringify(selected)) throw Error('Invalid selected jobs');
   if (!Array.isArray(plan.coverage) || new Set(plan.coverage).size !== plan.coverage.length || plan.coverage.some(k => !JOBS.includes(k)) || required.some(k => !plan.coverage.includes(k))) throw Error('Incomplete validation coverage');
   if (plan.proof || plan.mode === 'reuse' || plan.mode !== plan.scope) {
     const p = plan.proof;
     if (!p || !Number.isSafeInteger(p.run_id) || p.run_id <= 0 || !/^[a-f0-9]{64}$/.test(plan.fingerprint || '') || p.behavior !== plan.behavior || required.some(k => !p.coverage.includes(k))) throw Error('Invalid reuse proof');
-    if (plan.scope==='focused' && p.scope_key!==proofScopeKey(plan.scope,plan.paths,plan.art_event_proof)) throw Error('Inherited coverage belongs to a different test scope');
+    if (plan.scope==='focused' && p.scope_key!==proofScopeKey(plan.scope,plan.paths,plan.art_event_proof,plan.scoped_css_proof)) throw Error('Inherited coverage belongs to a different test scope');
     if (JSON.stringify(plan.coverage)!==JSON.stringify(p.coverage)) throw Error('Forged inherited coverage');
     if (!Number.isSafeInteger(p.artifact_id) || p.artifact_id<=0 || !/^sha256:[a-f0-9]{64}$/.test(p.artifact_digest||'')) throw Error('Missing immutable artifact proof');
     if (plan.mode === 'reuse' && p.fingerprint !== plan.fingerprint) throw Error('Artifact inputs changed');
