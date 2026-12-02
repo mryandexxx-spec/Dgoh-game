@@ -91,11 +91,14 @@ function ixBindGesture(grid){
   if(!grid)return;
   let press=null,suppress=null;
   const tile=e=>e.target.closest?.('[data-ixselect]');
-  grid.addEventListener('pointerdown',e=>{const t=tile(e);if(t&&e.isPrimary&&e.button===0){press={key:t.dataset.ixselect,x:e.clientX,y:e.clientY,time:performance.now(),pointer:e.pointerId};suppress=null;}});
+  grid.addEventListener('pointerdown',e=>{const t=tile(e);if(t&&e.isPrimary&&e.button===0){press={key:t.dataset.ixselect,x:e.clientX,y:e.clientY,time:performance.now(),pointer:e.pointerId,scrollTop:grid.scrollTop,scrollLeft:grid.scrollLeft};suppress=null;}});
   grid.addEventListener('pointermove',e=>{if(press&&e.pointerId===press.pointer&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>10)press=null;});
-  grid.addEventListener('scroll',()=>{press=null;},{passive:true});
+  // A queued scroll event from restoring/positioning the grid can arrive after
+  // pointerdown. Only movement since this press cancels it, not the event itself.
+  const scrolled=p=>Math.abs(grid.scrollTop-p.scrollTop)>1||Math.abs(grid.scrollLeft-p.scrollLeft)>1;
+  grid.addEventListener('scroll',()=>{if(press&&scrolled(press))press=null;},{passive:true});
   grid.addEventListener('pointercancel',()=>{press=null;});
-  grid.addEventListener('pointerup',e=>{if(!press||e.pointerId!==press.pointer)return;const p=press;press=null;if(performance.now()-p.time>=500&&tile(e)?.dataset.ixselect===p.key){suppress={key:p.key,time:performance.now()};e.preventDefault();ixOpenFinder(p.key,false);}});
+  grid.addEventListener('pointerup',e=>{if(!press||e.pointerId!==press.pointer)return;const p=press;press=null;if(performance.now()-p.time>=500&&!scrolled(p)&&Math.hypot(e.clientX-p.x,e.clientY-p.y)<=10&&tile(e)?.dataset.ixselect===p.key){suppress={key:p.key,time:performance.now()};e.preventDefault();ixOpenFinder(p.key,false);}});
   grid.addEventListener('contextmenu',e=>{if(tile(e))e.preventDefault();});
   grid.addEventListener('click',e=>{if(suppress&&tile(e)?.dataset.ixselect===suppress.key&&performance.now()-suppress.time<1000){e.stopImmediatePropagation();e.preventDefault();suppress=null;}},true);
 }

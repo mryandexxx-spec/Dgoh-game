@@ -185,12 +185,17 @@ function realNow(g){return g.run('todayKey.clock.regenNow()');}
 {
   const now=at(2026,11,9),g=await boot(now);prepare(g);
   const originalDocument=g.ctx.document;
-  const box={innerHTML:'',children:[]};
+  const box={innerHTML:'',children:[],setAttribute(name,value){this[name]=value;}};
   g.ctx.document={querySelectorAll:selector=>selector==='.resbox'?[box]:[]};
   g.setNow(now+2*DAY);
   g.run('renderRes()');
-  assert.ok(box.innerHTML.includes('Вода · +1 через '+g.run('WATER_SEC')+'с'),
+  // UI-02 HUD now displays MM:SS; compute independently from the contractual period.
+  const sec=g.run('WATER_SEC'),label='+1 через '+String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
+  const water=box.innerHTML.match(/<button[^>]*data-info="water"[\s\S]*?<\/button>/)?.[0]||'';
+  assert.ok(water.includes('<span class="hud-timer">'+label+'</span>'),
     'visible Water countdown must use same in-session monotonic time');
+  assert.ok(water.includes('aria-label="Вода:')&&water.includes(label),'accessible Water countdown');
+  assert.equal(box['aria-label'],'Игровые ресурсы');
   g.ctx.document=originalDocument;
   g.run('S.cry=1000;S.water=WMAX()-1;S.waterTs=todayKey.clock.regenNow();persist()');
   const before=g.run('S.cry');
