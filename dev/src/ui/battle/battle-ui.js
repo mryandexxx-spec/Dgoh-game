@@ -12,7 +12,7 @@ import { trialFinish } from '../views/trials.js';
 import { WORM_BADGE } from '../hero-window.js';
 import { sleepStages } from '../../render3d/scenes/camp.js';
 import { mountHeroStage, HERO_STAGE, heroThemeUrl } from '../../render3d/scenes/hero.js';
-import { raidPct, raidReward, settleRaid2, raid2ReceiptLines } from '../views/raid.js';
+import { raidPct, raidReward, settleRaid2, raid2ReceiptLines, raid2ReceiptMarkup } from '../views/raid.js';
 import { SQ, openSquadSel, set_SQ } from '../overlays/squad-select.js';
 import { closeInfo, openInfo, wormIco } from '../overlays/info.js';
 import { closeOverlay } from '../overlays/detail.js';
@@ -961,7 +961,7 @@ function finishLive() {
   el.innerHTML = `<div class="box" role="dialog" aria-modal="true"><div class="mousewrap">${MOUSE_SVG(!won)}</div>${html}<div class="acts" style="justify-content:center">${btns}</div></div>`;
   // A rendering fault must not turn a verified payout into a failed settlement.
   if(el.nodeType===1) {
-    try { battleResultArt(el,html,btns,cfg,won,xpG,raidResult,legendUnlock); }
+    try { if(raidResult?.receipt){el.className='r2-overlay';el.innerHTML=raid2ReceiptMarkup(raidResult.receipt,'leave');}else battleResultArt(el,html,btns,cfg,won,xpG,raidResult,legendUnlock); }
     catch(e) { clearTimeout(el.brTimer);stopBattleResultAudio();el.className='result '+(won?'won':'lost');el.removeAttribute('data-phase');el.removeAttribute('data-tone');el.innerHTML=`<div class="box" role="dialog" aria-modal="true"><div class="mousewrap">${MOUSE_SVG(!won)}</div>${html}<div class="acts" style="justify-content:center">${btns}</div></div>`;errLog('battle-result-art',e); }
   }
   const bt = $('#battle'); bt.classList.add('fin');   // фаза 7, шаг 7: пауза бесконечных анимаций под результатом (#battle пересоздаётся в launch)

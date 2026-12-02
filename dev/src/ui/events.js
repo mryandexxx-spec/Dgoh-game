@@ -8,7 +8,7 @@ import { gearCap, heroCap } from '../logic/account-rules.js';
 import { metaClick } from './wiring.js';
 import { WORM_BADGE, detailNav, heroSnap } from './hero-window.js';
 import { buysToday, findShopItem, shopLeft, shopPostAction, takePostQuote, postQuoteCurrent, postPurchaseReceipt, jihadQuoteCurrent, marketRows } from './views/shop.js';
-import { raidPct, raidReward, settleRaid2, raid2ReceiptLines } from './views/raid.js';
+import { raidPct, raidReward, settleRaid2, raid2ReceiptLines, raid2ReceiptMarkup, raid2Select, raid2ViewAction } from './views/raid.js';
 import { SQ, openSquadSel, renderSquadSel, set_SQ, sqArr, sqGo } from './overlays/squad-select.js';
 import { claimLogin, openCalendar, selectCalendarDay, loginState, loginCan, loginReward } from './overlays/calendar.js';
 import { claimChest, claimQuest, setDailyUiFilter } from './views/daily.js';
@@ -817,6 +817,7 @@ document.addEventListener('click', e => {
   if (metaClick(d) || meta2Click(d) || celebClick(d) || cqVerifiedClaimClick(d) || cqVerifiedDiskClick(d) || cqVerifiedEconomyClick(d) || cqClick(d)) return;
   if (verifiedUpgradeClick(d)) return;
   if (verifiedRaidStartClick(d)) return;
+  if(raid2ViewAction(d)){render();return;}
   if (d.lgHome!==undefined){legendReset();set_view('legend');return render();}
   if ((view==='legend'||view==='baron_journey') && legendAction(d,view==='baron_journey'?'baron_legend':'muaddib'))return render();
   if (d.bh9Stage !== undefined) { if (selectBaronStage(Number(d.bh9Stage))) render(); return; }
@@ -996,7 +997,7 @@ document.addEventListener('click', e => {
     if(loadSave.writer.state().gated){const tx=loadSave.writer.transact(settle);if(!tx.ok)return;result=tx.value;}
     else{result=settleRaid2();if(!result)return;persist();}
     render();
-    $('#overlay').innerHTML='<div class="result won raidres"><div class="box" role="dialog" aria-modal="true"><h3>Экспедиция завершена</h3><ul>'+raid2ReceiptLines(result.q)+'</ul><button class="btn go" data-close="1">Продолжить</button></div></div>';
+    $('#overlay').innerHTML='<div class="r2-overlay">'+raid2ReceiptMarkup(result)+'</div>';
     return;
   }
   if (d.raidend && S.raid) {
