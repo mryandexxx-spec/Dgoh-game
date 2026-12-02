@@ -42,7 +42,7 @@ function attempt(ids,p,tier,remaining,seed,diagnostic='live'){
    if(wasBleed)bleed+=Math.max(0,Math.max(0,hp0)-Math.max(0,boss.hp));
    if(wasStun&&rr.skip)stuns++;
    if(!B.over){
-     if(!rr.skip){const plan=aiPlan(B,u);if(u===boss){bossTurns++;phase[Math.min(3,Math.max(0,Math.ceil((1-boss.hp/boss.maxHp)*4)-1))]++;}
+     if(!rr.skip){const plan=aiPlan(B,u);if(u===boss){bossTurns++;phase[boss.hp/boss.maxHp>.75?0:boss.hp/boss.maxHp>.5?1:boss.hp/boss.maxHp>.25?2:3]++;}
        act(B,u,plan.key,plan.target?.uid,B.atreides?choice(B,u,plan.key,plan.target?.uid):undefined);}
      endTurn(B,u);
    }
