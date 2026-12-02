@@ -97,9 +97,20 @@ export function proveScopedCss(base,head,cwd=process.cwd()){
     return SCOPED_CSS_PROOF;
   }catch{return null;}
 }
+// The gate checks the complete actual event diff independently of the
+// planner. A valid proof for a superset must not authorize an omitted path.
+export function verifyFocusedPaths(plan,eventName,event,head,cwd=process.cwd()){
+  if(!['pull_request','push'].includes(eventName))throw Error('Focused execution requires actual PR/push diff');
+  const base=eventName==='pull_request'?event.pull_request?.base?.sha:event.before;
+  const actual=changedPaths(base,head,cwd);
+  if(JSON.stringify(actual)!==JSON.stringify(plan.paths))
+    throw Error('Focused plan paths do not match complete checkout diff');
+  return actual;
+}
 export function verifyScopedCssPlan(plan,eventName,event,head,cwd=process.cwd()){
   validateScopedCssSelection(plan,isDoc);
   if(plan.scoped_css_proof===undefined)return;
+  verifyFocusedPaths(plan,eventName,event,head,cwd);
   const base=eventName==='pull_request'?event.pull_request?.base?.sha:event.before;
   if(!['pull_request','push'].includes(eventName)||proveScopedCss(base,head,cwd)!==plan.scoped_css_proof)
     throw Error('Scoped CSS proof does not match actual checkout diff');

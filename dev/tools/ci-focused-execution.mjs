@@ -7,7 +7,7 @@ import { git, inputs } from './ci-inputs.mjs';
 import { commandsForShard, verifyShardPlan, shardCompletion, verifyCompletions } from './ci-focused-shards.mjs';
 import { runWithArtReceipts } from './ci-art-receipts.mjs';
 import { verifyEventPlan } from './ci-event-proof.mjs';
-import { verifyScopedCssPlan } from './ci-scoped-css-proof.mjs';
+import { verifyScopedCssPlan, verifyFocusedPaths } from './ci-scoped-css-proof.mjs';
 
 export const completionName=(attempt,id)=>'dune-focused-completion-'+attempt+'-'+id;
 export function executionIdentity(plan,dev=process.cwd(),env=process.env) {
@@ -72,11 +72,10 @@ export function readCompletions(dir,proposed,identity) {
 
 export function verifyCurrentShards(plan,proposed,dir='ci-focused-downloads') {
   verifyShardPlan(plan,proposed);
-  if(plan.art_event_proof!==undefined||plan.scoped_css_proof!==undefined){
-    const event=JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
-    verifyEventPlan(plan,process.env.GITHUB_EVENT_NAME,event,process.env.GITHUB_SHA);
-    verifyScopedCssPlan(plan,process.env.GITHUB_EVENT_NAME,event,process.env.GITHUB_SHA);
-  }
+  const event=JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
+  verifyFocusedPaths(plan,process.env.GITHUB_EVENT_NAME,event,process.env.GITHUB_SHA);
+  verifyEventPlan(plan,process.env.GITHUB_EVENT_NAME,event,process.env.GITHUB_SHA);
+  verifyScopedCssPlan(plan,process.env.GITHUB_EVENT_NAME,event,process.env.GITHUB_SHA);
   const identity=executionIdentity(plan);
   const receipts=readCompletions(dir,proposed,identity);
   verifyCompletions(plan,proposed,receipts,identity);
