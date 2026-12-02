@@ -8,7 +8,7 @@ import { getRes, prog } from '../../logic/progress.js';
 import { S, view } from '../../core/state.js';
 import { FRAG_NEED, ITEMS, SHOP_FRAG, TIER_COL, gearPlan } from '../../logic/gear.js';
 import { PARTS_BY_KIND, partFragId } from '../../data/gear-recipes.js';
-import { ROSTER_IDS, RW_NAME, todayKey } from '../../logic/economy.js';
+import { ROSTER_IDS, RW_NAME, todayKey, raidRareWeek } from '../../logic/economy.js';
 import { portrait } from '../../render2d/figures.js';
 import { ghash } from '../../data/looks.js';
 import { CH } from '../../data/chars.js';
@@ -30,9 +30,21 @@ function buysToday() {
   S.buys = next;
   return next.n;
 }
+// Sietch uses the existing durable day history, aggregated by local Monday.
+// Previously unlimited purchases have no historical record; never fabricate one.
+function sietchWeekCounts(save=S,week=raidRareWeek()){
+  const ledger=save.buys;if(!todayKey.dayLedgerValid(ledger))return null;
+  const days={...(ledger?.days||{})};if(ledger?.d)days[ledger.d]=ledger.n||{};
+  const counts={};for(const [day,n] of Object.entries(days)){
+    const w=raidRareWeek(new Date(day));if(!Number.isSafeInteger(w))return null;
+    if(w>week&&Object.keys(n).some(k=>k.startsWith('sietch:')&&n[k]>0))return null;
+    if(w===week)for(const [k,v] of Object.entries(n))if(k.startsWith('sietch:'))counts[k]=(counts[k]||0)+v;
+  }return counts;
+}
 // Pure stock display reads the active OR archived count for this local day.
 const shopLeft = it => {
   if (!it.lim) return -1;
+  if(it.key.startsWith('sietch:')){const n=sietchWeekCounts();if(!n)return 0;const left=it.lim-(n[it.key]||0);return Math.max(0,it.kind==='sh'?Math.min(left,20-Object.entries(n).filter(([k])=>k.startsWith('sietch:sh:')).reduce((a,[,v])=>a+v,0)):left);}
   const n = todayKey.dayLedgerRead(S.buys, todayKey());
   return n ? Math.max(0, it.lim - (n[it.key] || 0)) : 0;
 };
@@ -48,9 +60,9 @@ function shopItems(sk) {
     { key: 'post:candle', kind: 'candle', qty: 60, cur: 'cry', price: 60, lim: 2 }, { key: 'post:seal', kind: 'seal', qty: 1, cur: 'cry', price: 400, lim: 1 }, { key: 'post:blood_echo', kind: 'blood_echo', qty: 5, cur: 'cry', price: 80, lim: 2 },
     ...dailyHeroes('post', 4).map(id => ({ key: 'post:sh:' + id, kind: 'sh', id, qty: 5, cur: 'cry', price: 90, lim: 1 }))];
   if (sk === 'sietch') return [
-    ...['paul', 'jessica', 'gurney', 'stilgar', 'chani', 'kynes', 'leto', 'duncan', 'thufir', 'fedaykin'].map(id => ({ key: 'sietch:sh:' + id, kind: 'sh', id, qty: 5, cur: 'teeth', price: 60, lim: 0 })),
-    { key: 'sietch:pl', kind: 'pl', qty: 5, cur: 'teeth', price: 80, lim: 0 }, { key: 'sietch:sol', kind: 'sol', qty: 5000, cur: 'teeth', price: 50, lim: 0 },
-    { key: 'sietch:folio', kind: 'folio', qty: 5, cur: 'teeth', price: 40, lim: 0 }, { key: 'sietch:seal', kind: 'seal', qty: 1, cur: 'teeth', price: 300, lim: 1 }, { key: 'sietch:ix_plate', kind: 'ix_plate', qty: 3, cur: 'teeth', price: 150, lim: 2 }, { key: 'sietch:holtz_conductor', kind: 'holtz_conductor', qty: 2, cur: 'teeth', price: 280, lim: 2 }];
+    ...['paul', 'jessica', 'gurney', 'stilgar', 'chani', 'kynes', 'leto', 'duncan', 'thufir', 'fedaykin'].map(id => ({ key: 'sietch:sh:' + id, kind: 'sh', id, qty: 5, cur: 'teeth', price: 60, lim: 5 })),
+    { key: 'sietch:pl', kind: 'pl', qty: 5, cur: 'teeth', price: 80, lim: 0 }, { key: 'sietch:sol', kind: 'sol', qty: 5000, cur: 'teeth', price: 50, lim: 40 },
+    { key: 'sietch:folio', kind: 'folio', qty: 5, cur: 'teeth', price: 40, lim: 20 }, { key: 'sietch:seal', kind: 'seal', qty: 1, cur: 'teeth', price: 300, lim: 7 }, { key: 'sietch:ix_plate', kind: 'ix_plate', qty: 3, cur: 'teeth', price: 150, lim: 14 }, { key: 'sietch:holtz_conductor', kind: 'holtz_conductor', qty: 2, cur: 'teeth', price: 280, lim: 14 }];
   if (sk === 'ring') { const r = sRng(ghash(todayKey() + 'ring')), pool = shopHeroPool().filter(id => !CH[id].legendary && !CH[id].conquest && prog(id).stars < 7), hs = [];
     while (hs.length < 6 && pool.length) hs.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
     return [...hs.map(id => ({ key: 'ring:sh:' + id, kind: 'sh', id, qty: 5, cur: 'wring', price: 120, lim: 3 })),
@@ -108,7 +120,7 @@ const MARKET_LABELS={sol:'Солярии',cry:'Камни су',teeth:'Зубы 
 const marketTab=()=>S.shopTab==='jihad'?'jihad':Object.prototype.hasOwnProperty.call(SHOPS,S.shopTab)?S.shopTab:'post';
 const marketName=sk=>sk==='jihad'?'Джихад':SHOPS[sk].n;
 let postUi = {tab:null,filter:'all',page:0,selected:null,quote:null,receipt:null,fragments:false,serial:0};
-const postEpoch = () => marketTab()==='jihad'?'jihad:'+cq().wk+':'+cqWeek():marketTab()+':'+todayKey();
+const postEpoch = () => marketTab()==='jihad'?'jihad:'+cq().wk+':'+cqWeek():marketTab()+':'+(marketTab()==='sietch'?raidRareWeek():todayKey());
 const postActive = () => view === 'shop';
 function marketRows(sk){
   if(sk!=='jihad')return shopCatalog(sk);
@@ -204,7 +216,7 @@ function renderPostArt(msLeft,sk) {
   if(quote&&!q)postUi.quote=null;
   const receipt=postUi.receipt;
   const modal=postUi.fragments?`<div class="sa-modal"><section class="sa-dialog sa-fragments" role="dialog" aria-modal="true" aria-label="Фрагменты снаряжения"><header><h2>Фрагменты снаряжения</h2><button data-postclose="1" aria-label="Закрыть">×</button></header><div class="sa-frag-scroll">${shopFragsHtml()}</div></section></div>`:receipt?`<div class="sa-modal"><section class="sa-dialog" role="dialog" aria-modal="true" aria-label="Покупка завершена"><small>НАГРАДА ПОЛУЧЕНА</small><h2>Покупка завершена</h2><div class="sa-reward">${postArt(receipt,true)}</div><b>${postTitle(receipt)} ×${fmt(receipt.qty)}</b><button class="sa-buy" data-postclose="1">Продолжить</button></section></div>`:q?`<div class="sa-modal"><section class="sa-dialog" role="dialog" aria-modal="true" aria-label="Подтверждение покупки"><small>${marketName(sk).toUpperCase()}</small><h2>Подтвердите покупку</h2><div class="sa-quote-art">${postArt(q,true)}<b>${postTitle(q)} ×${fmt(q.qty)}</b></div><div class="sa-stock"><span>Стоимость</span>${postAmount(q.cur,q.price)}</div><div class="sa-stock"><span>После покупки</span>${postAmount(q.cur,q.balance-q.price)}</div><div class="sa-actions"><button data-postclose="1">Отмена</button><button class="sa-buy" ${q.route==='cqjbuy'?'data-cqjbuy':'data-buy'}="${q.key}" data-shopquote="${quote.token}">Подтвердить</button></div></section></div>`:'';
-  $('#view').innerHTML=`<section class="shop-art" data-market="${sk}" style="${vars}"><header class="sa-header" ${modal?'inert':''}><button class="sa-back" data-v="lobby" aria-label="В лагерь">‹</button><h1>Атриум</h1><span class="sa-subtitle">${marketName(sk)}</span><div class="sa-wallets">${wallet}</div></header><nav class="sa-nav" aria-label="Лавки" ${modal?'inert':''}>${tabs.map(([k,n])=>`<button data-shoptab="${k}" ${k===sk?'aria-current="page"':''}>${n}</button>`).join('')}</nav><div class="sa-layout" ${modal?'inert':''}><section class="sa-stage" aria-label="Выбранный товар">${feature}</section><section class="sa-catalog"><div class="sa-cat-head"><strong>ЛОТЫ&nbsp; ${pg.count}</strong><div class="sa-filters">${sk==='sietch'?'<button class="sa-frags-btn" data-postfrags="1">Фрагменты</button>':''}${(sk==='jihad'?[['all','Все'],['med','Аптечки'],['disks','Диски']]:[['all','Все'],['resources','Ресурсы'],['shards','Осколки']]).map(([k,n])=>`<button data-postfilter="${k}" aria-pressed="${postUi.filter===k}">${n}</button>`).join('')}</div></div><div class="sa-grid">${cards}</div><div class="sa-cat-foot"><span>Обновление ${sk==='jihad'?Math.floor(msLeft/86400000)+' д '+Math.floor(msLeft%86400000/3600000)+' ч':Math.floor(msLeft/3600000)+' ч '+Math.floor(msLeft%3600000/60000)+' мин'}</span><div class="sa-pager" role="group" aria-label="Страницы каталога"><button data-postpage="-1" aria-label="Предыдущая страница" ${pg.index===0?'disabled':''}>‹</button><span aria-live="polite" aria-label="Страница ${pg.index+1} из ${pg.pages}">${pg.index+1}/${pg.pages}</span><button data-postpage="1" aria-label="Следующая страница" ${pg.index+1>=pg.pages?'disabled':''}>›</button></div><button class="sa-ix" data-ixenter="1">Утилизатор Икса</button></div></section></div>${modal}</section>`;
+  $('#view').innerHTML=`<section class="shop-art" data-market="${sk}" style="${vars}"><header class="sa-header" ${modal?'inert':''}><button class="sa-back" data-v="lobby" aria-label="В лагерь">‹</button><h1>Атриум</h1><span class="sa-subtitle">${marketName(sk)}</span><div class="sa-wallets">${wallet}</div></header><nav class="sa-nav" aria-label="Лавки" ${modal?'inert':''}>${tabs.map(([k,n])=>`<button data-shoptab="${k}" ${k===sk?'aria-current="page"':''}>${n}</button>`).join('')}</nav><div class="sa-layout" ${modal?'inert':''}><section class="sa-stage" aria-label="Выбранный товар">${feature}</section><section class="sa-catalog"><div class="sa-cat-head"><strong>ЛОТЫ&nbsp; ${pg.count}</strong><div class="sa-filters">${sk==='sietch'?'<button class="sa-frags-btn" data-postfrags="1">Фрагменты</button>':''}${(sk==='jihad'?[['all','Все'],['med','Аптечки'],['disks','Диски']]:[['all','Все'],['resources','Ресурсы'],['shards','Осколки']]).map(([k,n])=>`<button data-postfilter="${k}" aria-pressed="${postUi.filter===k}">${n}</button>`).join('')}</div></div><div class="sa-grid">${cards}</div><div class="sa-cat-foot"><span>Обновление ${['jihad','sietch'].includes(sk)?Math.floor(msLeft/86400000)+' д '+Math.floor(msLeft%86400000/3600000)+' ч':Math.floor(msLeft/3600000)+' ч '+Math.floor(msLeft%3600000/60000)+' мин'}</span><div class="sa-pager" role="group" aria-label="Страницы каталога"><button data-postpage="-1" aria-label="Предыдущая страница" ${pg.index===0?'disabled':''}>‹</button><span aria-live="polite" aria-label="Страница ${pg.index+1} из ${pg.pages}">${pg.index+1}/${pg.pages}</span><button data-postpage="1" aria-label="Следующая страница" ${pg.index+1>=pg.pages?'disabled':''}>›</button></div><button class="sa-ix" data-ixenter="1">Утилизатор Икса</button></div></section></div>${modal}</section>`;
 }
 
 function renderShop() {
@@ -212,6 +224,7 @@ function renderShop() {
   const stamp=todayKey.clock.snapshot();
   let end=stamp.nextMidnight;
   if(sk==='jihad'){const weekEnd=new Date(cq().wk);weekEnd.setDate(weekEnd.getDate()+7);end=weekEnd.getTime();}
+  if(sk==='sietch'){const d=new Date(stamp.now);d.setHours(0,0,0,0);d.setDate(d.getDate()+7-(d.getDay()+6)%7);end=d.getTime();}
   return renderPostArt(Math.max(0,end-stamp.now),sk);
 }
 

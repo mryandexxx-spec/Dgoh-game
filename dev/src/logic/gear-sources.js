@@ -1,6 +1,7 @@
 // GE1: source lookup from exactly the same indices as reward generation.
 import './gear-crafting.js'; // порядок исполнения
 import { NODES } from '../data/campaigns.js';
+import { RAID2_REWARD } from './economy.js';
 import { ITEMS, FRAGMENT_SOURCES, COMPLETE_INDEX, COMPLETE_RATE, NODE_ITEMS, nodeChance, SHOP_FRAG, RAID_FRAGS } from './gear.js';
 function gearSources(id, type = 'fragment') {
   if (type === 'complete') {
@@ -20,7 +21,7 @@ function gearSources(id, type = 'fragment') {
   // Existing S.inv[itemId] is legacy stock and cannot be newly generated.
   if (id.startsWith('frag:')) {
     if (SHOP_FRAG[item.t]) out.push({type:'sietch',currency:'teeth',price:SHOP_FRAG[item.t],qty:1});
-    RAID_FRAGS.forEach((raid,i)=>{if(raid.tiers.includes(item.t)) out.push({type:'raid',tier:i,random:true});});
+    RAID2_REWARD.forEach((raid,i)=>{if(raid.tiers.includes(item.t)) out.push({type:'raid',tier:i,random:true});});
   }
   return out;
 }
