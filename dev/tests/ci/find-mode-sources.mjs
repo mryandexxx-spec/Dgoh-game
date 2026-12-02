@@ -18,7 +18,7 @@ assert.equal(folio.filter(r=>r.kind==='trial'&&r.trialId==='folio').length,6);
 assert.equal(folio.filter(r=>r.kind==='daily').length,2);
 assert.ok(folio.some(r=>r.kind==='calendar'));
 assert.ok(folio.some(r=>r.kind==='conquest'));
-assert.equal(source('resource','wol').filter(r=>r.kind==='raid').length,2);
+assert.equal(source('resource','wol').filter(r=>r.kind==='raid').length,4);
 assert.equal(source('resource','water').filter(r=>r.kind==='regen').length,1);
 assert.ok(source('resource','candle').some(r=>r.kind==='refill'&&r.quantity===100));
 assert.ok(source('resource','null_cell').some(r=>r.kind==='recycler'));

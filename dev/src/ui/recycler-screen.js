@@ -91,11 +91,41 @@ function ixBindGesture(grid){
   if(!grid)return;
   let press=null,suppress=null;
   const tile=e=>e.target.closest?.('[data-ixselect]');
-  grid.addEventListener('pointerdown',e=>{const t=tile(e);if(t&&e.isPrimary&&e.button===0){press={key:t.dataset.ixselect,x:e.clientX,y:e.clientY,time:performance.now(),pointer:e.pointerId};suppress=null;}});
-  grid.addEventListener('pointermove',e=>{if(press&&e.pointerId===press.pointer&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>10)press=null;});
-  grid.addEventListener('scroll',()=>{press=null;},{passive:true});
-  grid.addEventListener('pointercancel',()=>{press=null;});
-  grid.addEventListener('pointerup',e=>{if(!press||e.pointerId!==press.pointer)return;const p=press;press=null;if(performance.now()-p.time>=500&&tile(e)?.dataset.ixselect===p.key){suppress={key:p.key,time:performance.now()};e.preventDefault();ixOpenFinder(p.key,false);}});
+  const begin=(t,x,y,id,source)=>{press={key:t.dataset.ixselect,x,y,time:performance.now(),id,source,scrollTop:grid.scrollTop,scrollLeft:grid.scrollLeft};suppress=null;};
+  const moved=(p,x,y)=>Math.hypot(x-p.x,y-p.y)>10;
+  const scrolled=p=>Math.abs(grid.scrollTop-p.scrollTop)>1||Math.abs(grid.scrollLeft-p.scrollLeft)>1;
+  const finish=(e,x,y,id,source)=>{
+    if(!press||press.source!==source||press.id!==id)return;
+    const p=press;press=null;
+    const hit=document.elementFromPoint(x,y)?.closest?.('[data-ixselect]');
+    if(performance.now()-p.time<500||scrolled(p)||moved(p,x,y)||!hit||!grid.contains(hit)||hit.dataset.ixselect!==p.key)return;
+    suppress={key:p.key,time:performance.now()};
+    if(e.cancelable)e.preventDefault();
+    ixOpenFinder(p.key,false);
+  };
+  // Touch has its own lifecycle. A browser can cancel the parallel pointer
+  // stream while recognizing a native long press, before releasing the finger.
+  grid.addEventListener('touchstart',e=>{
+    const t=tile(e),finger=e.changedTouches[0];
+    if(e.touches.length!==1||!t||!finger){press=null;return;}
+    begin(t,finger.clientX,finger.clientY,finger.identifier,'touch');
+  },{passive:true});
+  grid.addEventListener('touchmove',e=>{
+    if(press?.source!=='touch')return;
+    const finger=Array.from(e.touches).find(f=>f.identifier===press.id);
+    if(e.touches.length!==1||!finger||moved(press,finger.clientX,finger.clientY))press=null;
+  },{passive:true});
+  grid.addEventListener('touchend',e=>{
+    if(press?.source!=='touch')return;
+    const finger=Array.from(e.changedTouches).find(f=>f.identifier===press.id);
+    if(finger)finish(e,finger.clientX,finger.clientY,finger.identifier,'touch');
+  },{passive:false});
+  grid.addEventListener('touchcancel',()=>{if(press?.source==='touch')press=null;},{passive:true});
+  grid.addEventListener('pointerdown',e=>{const t=tile(e);if(e.pointerType!=='touch'&&t&&e.isPrimary&&e.button===0)begin(t,e.clientX,e.clientY,e.pointerId,'pointer');});
+  grid.addEventListener('pointermove',e=>{if(press?.source==='pointer'&&e.pointerId===press.id&&moved(press,e.clientX,e.clientY))press=null;});
+  grid.addEventListener('pointercancel',e=>{if(press?.source==='pointer'&&e.pointerId===press.id)press=null;});
+  grid.addEventListener('pointerup',e=>{if(e.pointerType!=='touch')finish(e,e.clientX,e.clientY,e.pointerId,'pointer');});
+  grid.addEventListener('scroll',()=>{if(press&&scrolled(press))press=null;},{passive:true});
   grid.addEventListener('contextmenu',e=>{if(tile(e))e.preventDefault();});
   grid.addEventListener('click',e=>{if(suppress&&tile(e)?.dataset.ixselect===suppress.key&&performance.now()-suppress.time<1000){e.stopImmediatePropagation();e.preventDefault();suppress=null;}},true);
 }

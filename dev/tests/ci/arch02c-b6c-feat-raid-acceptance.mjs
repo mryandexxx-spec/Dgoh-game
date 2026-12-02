@@ -160,20 +160,21 @@ function release(g) { g.run('loadSave.writer.release()'); }
   const before = g.store.get(KEY), calls = spy(g);
   click(g, 'raidstart', '0');
   assert.equal(disk(g).raid.tier, 0);
-  assert.equal(disk(g).raid.hp, g.run('RAID_TIERS[0].hp'));
+  assert.equal(disk(g).raid.hp, g.run('RAID2_TIERS[0].hp'));
+  assert.equal(disk(g).raid.version,2);assert.equal(disk(g).raid2Week.started,1);
   assert.deepEqual(disk(g).raidPick, []);
   verified(g, before, calls);
   pass('B644', 'raid start HP, tier and selection share one durable checkpoint'); release(g);
 }
-// B645: a failed raid start cannot destroy previous raid session progress.
+// B645: an active raid cannot be replaced; an unavailable action writes nothing.
 {
   const g = await boot();
   g.run("S.raid={tier:0,hp:1234,maxHp:9999,used:['paul'],log:[]};persist()");
   const old = ram(g), saved = g.store.get(KEY);
-  quota(g); click(g, 'raidstart', '1');
+  const calls=spy(g); click(g, 'raidstart', '1');
   assert.equal(g.store.get(KEY), saved); assert.deepEqual(ram(g), old);
-  assert.equal(blocked(g), true);
-  pass('B645', 'failed raid restart preserves existing committed run');
+  assert.equal(calls.length,0);release(g);
+  pass('B645', 'restart rejected without spending or replacing active raid');
 }
 // B646: a dead Web Locks lease denies both one-time claims and raid creation.
 {
@@ -185,5 +186,19 @@ function release(g) { g.run('loadSave.writer.release()'); }
   assert.equal(calls.length, 0); assert.equal(blocked(g), true);
   pass('B646', 'retired writer session cannot mint feats or replace raid state');
 }
-assert.equal(passed.length, 10);
+// RAID2: failed valid start cannot consume a weekly expedition.
+{
+ const g=await boot();const saved=g.store.get(KEY),old=ram(g);quota(g);click(g,'raidstart','0');
+ assert.equal(g.store.get(KEY),saved);assert.deepEqual(ram(g),old);assert.equal(blocked(g),true);
+ pass('R2-start-quota','start budget and new active raid roll back together');
+}
+// RAID2: uncertain start is not replayable after cold boot.
+{
+ const g=await boot();let hit=false;spy(g,(key,val,write)=>{write(key,val);if(key===KEY&&!hit){hit=true;throw Object.assign(new Error('after primary'),{name:'QuotaExceededError'});}});
+ click(g,'raidstart','0');assert.equal(hit,true);assert.equal(blocked(g),true);
+ const re=await boot(g.store.get(KEY)),raw=re.store.get(KEY),calls=spy(re);click(re,'raidstart','0');
+ assert.equal(re.store.get(KEY),raw);assert.equal(calls.length,0);assert.equal(disk(re).raid2Week.started,1);release(re);
+ pass('R2-start-uncertain','cold boot sees exactly one consumed expedition');
+}
+assert.equal(passed.length, 12);
 console.log(`ARCH-02C-B6c ${passed.length} feat/raid scenarios PASS: ${html}`);

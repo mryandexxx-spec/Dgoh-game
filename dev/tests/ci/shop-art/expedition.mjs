@@ -95,8 +95,65 @@ export default async function expedition({page,width,height,shots,run,click,scro
     assert.equal(await run('JSON.stringify(S.cleared)'),beforeCampaign,'campaign navigation must not mutate progress');
     await click('.c20-head [data-v="lobby"]');
     await run("set_view('raid');render()");
-    assert.notEqual(await page.$eval('header.top',e=>getComputedStyle(e).display),'none','campaign shell isolation must release on exit');
-    await expeditionShot('raid','#view[data-gfx-view="raid"]');
+    assert.equal(await page.$eval('header.top',e=>getComputedStyle(e).display),'none','raid has its own full viewport header');
+    assert.equal(await page.$('.c20-home'),null,'campaign shell released on exit');
+    const raidFrame=async(label,selector)=>{
+      await expeditionShot('raid-'+label,selector);
+      if(locationFormat==='index.html'&&['home','active','result'].includes(label))console.log('RAID_FRAME '+width+' '+label+' '+await page.screenshot({type:'jpeg',quality:62,encoding:'base64'}));
+    };
+    await click('[data-raidtier="5"]');
+    assert.equal(await page.$eval('[data-raidstart="5"]',e=>e.disabled),false);
+    assert.equal(await page.evaluate(()=>document.querySelectorAll('.r2-loot .r2-item').length),9,'all nine live reward cells');
+    assert.ok(await page.evaluate(async()=>{const imgs=[...document.querySelectorAll('.raid-art img')];await Promise.all(imgs.map(img=>img.decode()));return imgs.every(img=>img.naturalWidth>0)}),'R5 original assets decode');
+    await raidFrame('home','.raid-art');
+    // The global HUD updates the monotonic timestamps of capped energy on
+    // every render. Permit exactly those two clock updates, never a balance,
+    // progress, entitlement or durable-save mutation.
+    const previewSnapshot=()=>run('({save:JSON.parse(JSON.stringify(S)),cap:{water:WMAX(),candle:CMAX()},now:todayKey.clock.regenNow(),disk:localStorage.getItem("dune-goh-v1"),backup:localStorage.getItem("dune-goh-v1.backup")})');
+    const beforePreview=await previewSnapshot();
+    await click('[data-raidpreview="75"]');
+    const afterPreview=await previewSnapshot();
+    for(const key of ['water','candle']){
+      const ts=key+'Ts',prior=beforePreview.save[ts],next=afterPreview.save[ts];
+      if(next!==prior){
+        assert.ok(beforePreview.save[key]>=beforePreview.cap[key]&&afterPreview.save[key]===beforePreview.save[key]&&next>=prior&&next<=afterPreview.now,'only normal capped-energy clock movement is allowed: '+key);
+        afterPreview.save[ts]=prior;
+      }
+    }
+    assert.deepEqual(afterPreview.save,beforePreview.save,'forecast is read only apart from capped-energy clocks');
+    assert.equal(afterPreview.disk,beforePreview.disk,'forecast never writes the primary save');
+    assert.equal(afterPreview.backup,beforePreview.backup,'forecast never writes the backup');
+    assert.equal(await page.$eval('.r2-loot h3',e=>e.textContent),'ПРОГНОЗ · 75%');
+    await click('[data-raidcurrent="1"]');
+    await click('[data-raidmodal="rules"]');
+    await raidFrame('rules','.r2-dialog');
+    await click('.r2-dialog [data-raidmodal=""]');
+    const oldBudget=await run('raid2Budget(S).left');
+    await click('[data-raidstart="5"]');
+    assert.equal(await run('S.raid.version'),2);
+    assert.equal(await run('raid2Budget(S).left'),oldBudget-1);
+    // Seed valid progress for a deterministic UI settlement; the combat rule
+    // itself is covered by the focused engine and transaction contracts.
+    assert.equal(await run("loadSave.writer.transact(()=>{S.raid.hp=1472000;S.raid.used=['leto'];S.raid.log=[{squad:['leto'],dmg:1728000}];return {ok:true}}).ok"),true,'seeded expedition progress must be durably committed');
+    await run('render()');
+    assert.equal(await run('S.raid.hp'),1472000);
+    const activeLayout=await page.evaluate(()=>{
+      const boss=document.querySelector('.r2-boss'),foot=boss.querySelector('.r2-boss-foot'),btn=foot.querySelector('button');
+      const a=boss.getBoundingClientRect(),b=btn.getBoundingClientRect(),top=boss.querySelector('.r2-boss-top').getBoundingClientRect(),bottom=foot.getBoundingClientRect();
+      const hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);
+      return {within:b.bottom<=a.bottom+1&&b.top>=a.top-1&&b.left>=a.left-1&&b.right<=a.right+1,disjoint:top.bottom<=bottom.top+1,hit:btn.contains(hit),boss:a.toJSON(),button:b.toJSON(),top:top.toJSON(),foot:bottom.toJSON()};
+    });
+    assert.ok(activeLayout.within&&activeLayout.disjoint&&activeLayout.hit,'active raid mechanics must be visible and reachable '+JSON.stringify(activeLayout));
+    await raidFrame('active','.raid-art.active');
+    await click('.r2-bottom [data-raidmodal="finish"]');
+    await raidFrame('confirm','.r2-dialog');
+    const expected=await run('raid2Quote(S,5,S.raid.maxHp-S.raid.hp,S.raid.maxHp,S.raid.week).teeth');
+    const teeth=await run('S.teeth');
+    await click('.r2-dialog [data-raidend]');
+    assert.equal(await run('S.raid'),null);
+    assert.equal(await run('S.teeth'),teeth+expected);
+    await raidFrame('result','.r2-result');
+    await click('.r2-result [data-close]');
     await run("set_view('legend');render()");
     await expeditionShot('legend','#view[data-gfx-view="legend"]');
     const catalogueArt=await page.evaluate(async()=>{const imgs=[...document.querySelectorAll('.lg-card-figure img')];return Promise.all(imgs.map(async img=>{try{await img.decode();return img.naturalWidth===416&&img.naturalHeight===352}catch{return false}}));});

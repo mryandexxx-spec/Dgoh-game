@@ -91,6 +91,8 @@ export function commandsFor(plan) {
     for(const artifact of ARTIFACTS)add('tests/ci/legend-rules-acceptance.mjs',[artifact]);
     for(const file of ['baron-legend-contract','baron-legend-progress','baron-bh9-event','baron-bh9-encounters','baron-bh9-battle','baron-bh99-public-journey'])add('tests/'+file+'.mjs');
   }
+  if(plan.paths.some(p=>['dev/src/data/boss.js','dev/src/logic/economy.js','dev/src/ui/views/raid.js','dev/src/ui/views/shop.js','dev/tests/ci/raid2-acceptance.mjs'].includes(p)))
+    for(const artifact of ARTIFACTS)add('tests/ci/raid2-acceptance.mjs',[artifact]);
   // FIND-C1: source-only, read-only resolver contract.
   if(plan.paths.some(p=>['dev/src/logic/find-core.js','dev/tests/ci/find-core.mjs'].includes(p)))
     add('tests/ci/find-core.mjs');

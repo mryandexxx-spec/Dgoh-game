@@ -8,7 +8,7 @@ import { gearCap, heroCap } from '../logic/account-rules.js';
 import { metaClick } from './wiring.js';
 import { WORM_BADGE, detailNav, heroSnap } from './hero-window.js';
 import { buysToday, findShopItem, shopLeft, shopPostAction, takePostQuote, postQuoteCurrent, postPurchaseReceipt, jihadQuoteCurrent, marketRows } from './views/shop.js';
-import { raidPct, raidReward } from './views/raid.js';
+import { raidPct, raidReward, settleRaid2, raid2ReceiptLines, raid2ReceiptMarkup, raid2Select, raid2ViewAction } from './views/raid.js';
 import { SQ, openSquadSel, renderSquadSel, set_SQ, sqArr, sqGo } from './overlays/squad-select.js';
 import { claimLogin, openCalendar, selectCalendarDay, loginState, loginCan, loginReward } from './overlays/calendar.js';
 import { claimChest, claimQuest, setDailyUiFilter } from './views/daily.js';
@@ -42,7 +42,7 @@ import { NODES, campNodes, nodeOpen } from '../data/campaigns.js';
 import { aiPlan } from '../logic/battle/ai.js';
 import { abilityReady } from '../logic/battle/engine.js';
 import { unitPower } from '../logic/battle/stats.js';
-import { RAID_TIERS } from '../data/boss.js';
+import { RAID_TIERS, RAID2_TIERS } from '../data/boss.js';
 import { skMax } from '../logic/battle/skills.js';
 import { CH } from '../data/chars.js';
 import { amt } from '../core/format.js';
@@ -56,7 +56,7 @@ import { baronBH9EventModel } from '../logic/baron-bh9-event.js';
 import { SCRAP, scrapAutoPick, scrapQuote } from '../logic/recycler.js';
 import { cqWeek, cqTrack, cqStatic, cqChest, CQ_GOODS, cqLayout, cqGoods, cqOpen, cqDifficultyAccess } from '../logic/conquest.js';
 import { CQ_DIFF, CQ_TROPHY, CQ_SECT, CQ_EN } from '../data/conquest-data.js';
-import { RAID_REWARD, CRY_JOURNEY, REFILL_AMT, REFILL_MAX, CANDLE_REFILL, WATER_SEC, CANDLE_SEC, refillN, refillCost, CMAX } from '../logic/economy.js';
+import { raid2Start, raid2Open, raid2Budget, raid2Quote, RAID2_REWARD, RAID_REWARD, CRY_JOURNEY, REFILL_AMT, REFILL_MAX, CANDLE_REFILL, WATER_SEC, CANDLE_SEC, refillN, refillCost, CMAX } from '../logic/economy.js';
 
 // FIND-C2b: late composition at the existing events seam, after every
 // mode module has initialized. Query only; none of these rows authorize writes.
@@ -84,18 +84,15 @@ function findModeSources(ref) {
         ...(direct?{random:true,poolMinQty:e.q[0],poolMaxQty:e.q[1]}:{minQty:e.q[0],maxQty:e.q[1],chance:e.ch??1})});
     }
   }
-  // RAID_REWARD and raidReward are the actual settlement rules. Artifacts
-  // are the full-kill reward; partial ix plates are explicitly a second path.
-  if(ref.kind==='resource')for(let t=0;t<RAID_TIERS.length;t++){
-    const cap=RAID_REWARD[t], rw=raidReward(t,1,true), art=['ix_plate','holtz_conductor','tleilax_matrix'][t];
-    const max=ref.id===art?[5,4,3][t]:rw[ref.id];
-    const partialIx=ref.id==='ix_plate'?Math.floor(Math.floor([5,12,25][t]*.6)/2):0;
-    const weekly=ref.id==='seal'?cap.sealK:ref.id==='wol'?cap.wolK:0;
-    if(!(max>0)&&!partialIx&&!weekly)continue;
-    const open=t===0||!!S.raidKills[t-1], busy=!!S.raid&&S.raid.tier!==t;
-    const reason=!open?'locked':busy?'active-raid':weekly&&!max?'weekly-limit':null;
-    rows.push({id:'raid:'+t,kind:'raid',route:'raid',tier:t,title:RAID_TIERS[t].n,
-      available:!reason,reason,maxQty:max||0,partialMaxQty:partialIx||undefined,weeklyCap:weekly||undefined,dependsOnDamage:true});
+  // New rewards, current active expedition and weekly availability share the real quote.
+  if(ref.kind==='resource')for(let t=0;t<RAID2_TIERS.length;t++){
+    const cap=RAID2_REWARD[t],T=RAID2_TIERS[t],budget=raid2Budget(S),active=S.raid?.version===2&&S.raid.tier===t;
+    const rw=raid2Quote(S,t,T.hp,T.hp,active?S.raid.week:budget.week);
+    if(!rw)continue;
+    const max=ref.id===cap.artifact?rw.artifactQty:rw[ref.id],weekly=ref.id==='seal'?cap.sealK:ref.id==='wol'?cap.wolK:0;
+    if(!(max>0)&&!weekly)continue;
+    const reason=!raid2Open(S,t)?'locked':S.raid&&!active?'active-raid':!active&&budget.blocked?'clock':!active&&!budget.left?'weekly-limit':weekly&&!max?'weekly-limit':null;
+    rows.push({id:'raid:'+t,kind:'raid',route:'raid',tier:t,title:'Шаи-Хулуд · '+T.n,available:!reason,reason,maxQty:max||0,weeklyCap:weekly||undefined,dependsOnDamage:true});
   }
   // Daily and login projection never advances counters, even in the legacy harness.
   const futureDay=Date.parse(S.daily.d)>Date.parse(stamp.day);
@@ -235,6 +232,7 @@ openInfo.findExtraSources = findModeSources;
 openInfo.findReceiptClosed=()=>setTimeout(()=>{showCeleb();renderNotes();},50);
 recyclerClick.render=()=>render();
 recyclerClick.openSearch=(key,back)=>{openInfo.resetFind();set_INFO_BACK({label:'К утилизатору',open:back});openInfo(key);};
+openInfo.findRaidAvailability=t=>{const b=raid2Budget(S),active=S.raid?.version===2&&S.raid.tier===t;const reason=!raid2Open(S,t)?'locked':S.raid&&!active?'active-raid':!active&&b.blocked?'clock':!active&&!b.left?'weekly-limit':null;return {route:'raid',title:'Шаи-Хулуд · '+RAID2_TIERS[t].n,available:!reason,reason};};
 openInfo.findNavigate=row=>{
   if(!row)return;
   if(row.route==='recycler'){
@@ -248,6 +246,7 @@ openInfo.findNavigate=row=>{
   if(row.kind==='mission')return campaign20JumpToMission(row.nodeId);
   if(row.kind==='shop'){S.shopTab=row.market;set_view('shop');return render();}
   if(row.kind==='trial'){S.trialSel=row.trialId;set_view('trials');return render();}
+  if(row.kind==='raid'){raid2Select(row.tier);set_view('raid');return render();}
   if(row.kind==='calendar')return openCalendar();
   if(row.kind==='event'){set_view('story_events');selectStoryEvent(row.eventId);selectStoryStage(row.tier);return render();}
   if(row.kind==='journey'){
@@ -788,22 +787,21 @@ function verifiedUpgradeClick(d) {
 // nevertheless durable progress. A failed write cannot announce a new raid
 // over a still-committed previous raid. Preserve original restart semantics.
 function verifiedRaidStartClick(d) {
-  if (d.raidstart === undefined || !loadSave.writer.state().gated) return false;
-  const tier = Number(d.raidstart);
-  if (!Number.isInteger(tier) || !RAID_TIERS[tier]) return true;
-  const tx = loadSave.writer.transact(() => {
-    const T = RAID_TIERS[tier];
-    S.raid = { tier, hp: T.hp, maxHp: T.hp, used: [], log: [] };
-    S.raidPick = [];
-  });
-  if (tx.ok) render();
+  if(d.raidstart===undefined)return false;
+  const tier=Number(d.raidstart);
+  if(!Number.isInteger(tier)||!RAID2_TIERS[tier]||BT?.B&&!BT.done)return true;
+  const start=()=>raid2Start(S,tier)?{tier}:{commit:false,value:'unavailable'};
+  if(loadSave.writer.state().gated){
+    const tx=loadSave.writer.transact(start);
+    if(tx.ok)render();else if(tx.status==='cancelled')toast('Экспедиция недоступна');
+  }else if(raid2Start(S,tier)){persist();render();}
   return true;
 }
 
 // ===== events =====
 document.addEventListener('click', e => {
-  const sl = e.target.closest('[data-sqlead]'); if (sl) { const a = sqArr(), k = +sl.dataset.sqlead, id = a[k]; a.splice(k, 1); a.unshift(id); persist(); return renderSquadSel(); }
-  const sr = e.target.closest('[data-sqrm]'); if (sr) { sqArr().splice(+sr.dataset.sqrm, 1); persist(); return renderSquadSel(); }
+  const sl = e.target.closest('[data-sqlead]'); if (sl) { const a = sqArr(), k = +sl.dataset.sqlead, id = a[k]; a.splice(k, 1); a.unshift(id); if(SQ?.mode!=='raid-training')persist(); return renderSquadSel(); }
+  const sr = e.target.closest('[data-sqrm]'); if (sr) { sqArr().splice(+sr.dataset.sqrm, 1); if(SQ?.mode!=='raid-training')persist(); return renderSquadSel(); }
   const inf = e.target.closest('[data-info]');
   if (inf && (inf.matches('button.hud-cell, button.sa-wallet') || !inf.closest('button')) && !(BT && BT.B && !BT.done)) { openInfo(inf.dataset.info); return; }
   if (BT && BT.lpFired) { BT.lpFired = false; e.preventDefault(); e.stopPropagation(); return; }
@@ -818,6 +816,7 @@ document.addEventListener('click', e => {
   if (metaClick(d) || meta2Click(d) || celebClick(d) || cqVerifiedClaimClick(d) || cqVerifiedDiskClick(d) || cqVerifiedEconomyClick(d) || cqClick(d)) return;
   if (verifiedUpgradeClick(d)) return;
   if (verifiedRaidStartClick(d)) return;
+  if(raid2ViewAction(d)){render();return;}
   if (d.lgHome!==undefined){legendReset();set_view('legend');return render();}
   if ((view==='legend'||view==='baron_journey') && legendAction(d,view==='baron_journey'?'baron_legend':'muaddib'))return render();
   if (d.bh9Stage !== undefined) { if (selectBaronStage(Number(d.bh9Stage))) render(); return; }
@@ -861,9 +860,9 @@ document.addEventListener('click', e => {
   if (d.qchest) return claimChest(claimChest.renderedDay);
   if (d.sqgo) return sqGo();
   if (d.sqback) { set_SQ(null); closeOverlay(); render(); return; }
-  if (d.sqclear) { sqArr().length = 0; persist(); return renderSquadSel(); }
+  if (d.sqclear) { sqArr().length = 0; if(SQ?.mode!=='raid-training')persist(); return renderSquadSel(); }
   if (d.sqf) { SQ.f = d.sqf; return renderSquadSel(); }
-  if (d.sqadd) { const a = sqArr(), id = d.sqadd; if (a.includes(id)) a.splice(a.indexOf(id), 1); else if (isLegend(id) && a.some(isLegend)) { toast('В отряде может быть только одна легенда'); return; } else if (a.length < (SQ && SQ.mode === 'journey' && SQ.i >= 3 ? 4 : 5)) a.push(id); else { toast(SQ && SQ.mode === 'journey' && SQ.i >= 3 ? 'Можно выбрать только четырёх героев' : 'В отряде уже 5 бойцов: уберите кого-нибудь'); return; } persist(); return renderSquadSel(); }
+  if (d.sqadd) { const a = sqArr(), id = d.sqadd; if (a.includes(id)) a.splice(a.indexOf(id), 1); else if (isLegend(id) && a.some(isLegend)) { toast('В отряде может быть только одна легенда'); return; } else if (a.length < (SQ && SQ.mode === 'journey' && SQ.i >= 3 ? 4 : 5)) a.push(id); else { toast(SQ && SQ.mode === 'journey' && SQ.i >= 3 ? 'Можно выбрать только четырёх героев' : 'В отряде уже 5 бойцов: уберите кого-нибудь'); return; } if(SQ?.mode!=='raid-training')persist(); return renderSquadSel(); }
   if (d.skup) {
     const [cid, k] = d.skup.split(':'), p = prog(cid), lv = p.sk[k] || 1;
     if (!p.stars || lv >= skMax(CH[cid], k)) return;
@@ -980,14 +979,26 @@ document.addEventListener('click', e => {
   if (d.lvl || d.lvl5) { const id = d.lvl || d.lvl5, p = prog(id); if (p.lvl < MAX_LVL && S.solari < LVL_COST(p.lvl)) { toast(`Не хватает соляриев`); return openInfo('sol'); } let n = d.lvl5 ? 5 : 1; while (n-- > 0 && p.lvl < MAX_LVL && S.solari >= LVL_COST(p.lvl)) { S.solari -= LVL_COST(p.lvl); p.lvl++; quest('lvl'); } persist(); render(); return openDetail(id); }
   if (d.star) { const p = prog(d.star), need = nextShards(p), st0 = p.stars, pw0 = unitPower(CH[d.star], p); if (need && p.shards < need) return openInfo('shard:' + d.star); setTimeout(() => { if (prog(d.star).stars > st0) celebQueue({ type: 'star', id: d.star, from: st0, to: prog(d.star).stars, pw0 }); }, 0); if (need && p.shards >= need && S.solari < STAR_COST(p.stars)) { toast(`Не хватает ${amt('sol', STAR_COST(p.stars) - S.solari)} соляриев`); return openInfo('sol'); } if (need && p.shards >= need && S.solari >= STAR_COST(p.stars)) { S.solari -= STAR_COST(p.stars); p.shards -= need; p.stars++; toast(`${CH[d.star].sn}: ${p.stars}★`); } persist(); if (infoKey) return refreshAll(); render(); return openDetail(d.star); }
   if (d.gear) { const p = prog(d.gear), c = GEAR_COST(p.gear); if (p.gear < MAX_GEAR && S.solari >= c.sol && S.plast >= c.pl) { S.solari -= c.sol; S.plast -= c.pl; p.gear++; } persist(); render(); return openDetail(d.gear); }
-  if (d.raidstart) { const T = RAID_TIERS[+d.raidstart]; S.raid = { tier: +d.raidstart, hp: T.hp, maxHp: T.hp, used: [], log: [] }; S.raidPick = []; persist(); render(); return; }
   if (d.pick) {
     const [kind, id] = d.pick.split(':'), box = kind === 'raid' ? S : S.jPicks, key = kind === 'raid' ? 'raidPick' : JK();
     const a = box[key]; if (a.includes(id)) box[key] = a.filter(x => x !== id); else if (a.length < 5) a.push(id); else return toast('В отряде уже пять бойцов');
     persist(); render(); return;
   }
   if (d.raidgo && S.raid) return openSquadSel('raid', S.raid.tier);
+  if(d.raidtrain!==undefined&&!S.raid&&raid2Open(S,Number(d.raidtrain)))return openSquadSel('raid-training',Number(d.raidtrain));
   if (false) { const R = S.raid; return launch({ mode: 'raid', scene: RAID_SCENES[R.tier], title: 'Шаи-Хулуд · ' + RAID_TIERS[R.tier].n.split(' · ')[0], squad: S.raidPick.slice(), boss: { tier: R.tier, hp: R.hp, maxHp: R.maxHp } }); }
+  if(d.raidend&&S.raid?.version===2){
+    if(BT?.B&&!BT.done)return;
+    const token=[S.raid.week,S.raid.slot,S.raid.tier,S.raid.hp,S.raid.used.length].join(':');
+    if(d.raidtoken!==token)return;
+    const settle=()=>settleRaid2()||{commit:false,value:'unavailable'};
+    let result;
+    if(loadSave.writer.state().gated){const tx=loadSave.writer.transact(settle);if(!tx.ok)return;result=tx.value;}
+    else{result=settleRaid2();if(!result)return;persist();}
+    render();
+    $('#overlay').innerHTML='<div class="r2-overlay">'+raid2ReceiptMarkup(result)+'</div>';
+    return;
+  }
   if (d.raidend && S.raid) {
     if (t.dataset.confirm !== '1') { t.dataset.confirm = '1'; t.textContent = 'Точно закончить? Нажмите ещё раз'; return; }
     // B4-B3: source raid state, partial fraction, loot and raid deletion
@@ -1031,8 +1042,8 @@ document.addEventListener('click', e => {
           return { commit: false, value: { status: 'unavailable' } };
         if (getRes(item.cur) < item.price)
           return { commit: false, value: { status: 'funds', currency: item.cur } };
+        if(item.lim){const n=buysToday();if(!n)return {commit:false,value:{status:'unavailable'}};n[item.key]=(n[item.key]||0)+1;}
         addRes(item.cur, -item.price);
-        if (item.lim) { buysToday(); S.buys.n[item.key] = (S.buys.n[item.key] || 0) + 1; }
         quest('shop');
         const unlocked = item.kind === 'sh' ? grantShards(item.id, item.qty) : false;
         if (item.kind !== 'sh') addRes(item.kind, item.qty);
@@ -1056,7 +1067,7 @@ document.addEventListener('click', e => {
       return;
     }
     const it = findShopItem(d.buy); if (postIntent && !postQuoteCurrent(postIntent,it)) { render(); return; } if (!it) return; const left = shopLeft(it); if (left === 0) return; if (getRes(it.cur) < it.price) { toast(`Не хватает: ${RES_INFO[it.cur] ? RES_INFO[it.cur].n : 'соляриев'}`); return openInfo(it.cur); }
-    addRes(it.cur, -it.price); if (it.lim) { buysToday(); S.buys.n[it.key] = (S.buys.n[it.key] || 0) + 1; } quest('shop');
+    if(it.lim){const n=buysToday();if(!n)return;n[it.key]=(n[it.key]||0)+1;} addRes(it.cur, -it.price); quest('shop');
     if (it.kind === 'sh') { const un = grantShards(it.id, it.qty); toast(`+${amt('shard', it.qty, 'shard:' + it.id)} ${CH[it.id].sn}${un ? ' — открыт!' : ''}`); } else { addRes(it.kind, it.qty); toast(`+${amt(it.kind, it.qty)} ${RW_NAME[it.kind]}`); }
     persist(); refreshAll(); return;
   }

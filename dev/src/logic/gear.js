@@ -1,7 +1,7 @@
 // logic/gear.js — строки 3087–3150 монолита (src/app.js прохода 1). Сгенерировано tools/modularize.mjs; дальше правится вручную.
 import './relics.js'; // порядок исполнения
 import { S } from '../core/state.js';
-import { ROMAN } from './economy.js';
+import { ROMAN, RAID2_REWARD } from './economy.js';
 import { CAMP_KEYS, NODES, campNodes } from '../data/campaigns.js';
 import { ghash } from '../data/looks.js';
 import { sRng } from '../core/rng.js';
@@ -71,8 +71,9 @@ function grantFrags(list) {
     store[key] = (store[key] || 0) + q;
   }
 }
-function raidFrags(tier, pct) {
-  const R = RAID_FRAGS[tier], n = Math.round(R.n * pct), pool = Object.values(ITEMS).filter(it => R.tiers.includes(it.t)), out = [];
+function raidFrags(tier, pct, version=1, exactCount=null) {
+  const R = version===2 ? RAID2_REWARD[tier] : RAID_FRAGS[tier], n = version===2 ? exactCount : Math.round(R.n * pct), pool = Object.values(ITEMS).filter(it => R.tiers.includes(it.t)), out = [];
+  if(!Number.isInteger(n)||n<0)throw new Error('Invalid raid fragment count');
   for (let k = 0; k < n; k++) {
     const item = pool[Math.floor(Math.random() * pool.length)];
     const part = PARTS_BY_KIND[item.kind][Math.floor(Math.random() * 2)];

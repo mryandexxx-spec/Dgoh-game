@@ -13,11 +13,12 @@ import { strongestAlly, orderedAssist } from './baron-mechanics.js';
 // ---- turn lifecycle ----
 // returns {skip} ; handles ticks & forced actions
 function startTurn(B, u) {
+  if(B.raidRules&&u.side==='A')B.raidHeroTurns++;
   if(B.atreides)beginAtreidesRoot(B,u);
   if(B.atreides){const s=B.atreides.sides[u.side];if(s.prep&&s.prep.owner!==u.uid&&u.def.f.includes('atr')&&!u.fx.stun&&!u.fx.fear&&!u.fx.voiced){if(s.prep.improved){applyFx(B,u,u,'attackUp',1);}else u.atrPrep=1.05;s.prep=null;}if(!u.fx.foresight)delete u.atrPaulVision;}
   B.active = u; B.events = []; B.flash = null; B.shots = []; B.actor = null;
   if (u.fx.poison) { const d = Math.round(u.maxHp * .08); u.hp -= d; ev(B, u, '−' + d, 'poison'); log(B, `Яд терзает ${u.def.sn}: −${d}.`); if (u.hp <= 0) { kill(B, u, null); if (!u.alive) return { skip: true }; } dunGuard(B, u); }
-  if (u.fx.bleed) { const n = u.bleedN || 1, d = Math.round(u.maxHp * .04 * n); u.hp -= d; ev(B, u, '−' + d, 'poison'); log(B, `Кровотечение${n > 1 ? ' ×' + n : ''}: ${u.def.sn} −${d}.`); if (u.hp <= 0) { kill(B, u, null); if (!u.alive) return { skip: true }; } dunGuard(B, u); }
+  if (u.fx.bleed) { const n = u.bleedN || 1, d = Math.round((u.def.boss&&B.raidRules?Math.min(u.maxHp,B.raidRules.bleedBase):u.maxHp) * .04 * n); u.hp -= d; ev(B, u, '−' + d, 'poison'); log(B, `Кровотечение${n > 1 ? ' ×' + n : ''}: ${u.def.sn} −${d}.`); if (u.hp <= 0) { kill(B, u, null); if (!u.alive) return { skip: true }; } dunGuard(B, u); }
   if (u.regen && u.hp < u.maxHp) { const h = Math.min(u.maxHp - u.hp, Math.round(u.maxHp * u.regen)); u.hp += h; if (h) ev(B, u, '+' + h, 'heal'); }
   if (u.def.shRegen && u.maxShield) { u.shield = Math.min(u.maxShield, u.shield + Math.round(u.maxShield * u.def.shRegen)); }
   for (const k in u.cd) if (u.cd[k] > 0) u.cd[k]--;
@@ -215,7 +216,7 @@ function act(B, u, key, targetUid, choice) {
   // spice & worm
   B.spice[u.side] = Math.min(100, B.spice[u.side] + 10);
   if (B.desert && damaging && !has(u, 'frem') && !u.noRhythm) B.rhythm += ab.dt === 'laser' ? 10 : 4;
-  if (B.desert && B.rhythm >= 100 && !B.over) { if (B.raid) wormFrenzy(B); else wormStrike(B); }
+  if (B.desert && B.rhythm >= (B.raidRules?.rhythm||100) && !B.over) { if (B.raid) wormFrenzy(B); else wormStrike(B); }
 }
 function wormStrike(B) {
   B.rhythm = 0; B.flash = 'worm';
@@ -234,6 +235,7 @@ function endTurn(B, u) {
   if(B.atreides){delete u.atrPrep;finishAtreidesRoot(B);}
   B.active = null; B.round++;
   checkOver(B);
+  if(B.raidRules&&!B.over&&u.side==='A'&&B.raidHeroTurns>=B.raidRules.actions){B.raidWithdrawn=true;B.over='B';log(B,'Шаи-Хулуд уходит под песок. Окно атаки завершено.','worm');}
   computeIntents(B);
 }
 

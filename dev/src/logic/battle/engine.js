@@ -4,7 +4,7 @@ import { atreidesPassiveStats, atreidesLeaderStats, atreidesTeamBonus, atreidesO
 import { initializeAtreides, resetAtreidesWave, clearInvalidAtreides, creditAtreidesAvoidance, creditAtreidesBreachHit, creditAtreidesStealth, recordAtreidesVoice } from './atreides.js';
 import { glMeter } from './turns.js';
 import { unitStats } from './stats.js';
-import { RAID_TIERS, WORM, phaseOf } from '../../data/boss.js';
+import { RAID_TIERS, RAID2_TIERS, WORM, phaseOf } from '../../data/boss.js';
 import { autoSk, dunGuard, dunShielded, leadBonus, pasMult, skLv } from './skills.js';
 import { CH, MENTAT } from '../../data/chars.js';
 import { LEAD_MODS } from '../../data/skill-ups.js';
@@ -83,7 +83,8 @@ function createBattle(squadA, squadB, opts = {}) {
     if (leader?.def?.leader?.houseMark) markHouseVictim(B.units, side);
   }
   if (opts.boss) {
-    const R = opts.boss, T = RAID_TIERS[R.tier];
+    const R = opts.boss, T = R.version===2 ? RAID2_TIERS[R.tier] : RAID_TIERS[R.tier];
+    if(R.version===2){B.raidRules=T;B.raidHeroTurns=0;}
     B.raid = true; B.desert = true;
     B.units.push({ uid: 'boss', side: 'B', idx: 0, def: WORM, maxHp: R.maxHp, hp: R.hp, maxShield: 0, shield: 0, spd: T.spd, dmg: T.dmg, arm: .25, pot: .6, ten: .5, crit: .1, eva: 0,
       tm: 0, cd: { special: 0 }, fx: {}, alive: true, intent: null, dmgBonus: 0, fearImmune: true, counterChance: 0, bossTurns: 0, phase: phaseOf(R.hp / R.maxHp), frenzy: 0 });

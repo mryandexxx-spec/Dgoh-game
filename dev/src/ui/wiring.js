@@ -144,8 +144,11 @@ function transferFingerprint(raw) {
 // B4b1c: use the exact same isolated validation, preview, checkpoint and
 // user confirmation for both transfer transports. Legacy Base64 keeps 2M
 // limits; the separate file input is bounded by 8M UTF-8 bytes.
+// Explicit unfinished marker also covers an initialized battle session before its engine is attached.
+// A preference-only BT left by leaveBattle() is idle, not an active battle.
+const transferBattleActive = () => BT?.done === false || (!!BT?.B && !BT.done);
 function prepareTransferPreview(parsed, viaFile = false) {
-  if (BT?.B && !BT.done) throw new Error('battle-in-progress');
+  if (transferBattleActive()) throw new Error('battle-in-progress');
   validateTransferSave(parsed); // BEFORE migration (including unsafe nested keys)
   const candidate = fillSave(parsed);
   metaFill(candidate);
@@ -707,7 +710,7 @@ function metaClick(d) {
     // NEVER silently discard unpersisted progress either. A changed heap
     // requires a THIRD, explicit user choice warning that the independently
     // backed-up predecessor is the STORED save, not the latest mutable RAM.
-    if (BT?.B && !BT.done) {
+    if (transferBattleActive()) {
       toast('Завершите бой перед импортом сохранения.');
       return true;
     }

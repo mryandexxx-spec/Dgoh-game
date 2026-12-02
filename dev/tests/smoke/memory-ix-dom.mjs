@@ -91,12 +91,26 @@ try {
     await page.touchscreen.tap(rulesHit.x,rulesHit.y);
     await page.waitForSelector('#ixr-parts',{visible:true,timeout:5000});
     await page.click('[data-ixcancel]');
-    const longTarget=await page.$eval('.ixr-tile[data-ixselect="mask2"]',el=>{el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};});
+    const longTarget=await page.$eval('.ixr-tile[data-ixselect="mask2"]',async el=>{
+      el.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,hit=document.elementFromPoint(x,y);
+      return {x,y,reachable:el.contains(hit),hit:hit?.outerHTML?.slice(0,180)};
+    });
+    assert.ok(longTarget.reachable,width+': long-press target must be reachable '+JSON.stringify(longTarget));
+    // Capture real event order for diagnosis if the gesture is lost.
+    await page.evaluate(()=>{
+      window.__ixGestureTrace=[];
+      const grid=document.querySelector('.ixr-tiles');
+      for(const type of ['touchstart','touchmove','touchend','touchcancel','pointerdown','pointerup','pointercancel','contextmenu','click','scroll']){
+        grid.addEventListener(type,e=>window.__ixGestureTrace.push({type,time:performance.now(),pointerType:e.pointerType,key:e.target.closest?.('[data-ixselect]')?.dataset.ixselect,scroll:grid.scrollTop,x:e.changedTouches?.[0]?.clientX??e.clientX,y:e.changedTouches?.[0]?.clientY??e.clientY}),{capture:true,passive:true});
+      }
+    });
     const client=await page.createCDPSession();
-    await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[longTarget]});
+    await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:longTarget.x,y:longTarget.y}]});
     await new Promise(resolve=>setTimeout(resolve,650));
     await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-    await page.waitForSelector('.find-r6');
+    try{await page.waitForSelector('.find-r6',{visible:true,timeout:5000});}catch(e){throw new Error(width+': stationary long tap did not open FIND '+JSON.stringify(await page.evaluate(()=>window.__ixGestureTrace)),{cause:e});}
     assert.equal(await page.evaluate(()=>(0,eval)('infoKey')),'gefrag:mask2');
     await page.click('.find-r6 [data-ibk]');
     await page.waitForSelector('.ixr-tile');
