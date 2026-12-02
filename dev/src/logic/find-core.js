@@ -1,5 +1,5 @@
 // FIND-C1: pure read-only query contract. No DOM, save writer, RNG or action execution.
-const KINDS = new Set(['gear','fragment','shard','resource']);
+const KINDS = new Set(['gear','fragment','shard','resource','part']);
 function resourceRef(kind, id) {
   if (!KINDS.has(kind) || typeof id !== 'string' || !id.trim() || id !== id.trim())
     throw new TypeError('Invalid resource reference');

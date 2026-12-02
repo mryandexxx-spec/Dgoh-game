@@ -233,8 +233,17 @@ function findModeSources(ref) {
 openInfo.findExtraSources = findModeSources;
 
 openInfo.findReceiptClosed=()=>setTimeout(()=>{showCeleb();renderNotes();},50);
+recyclerClick.render=()=>render();
+recyclerClick.openSearch=(key,back)=>{openInfo.resetFind();set_INFO_BACK({label:'К утилизатору',open:back});openInfo(key);};
 openInfo.findNavigate=row=>{
   if(!row)return;
+  if(row.route==='recycler'){
+    const k=row.id.slice('recycler:'.length),ctx=openInfo.ixMemory,previous=view;
+    const origin=ctx&&ctx.kind===k&&S.roster[ctx.hero]?ctx:null;
+    closeInfo(true);closeOverlay();
+    recyclerClick.start(k,origin?Math.max(1,origin.need-(S[k]||0)):1,origin?[origin.hero]:[],origin?()=>{set_view(previous);render();openDetail(origin.hero);hcMem(origin.hero);}:null);
+    render();return;
+  }
   closeInfo(true);closeOverlay();
   if(row.kind==='mission')return campaign20JumpToMission(row.nodeId);
   if(row.kind==='shop'){S.shopTab=row.market;set_view('shop');return render();}
@@ -804,8 +813,8 @@ document.addEventListener('click', e => {
   if (!t) return;
   const d = t.dataset;
   if (d.rwok) { const w = $('#rwwin'); if (w) w.remove(); setTimeout(() => { showCeleb(); renderNotes(); }, 50); return; }
-  if (recyclerClick(d)) { e.stopImmediatePropagation(); if (d.ixback) render(); return; }
-  if (d.ixenter) { closeInfo(true); closeOverlay(); set_view('recycler'); render(); return; }
+  if (recyclerClick(d)) { e.stopImmediatePropagation(); return; }
+  if (d.ixenter) { closeInfo(true); closeOverlay(); recyclerClick.start(); render(); return; }
   if (metaClick(d) || meta2Click(d) || celebClick(d) || cqVerifiedClaimClick(d) || cqVerifiedDiskClick(d) || cqVerifiedEconomyClick(d) || cqClick(d)) return;
   if (verifiedUpgradeClick(d)) return;
   if (verifiedRaidStartClick(d)) return;
@@ -924,7 +933,7 @@ document.addEventListener('click', e => {
   if (d.hcmem) return hcMem(d.hcmem);
   if (d.hcstat) return hcStat();
   if (d.skt) return skTab(+d.skt);
-  if (d.hcfind) return hcFind(d.hcfind);
+  if (d.hcfind) { const result=hcFind(d.hcfind);if(d.ixorigin&&Object.hasOwn(SCRAP,d.hcfind))openInfo.ixMemory={hero:d.ixorigin,kind:d.hcfind,need:Number(d.ixneed)||1};return result; }
   if (d.ibk) return infoBack();
   if (d.isim) { return doXSim(d.isim); }
   if (false) {
@@ -1088,7 +1097,7 @@ document.addEventListener('keydown', e => {
   if (DLG) { if (e.key === 'Escape') { dlgEnd(); return; } if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') { e.preventDefault(); dlgNext(); return; } }
   if (e.key === 'Escape' && $('#bpop')) { bPopClose(); return; }
   if ((e.key === 'Enter' || e.key === ' ') && document.activeElement && document.activeElement.dataset && document.activeElement.dataset.fxu) { e.preventDefault(); openFxPop(document.activeElement.dataset.fxu); return; }
-  if (e.key === 'Escape' && $('#overlay2').innerHTML) { closeInfo(); return; }
+  if (e.key === 'Escape' && $('#overlay2').innerHTML) { if(view==='recycler'&&$('#overlay2 .ixrmodal'))recyclerClick({ixcancel:'1'});else closeInfo(); return; }
   if (e.key === 'Escape' && SQ) { set_SQ(null); closeOverlay(); render(); return; }
   if (e.key === 'Escape' && !(BT && BT.B) && $('#overlay').innerHTML) closeOverlay();
   if ((e.key === 'Enter' || e.key === ' ') && e.target.classList?.contains('tgt')) { e.preventDefault(); e.target.click(); }

@@ -75,7 +75,7 @@ function findGearContext(cid,k,selection=null) {
 }
 function findResourceContext(kind,id) {
   const ref=resourceRef(kind,id);
-  let name,have,need=null,conversion=null;
+  let name,have,need=null,conversion=null,ingredients=null,note=null;
   if(kind==='shard'){
     const p=S.roster?.[id];if(!CH[id]||!p)return null;
     name=CH[id].n;have=p.shards;need=p.stars?nextShards(p):unlockNeed(CH[id]);
@@ -83,19 +83,28 @@ function findResourceContext(kind,id) {
   }else if(kind==='gear'){
     if(!Object.prototype.hasOwnProperty.call(ITEMS,id))return null;
     name=ITEMS[id].n;have=S.gearOwned?.[id]||0;
-  }else if(kind==='fragment'){
-    const itemId=id.startsWith('frag:')?id.split(':')[1]:id;
+  }else if(kind==='fragment'||kind==='part'){
+    const itemId=/^(frag|part):/.test(id)?id.split(':')[1]:id;
     const it=ITEMS[itemId], recipe=recipeFor(itemId);
     if(!it||!recipe)return null;
-    const part=recipe.parts?.find(p=>p.materials[0].id===id);
-    if(recipe.parts?!part:recipe.materials[0].id!==id)return null;
-    name=it.n+(part?' · '+part.name:' · фрагменты');
-    have=S.inv?.[id]||0;need=part?part.materials[0].count:recipe.materials[0].count;
+    const part=recipe.parts?.find(p=>kind==='part'?p.id===id:p.materials[0].id===id);
+    if(kind==='part'){
+      if(!part)return null;
+      name=it.n+' · '+part.name+' (готовая деталь)';have=S.gearParts?.[id]||0;
+      ingredients=part.materials;note='Изготавливается из фрагментов; прямых источников нет.';
+    }else if(recipe.parts&&id===itemId){
+      name=it.n+' · универсальные фрагменты (старый запас)';have=S.inv?.[id]||0;
+      ingredients=recipe.parts.flatMap(p=>p.materials);note='Старый запас. Сейчас добываются отдельные фрагменты деталей.';
+    }else{
+      if(recipe.parts?!part:recipe.materials[0].id!==id)return null;
+      name=it.n+(part?' · '+part.name:' · фрагменты');
+      have=S.inv?.[id]||0;need=part?part.materials[0].count:recipe.materials[0].count;
+    }
   }else{
     const R=RES_INFO[id]||MEM_MATS[id];
     if(!R)return null;name=R.n;have=getRes(id);
   }
-  return {ref,name,have,need,conversion,sources:findLiveSources(kind,id)};
+  return {ref,name,have,need,conversion,ingredients,note,sources:ingredients?[]:findLiveSources(kind,id)};
 }
 // The R6 renderer and existing delegated actions consume these read models.
 openInfo.findGearContext=findGearContext;
@@ -118,7 +127,7 @@ const FIND_SKINS={primary:'ui/shop/button-primary.png',disabled:'ui/shop/button-
 function findSkin(){return Object.entries(FIND_SKINS).map(([k,p])=>'--fasset-'+k+':url('+assetUrl(p)+')').join(';');}
 function findImg(path,cls){const u=assetUrl(path);return u?'<img class="'+cls+'" src="'+findEsc(u)+'" alt="" draggable="false">':'';}
 function findGearArt(it){return findImg('ui/find/'+it.kind+'.webp','item-icon')||itemIcon(it,60);}
-function findPartArt(id){const k=id.startsWith('frag:')?id.split(':')[2]:'direct';return findImg('ui/shop/postrelease/'+(k==='direct'?'frag':'part-'+k)+'.webp','part-icon');}
+function findPartArt(id){const k=/^(frag|part):/.test(id)?id.split(':')[2]:'direct';return findImg('ui/shop/postrelease/'+(k==='direct'?'frag':'part-'+k)+'.webp','part-icon');}
 function findIcon(k){
   if(['water','sol','pl','candle'].includes(k))return findImg('ui/shop/'+k+'.png','ico');
   if(['teeth','rid','wring','jt','wol','frag','ix_plate','holtz_conductor','legacy_thread','age_resonance'].includes(k))return findImg('ui/shop/postrelease/'+k+'.webp','ico');
@@ -129,13 +138,13 @@ function findTargetName(ref){
   if(ref.kind==='gear')return ITEMS[ref.id]?.n||ref.id;
   if(ref.kind==='shard')return CH[ref.id]?.n||ref.id;
   if(ref.kind==='resource')return RES_INFO[ref.id]?.n||MEM_MATS[ref.id]?.n||ref.id;
-  const id=ref.id.startsWith('frag:')?ref.id.split(':')[1]:ref.id,it=ITEMS[id];
-  const p=recipeFor(id)?.parts?.find(x=>x.materials[0].id===ref.id);
+  const id=/^(frag|part):/.test(ref.id)?ref.id.split(':')[1]:ref.id,it=ITEMS[id];
+  const p=recipeFor(id)?.parts?.find(x=>x.id===ref.id||x.materials[0].id===ref.id);
   return (it?.n||id)+' · '+(p?.name||'Фрагменты');
 }
 function findTargetArt(ref){
   if(ref.kind==='gear')return ITEMS[ref.id]?findGearArt(ITEMS[ref.id]):findIcon('frag');
-  if(ref.kind==='fragment')return findPartArt(ref.id);
+  if(ref.kind==='fragment'||ref.kind==='part')return findPartArt(ref.id);
   if(ref.kind==='shard')return portrait(CH[ref.id],88,TIER_COL[S.roster[ref.id]?.gear]);
   return findIcon(ref.id);
 }
@@ -265,7 +274,7 @@ function findPanel(host,m,resource=null){
   const action=overview||ready?'':build?'<button class="primary" data-buildpart="'+findEsc(partRecipe.id)+'" '+(canBuild?'':'disabled')+'>Изготовить деталь<small>'+findMoney('sol',partRecipe.cost.sol)+' '+findMoney('pl',partRecipe.cost.pl)+'</small></button>':findAction(row);
   const title=overview?'Фарм комплекта':ready?'Снаряжение готово':current?.name||s?.item.n||'Источники';
   const strip=isGear?'<button class="summary '+(overview?'sel':'')+'" data-findoverview="1"><strong>Комплект</strong><span>'+m.equipped+'/6 надето</span></button>'+(overview?'<div class="set-progress"><strong>Уровень '+ROMAN[m.tier]+'</strong><span class="set-segments">'+m.slots.map(x=>'<i class="'+(x.action==='equipped'?'filled':'')+'"></i>').join('')+'</span><span>'+m.equipped+' из 6 надето</span></div>':m.slots.map(x=>findSlot(x,x.index===m.slot)).join('')):findEsc(resource.name)+' · поиск источников';
-  const left=isGear?findGearLeft(m):'<div class="resource-left">'+findTargetArt(ref)+'<h2>'+findEsc(resource.name)+'</h2><b class="resource-amount">'+findEsc(findFmt(resource.have))+(resource.need?'/'+resource.need:'')+'</b><p class="resource-note">'+(resource.conversion?'Каждый новый осколок → '+resource.conversion+' водяных колец':'В наличии')+'</p>'+(ref.kind==='shard'&&S.roster[ref.id]?.stars&&resource.need?'<button class="primary" data-star="'+findEsc(ref.id)+'" '+(resource.have>=resource.need&&S.solari>=STAR_COST(S.roster[ref.id].stars)?'':'disabled')+'>Повысить звёзды<small>'+findMoney('sol',STAR_COST(S.roster[ref.id].stars))+'</small></button>':'')+'</div>';
+  const left=isGear?findGearLeft(m):'<div class="resource-left">'+findTargetArt(ref)+'<h2>'+findEsc(resource.name)+'</h2><b class="resource-amount">'+findEsc(findFmt(resource.have))+(resource.need?'/'+resource.need:'')+'</b><p class="resource-note">'+(resource.note?findEsc(resource.note):resource.conversion?'Каждый новый осколок → '+resource.conversion+' водяных колец':'В наличии')+'</p>'+(ref.kind==='shard'&&S.roster[ref.id]?.stars&&resource.need?'<button class="primary" data-star="'+findEsc(ref.id)+'" '+(resource.have>=resource.need&&S.solari>=STAR_COST(S.roster[ref.id].stars)?'':'disabled')+'>Повысить звёзды<small>'+findMoney('sol',STAR_COST(S.roster[ref.id].stars))+'</small></button>':'')+(resource.ingredients||[]).map(p=>'<button class="primary" data-findingredient="'+findEsc(p.id)+'">'+findEsc(findTargetName(resourceRef('fragment',p.id)))+' ×'+p.count+' ›</button>').join('')+'</div>';
   const sources=ready?findReadyPanel(s,m):rows.length?rows.map(x=>overview?'<button class="source" data-findfarm="'+findEsc(x.id)+'">'+findSourceStamp(x)+'<div><b>'+findEsc(findTitle(x))+'</b><small>'+findEsc(x.farmName)+'</small></div><div class="chance">›</div></button>':findRow(x,x.id===FIND_UI.sourceId)).join(''):'<div class="notice">Нет источников в выбранной категории. '+(ref.kind==='gear'?'Предмет можно собрать из компонентов.':'')+'</div>';
   const close=isGear&&host==='#overlay2'?'data-iback="'+findEsc(m.cid)+'"':isGear?'data-close="1"':'data-iclose="1"';
   const back=!isGear&&INFO_BACK?'data-ibk="1"':close;
@@ -296,6 +305,7 @@ function findPanel(host,m,resource=null){
     if(d.findloot){stop();return findLoot(root,row,ref);}
     if(d.findbuy){stop();return findShowPurchase(root,row,ref);}
     if(d.findallquote){stop();return findDialog(root,'Надеть доступное','Комплект героя','<div class="dnotice">Будет установлено предметов: <b>'+m.readySlots.length+'</b>. Расход пересчитывается перед сохранением.</div><div class="dgrid">'+m.readySlots.map(i=>'<div class="ditem">'+findGearArt(m.slots[i].item)+'<b>'+findEsc(m.slots[i].item.n)+'</b></div>').join('')+'</div>','data-findconfirm="1" data-findall="'+findEsc(m.cid)+'"','Надеть');}
+    if(d.findingredient){stop();return openInfo('gefrag:'+d.findingredient);}
     if(d.findnav){stop();openInfo.findNavigate?.(rows.find(x=>x.id===d.findnav));}
   });
   return true;
@@ -313,6 +323,7 @@ function renderFindResource(key){
   if(kind==='shard'&&id)ref=resourceRef('shard',id);
   else if(kind==='gegear'&&id)ref=resourceRef('gear',id);
   else if(kind==='gefrag'&&id)ref=resourceRef('fragment',key.slice(7));
+  else if(kind==='gepart'&&id)ref=resourceRef('part',key.slice(7));
   else if(kind==='frag'&&id&&ITEMS[id])ref=resourceRef(ITEMS[id].t<=5?'fragment':'gear',id);
   else if(!id&&kind!=='shard'&&kind!=='frag'&&(RES_INFO[kind]||MEM_MATS[kind]))ref=resourceRef('resource',kind);
   if(!ref)return false;
@@ -393,7 +404,7 @@ let INFO_BACK = null;      // { label, open }
 let INFO_ON_CLOSE = null;  // однократный хук закрытия слоя #overlay2 (снять паузу 3D под «Другой памятью»)
 function set_INFO_BACK(v) { return INFO_BACK = v; }
 function set_INFO_ON_CLOSE(v) { return INFO_ON_CLOSE = v; }
-function infoBack() { const b = INFO_BACK; INFO_BACK = null; infoKey = null; if (b) b.open(); }
+function infoBack() { openInfo.ixMemory=null; const b = INFO_BACK; INFO_BACK = null; infoKey = null; if (b) b.open(); }
 const RES_INFO = {
   wring: { n: 'Водяные кольца', n2: 'водяных колец', d: 'Фрименская мера воды: кольца отмечают, сколько воды племени принадлежит владельцу. Каждый осколок героя, уже поднятого до 7★, превращается в 10 колец. Валюта Водохранилища в Лавках: осколки героев, Печати, Вода жизни, Другая память.' },
   jt: { n: 'Трофеи Джихада', n2: 'трофеев Джихада', d: 'Знаки побед в Джихаде: даются за первую победу на каждой точке (10 / 20 / 40 за бой, элиту и босса, × множитель сложности) и на шкале наград. Тратятся в магазине Джихада (Лавки) на аптечки и редкие диски.' },
@@ -430,6 +441,7 @@ function openHeroDossier(id, d, p, rows) {
   root.querySelectorAll('[data-ui06-tab]').forEach(b=>b.addEventListener('click',()=>select(b.dataset.ui06Tab)));
 }
 function openInfo(key, keepScroll) {
+  if(infoKey!==key)openInfo.ixMemory=null;
   infoKey = key;
   if(renderFindResource(key))return;
   const [kind, id] = key.split(':');
@@ -535,6 +547,7 @@ function openInfo(key, keepScroll) {
   if (keepScroll) $('#overlay2 .sheet').scrollTop = prev;
 }
 function closeInfo(silent) {
+  openInfo.ixMemory=null;
   if(!silent)openInfo.resetFind();
   const back = INFO_BACK, h = INFO_ON_CLOSE; INFO_BACK = null; INFO_ON_CLOSE = null; if (h) h();
   if (back && !silent) { infoKey = null; return back.open(); }
