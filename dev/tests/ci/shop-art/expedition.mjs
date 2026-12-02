@@ -103,7 +103,7 @@ export default async function expedition({page,width,height,shots,run,click,scro
     };
     await click('[data-raidtier="5"]');
     assert.equal(await page.$eval('[data-raidstart="5"]',e=>e.disabled),false);
-    assert.equal(await page.$eval('.r2-loot .r2-item',els=>els.length),9);
+    assert.equal(await page.$eval('.r2-loot .r2-item',els=>els.length),9,'all nine live reward cells');
     assert.ok(await page.evaluate(async()=>{const imgs=[...document.querySelectorAll('.raid-art img')];await Promise.all(imgs.map(img=>img.decode()));return imgs.every(img=>img.naturalWidth>0)}),'R5 original assets decode');
     await raidFrame('home','.raid-art');
     const beforePreview=await run('JSON.stringify(S)');
@@ -119,7 +119,9 @@ export default async function expedition({page,width,height,shots,run,click,scro
     assert.equal(await run('raid2Budget(S).left'),oldBudget-1);
     // Seed valid progress for a deterministic UI settlement; the combat rule
     // itself is covered by the focused engine and transaction contracts.
-    await run("loadSave.writer.transact(()=>{S.raid.hp=1472000;S.raid.used=['leto'];S.raid.log=[{squad:['leto'],dmg:1728000}];return {ok:true}});render()");
+    assert.equal(await run("loadSave.writer.transact(()=>{S.raid.hp=1472000;S.raid.used=['leto'];S.raid.log=[{squad:['leto'],dmg:1728000}];return {ok:true}}).ok"),true,'seeded expedition progress must be durably committed');
+    await run('render()');
+    assert.equal(await run('S.raid.hp'),1472000);
     await raidFrame('active','.raid-art.active');
     await click('.r2-bottom [data-raidmodal="finish"]');
     await raidFrame('confirm','.r2-dialog');
