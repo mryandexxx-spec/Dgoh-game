@@ -106,9 +106,24 @@ export default async function expedition({page,width,height,shots,run,click,scro
     assert.equal(await page.evaluate(()=>document.querySelectorAll('.r2-loot .r2-item').length),9,'all nine live reward cells');
     assert.ok(await page.evaluate(async()=>{const imgs=[...document.querySelectorAll('.raid-art img')];await Promise.all(imgs.map(img=>img.decode()));return imgs.every(img=>img.naturalWidth>0)}),'R5 original assets decode');
     await raidFrame('home','.raid-art');
-    const beforePreview=await run('JSON.stringify(S)');
+    // The global HUD updates the monotonic timestamps of capped energy on
+    // every render. Permit exactly those two clock updates, never a balance,
+    // progress, entitlement or durable-save mutation.
+    const previewSnapshot=()=>run('({save:JSON.parse(JSON.stringify(S)),cap:{water:WMAX(),candle:CMAX()},now:todayKey.clock.regenNow(),disk:localStorage.getItem("dune-goh-v1"),backup:localStorage.getItem("dune-goh-v1.backup")})');
+    const beforePreview=await previewSnapshot();
     await click('[data-raidpreview="75"]');
-    assert.equal(await run('JSON.stringify(S)'),beforePreview,'forecast is read only');
+    const afterPreview=await previewSnapshot();
+    for(const key of ['water','candle']){
+      const ts=key+'Ts',prior=beforePreview.save[ts],next=afterPreview.save[ts];
+      if(next!==prior){
+        assert.ok(beforePreview.save[key]>=beforePreview.cap[key]&&afterPreview.save[key]===beforePreview.save[key]&&next>=prior&&next<=afterPreview.now,'only normal capped-energy clock movement is allowed: '+key);
+        afterPreview.save[ts]=prior;
+      }
+    }
+    assert.deepEqual(afterPreview.save,beforePreview.save,'forecast is read only apart from capped-energy clocks');
+    assert.equal(afterPreview.disk,beforePreview.disk,'forecast never writes the primary save');
+    assert.equal(afterPreview.backup,beforePreview.backup,'forecast never writes the backup');
+    assert.equal(await page.$eval('.r2-loot h3',e=>e.textContent),'ПРОГНОЗ · 75%');
     await click('[data-raidcurrent="1"]');
     await click('[data-raidmodal="rules"]');
     await raidFrame('rules','.r2-dialog');
