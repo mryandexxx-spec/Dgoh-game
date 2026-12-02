@@ -157,7 +157,7 @@ function ixOpenFinder(key,fromEdit){
   });
 }
 function ixAuto(){basket=scrapAutoPick(S,kind,ixGoal,ixParts,ixPriority);ixClose();renderRecycler();}
-function ixSwitch(k){kind=k;basket=[];ixGoal=1;ixScroll=0;ixBasketScroll=0;ixClose();renderRecycler();}
+function ixSwitch(k){kind=k;basket=[];ixGoal=1;ixClose();const g=$('#view .ixr-grid'),b=$('#view .ixr-basket');if(g)g.scrollTop=0;if(b)b.scrollTop=0;ixScroll=0;ixBasketScroll=0;renderRecycler();}
 function ixQuoteSignature(q){return JSON.stringify([q.kind,q.carry,q.output,q.remainder,q.rows,S[q.kind]||0]);}
 function ixConfirm(){
   const q=ixQuote();if(!q.ok)return;

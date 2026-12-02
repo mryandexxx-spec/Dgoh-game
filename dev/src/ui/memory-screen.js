@@ -44,7 +44,7 @@ function midHtml(id, v) {
   const act = v.block === 'acc' ? `<span class="memnote lk">${MEM(v.rn)} — с уровня аккаунта ${RELIC_AT[v.rn]} (сейчас ${S.acc.lvl})</span>`
     : `<button class="btn swup ${cok && sok ? 'buy' : 'lack'}" data-relic="${id}">Усилить до ${MEM(v.rn)}<small class="${sok ? '' : 'lackc'}">${ic('sol')}${fmt(c.sol)}</small></button>`;
   return `<span class="swcap">${v.rl ? MEM(v.rl) : 'ДП0'} → ${MEM(v.rn)} · «${L[0]}»</span>${tbl}<p class="memlore">${L[1]}</p>
-    <div class="membuy"><div class="swmats"><span class="swcap">Нужно</span>${mats.map(([k,n]) => matCell(k,n)).join('')}</div>${act}</div>`;
+    <div class="membuy"><div class="swmats"><span class="swcap">Нужно</span>${mats.map(([k,n]) => matCell(k,n).replace('data-hcfind=', 'data-ixorigin="'+id+'" data-ixneed="'+n+'" data-hcfind=')).join('')}</div>${act}</div>`;
 }
 function stepsHtml(v) {
   return v.steps.map(s => `<li class="${s.st}"><span class="hx">${memoryBadge(s.l, s.st === 'lock')}</span><span class="nm">${s.lore[0]}</span><span class="r">${s.st === 'got' ? '✓' : s.l > v.cap ? 'акк. ' + s.acc : s.st === 'next' ? 'далее' : ''}</span></li>`).join('');
