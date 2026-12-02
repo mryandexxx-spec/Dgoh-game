@@ -571,5 +571,24 @@ function prepareRecycler(g) {
   pass('B620','GE1 typed conversion, exact stock, bonus, locks, goal and forged identity');
   release(g);
 }
-assert.equal(passed.length, 20);
+// B621: allocated demand never counts owned complete items, built parts or legacy stock twice.
+{
+  const g=await boot();
+  const result=g.run(`(function(){
+    const hero='leto',p={stars:7,gear:6,eq:[false,false,false,false,false,false]};
+    const id=gearPlan(hero,6)[0],r=gearRecipe(ITEMS[id],FRAG_NEED,()=>({sol:0,pl:0})),a=r.parts[0],b=r.parts[1],f=b.materials[0].id,k='holtz_conductor';
+    const s={inv:{[id]:100,[f]:1},gearParts:{[a.id]:1},gearOwned:{},scrapLocks:{},scrapCarry:{},roster:{[hero]:p},squad:[hero],squadD:[hero],squadC:[],raidPick:[]};
+    const held=protectedStock(s);
+    const allocation=held[a.id]===1&&held[f]===1&&held[id]===b.materials[0].count-1;
+    const reserve= scrapQuote(s,k,[{id,partId:a.id,count:1}]).reason==='reserve';
+    const accepted=scrapQuote(s,k,[{id,partId:a.id,count:1,reserveQty:1}]).reason!=='reserve';
+    s.gearOwned[id]=1;
+    const noDouble=scrapAvailable(s,id,a.id)===1&&scrapAvailable(s,id,f)===1&&scrapAvailable(s,id)===100;
+    return allocation&&reserve&&accepted&&noDouble;
+  })()`);
+  assert.equal(result,true);
+  pass('B621','complete, part, dedicated and legacy reservation without duplication; explicit consent');
+  release(g);
+}
+assert.equal(passed.length, 21);
 console.log(`ARCH-02C-B6a ${passed.length} verified market/recycler scenarios PASS: ${html}`);
