@@ -12,7 +12,7 @@ import { trialFinish } from '../views/trials.js';
 import { WORM_BADGE } from '../hero-window.js';
 import { sleepStages } from '../../render3d/scenes/camp.js';
 import { mountHeroStage, HERO_STAGE, heroThemeUrl } from '../../render3d/scenes/hero.js';
-import { raidPct, raidReward } from '../views/raid.js';
+import { raidPct, raidReward, settleRaid2, raid2ReceiptLines } from '../views/raid.js';
 import { SQ, openSquadSel, set_SQ } from '../overlays/squad-select.js';
 import { closeInfo, openInfo, wormIco } from '../overlays/info.js';
 import { closeOverlay } from '../overlays/detail.js';
@@ -97,6 +97,7 @@ function startBattle(i) {
 }
 let LAUNCH_WAIT = false, B3_TRIED = false;
 function launch(cfg) {
+  if(cfg.mode==='raid'&&cfg.boss?.version===2&&!cfg.training){const R=S.raid;if(R?.version!==2||R.week!==cfg.raidWeek||R.slot!==cfg.raidSlot||R.tier!==cfg.boss.tier||R.hp!==cfg.boss.hp||cfg.squad.some(id=>R.used.includes(id)))return;}
   if (cfg.mode === 'journey' && !jSelectedReady(JK(),cfg.i,cfg.squad)) return;
   armBattleResultAudio();
   if (cfg.mode === 'baron_legend' && (!cfg.prepared?.ok || !cfg.prepared.battle || !Number.isInteger(cfg.prepared.stageIndex))) return;
@@ -300,11 +301,11 @@ function abilPop(u, k) {
     <p style="margin:0 0 8px">${k === 'gl' ? a.d : atrBattleDesc(BT.B,u,k)}</p>${tt ? `<p class="sub" style="margin:0">${tt}</p>` : ''}`);
 }
 function doAct(u, key, tuid, choice) {
-  if (u.side === 'A' && key === 'ult') quest('ult');
+  if (!BT.cfg.training && u.side === 'A' && key === 'ult') quest('ult');
   if (u.side === 'A' && BT.auto) BT.usedAuto = true;
   const B = BT.B; BT.waiting = null; B.events = [];
   act(B, u, key, tuid, choice??(B.atreides&&(BT.auto||u.side==='B'||u.charmed)?atreidesPreviewChoice(B,u,key,tuid):undefined)); endTurn(B, u);
-  if (key === 'gl' && u.side === 'A') { statInc('gl'); const tg = B.glTarget && B.units.find(x => x.uid === B.glTarget); if ((B.glKind === 'devour' || B.glKind === 'prophecy') && tg && !tg.alive) statInc('devour'); }
+  if (!BT.cfg.training && key === 'gl' && u.side === 'A') { statInc('gl'); const tg = B.glTarget && B.units.find(x => x.uid === B.glTarget); if ((B.glKind === 'devour' || B.glKind === 'prophecy') && tg && !tg.alive) statInc('devour'); }
   if (B.flash === 'gl') {                       // 1) the hero's cinematic, 2) after it ends — the strike on the field
     BT.hold = true; const ab = $('#bwrap .abils'); if (ab) { ab.style.visibility = 'hidden'; if (BT._hc) BT._hc.bot = null; }
     const ms = ultCinematic(u, B);
@@ -641,7 +642,7 @@ function playFX(B) {
 // The ungated path is retained for the pinned v138 forensic VM fixtures.
 function finish() {
   if (!BT || BT.done) return;
-  if (!loadSave.writer.state().gated) return finishLive();
+  if (BT.cfg.training || !loadSave.writer.state().gated) return finishLive();
   if (!loadSave.writer.check().ok) {
     loadSave.writer.release();
     return false;
@@ -855,11 +856,25 @@ function legendUnlockArt(el,id) {
 function finishLive() {
   if (!BT || BT.done) return false; BT.done = true; clearTimeout(BT.timer);
   const B = BT.B, won = B.over === 'A', cfg = BT.cfg;
-  let html, raidResult = null, journeyFirst = false, legendUnlock = null, btns = `<button class="btn go" data-leave="1">Дальше</button>`;
-  if (won && !['trial','journey','baron_legend'].includes(cfg.mode)) statInc('wins');
+  let html, raidResult = null, raidXP = 30, journeyFirst = false, legendUnlock = null, btns = `<button class="btn go" data-leave="1">Дальше</button>`;
+  if (won && !cfg.training && !['trial','journey','baron_legend'].includes(cfg.mode)) statInc('wins');
   if (cfg.mode === 'trial') { if (won) statInc('wins'); ({ html, btns } = trialFinish(B, cfg, won)); }
   else if (cfg.mode === 'conq') ({ html, btns } = cqFinish(B, cfg, won));
-  else if (cfg.mode === 'raid') {
+  else if(cfg.mode==='raid'&&cfg.training){
+    const boss=B.units.find(x=>x.def.boss),damage=B.bossStartHp-Math.max(0,boss.hp);
+    raidXP=0;html='<h3>Тренировка завершена</h3><ul><li>Урон: '+fmt(damage)+'</li><li>Награды не начисляются. Герои доступны.</li></ul>';btns='<button class="btn go" data-leave="1">К рейду</button>';
+  } else if(cfg.mode==='raid'&&S.raid?.version===2){
+    const R=S.raid,boss=B.units.find(x=>x.def.boss);
+    if(cfg.raidWeek!==R.week||cfg.raidSlot!==R.slot||cfg.boss?.tier!==R.tier||B.bossStartHp!==R.hp||cfg.squad.some(id=>R.used.includes(id)))return false;
+    const damage=Math.min(R.hp,Math.max(0,Math.floor(B.bossStartHp-Math.max(0,boss.hp))));
+    R.hp-=damage;R.used.push(...cfg.squad);R.log.unshift({squad:cfg.squad.slice(),dmg:damage});
+    raidXP=Math.min(30,90-R.xp);R.xp+=raidXP;
+    S.raidPick=[];quest('raid');statInc('raidDmg',damage);
+    raidResult={damage,hp:R.hp,contribution:damage/R.maxHp*100,progress:raidPct(),killed:R.hp===0};
+    if(R.hp===0){const result=settleRaid2();if(!result)return false;raidResult.receipt=result;html='<h3>Червь повержен</h3><ul>'+raid2ReceiptLines(result.q)+'</ul>';}
+    else html='<h3>Попытка завершена</h3><ul><li>Урон: '+fmt(damage)+'</li><li>Осталось: '+fmt(R.hp)+'</li><li>Участвовавшие герои больше не атакуют.</li></ul>';
+    btns='<button class="btn go" data-leave="1">К рейду</button>';
+  } else if (cfg.mode === 'raid') {
     quest('raid');
     const boss = B.units.find(x => x.def.boss), dmg = B.bossStartHp - Math.max(0, boss.hp);
     statInc('raidDmg', dmg); const R = S.raid; R.hp = Math.max(0, R.hp - dmg); R.used.push(...cfg.squad); R.log.unshift({ squad: cfg.squad, dmg });
@@ -929,16 +944,16 @@ function finishLive() {
     const nx = NODES[i + 1] && NODES[i + 1].camp === n.camp && nodeOpen(i + 1) ? i + 1 : null;
     btns = `${won && nx !== null ? `<button class="btn go" data-cnext="${nx}">Следующая миссия<small>${NODES[nx].m + 1}. ${NODES[nx].n}</small></button>` : ''}<button class="btn ${won && nx !== null ? '' : 'go'}" data-again="${i}">Ещё раз<small>${amt(nodeEn(i), nodeCost(i))}</small></button><button class="btn" data-tocamp="${i}">В кампанию</button><button class="btn" data-toroster="1">Персонажи</button>`;
   }
-  const xpG = !won ? (cfg.mode === 'raid' ? 30 : 0) : cfg.mode === 'camp' ? nodeCost(BT.i) * 3 : cfg.mode === 'trial' ? 15 : cfg.mode === 'journey' ? (journeyFirst ? 40 : 0) : cfg.mode === 'raid' ? 30 : cfg.mode === 'conq' ? 25 : 0;
+  const xpG = !won ? (cfg.mode === 'raid' ? raidXP : 0) : cfg.mode === 'camp' ? nodeCost(BT.i) * 3 : cfg.mode === 'trial' ? 15 : cfg.mode === 'journey' ? (journeyFirst ? 40 : 0) : cfg.mode === 'raid' ? raidXP : cfg.mode === 'conq' ? 25 : 0;
   if (xpG) { const al = accXP(xpG); html = html.replace(/<\/ul>(?![\s\S]*<\/ul>)/, `<li class="xpl">+${xpG} опыта аккаунта · ур. ${S.acc.lvl}</li>${al.map(l => `<li>${l}</li>`).join('')}</ul>`); }
   // Legacy event integration requires persist() immediately before
   // preparing the result element. Under B4's active writer settlement this is
   // a DEFERRED request: no durable write and no UI notification yet.
-  persist();
+  if(!cfg.training)persist();
   const el = document.createElement('div');
   // Commit the complete staged result (including Conquest's earlier
   // deferred request and account XP) before setting or showing result UI.
-  if (loadSave.writer.state().gated &&
+  if (!cfg.training && loadSave.writer.state().gated &&
       !loadSave.writer.finishSettlement().ok) return false; el.className = 'result';
   if(legendUnlock)btns='<button class="btn go" data-lg-unlock-open="'+legendUnlock+'">Карточка героя</button>'+btns;
   if (!won && !btns.includes('data-toroster')) btns += `<button class="btn" data-toroster="1">К персонажам<small>усилить отряд</small></button>`;

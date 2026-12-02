@@ -8,7 +8,7 @@ import { gearCap, heroCap } from '../logic/account-rules.js';
 import { metaClick } from './wiring.js';
 import { WORM_BADGE, detailNav, heroSnap } from './hero-window.js';
 import { buysToday, findShopItem, shopLeft, shopPostAction, takePostQuote, postQuoteCurrent, postPurchaseReceipt, jihadQuoteCurrent, marketRows } from './views/shop.js';
-import { raidPct, raidReward } from './views/raid.js';
+import { raidPct, raidReward, settleRaid2, raid2ReceiptLines } from './views/raid.js';
 import { SQ, openSquadSel, renderSquadSel, set_SQ, sqArr, sqGo } from './overlays/squad-select.js';
 import { claimLogin, openCalendar, selectCalendarDay, loginState, loginCan, loginReward } from './overlays/calendar.js';
 import { claimChest, claimQuest, setDailyUiFilter } from './views/daily.js';
@@ -42,7 +42,7 @@ import { NODES, campNodes, nodeOpen } from '../data/campaigns.js';
 import { aiPlan } from '../logic/battle/ai.js';
 import { abilityReady } from '../logic/battle/engine.js';
 import { unitPower } from '../logic/battle/stats.js';
-import { RAID_TIERS } from '../data/boss.js';
+import { RAID_TIERS, RAID2_TIERS } from '../data/boss.js';
 import { skMax } from '../logic/battle/skills.js';
 import { CH } from '../data/chars.js';
 import { amt } from '../core/format.js';
@@ -56,7 +56,7 @@ import { baronBH9EventModel } from '../logic/baron-bh9-event.js';
 import { SCRAP, scrapAutoPick, scrapQuote } from '../logic/recycler.js';
 import { cqWeek, cqTrack, cqStatic, cqChest, CQ_GOODS, cqLayout, cqGoods, cqOpen, cqDifficultyAccess } from '../logic/conquest.js';
 import { CQ_DIFF, CQ_TROPHY, CQ_SECT, CQ_EN } from '../data/conquest-data.js';
-import { RAID_REWARD, CRY_JOURNEY, REFILL_AMT, REFILL_MAX, CANDLE_REFILL, WATER_SEC, CANDLE_SEC, refillN, refillCost, CMAX } from '../logic/economy.js';
+import { raid2Start, raid2Open, RAID_REWARD, CRY_JOURNEY, REFILL_AMT, REFILL_MAX, CANDLE_REFILL, WATER_SEC, CANDLE_SEC, refillN, refillCost, CMAX } from '../logic/economy.js';
 
 // FIND-C2b: late composition at the existing events seam, after every
 // mode module has initialized. Query only; none of these rows authorize writes.
@@ -788,22 +788,21 @@ function verifiedUpgradeClick(d) {
 // nevertheless durable progress. A failed write cannot announce a new raid
 // over a still-committed previous raid. Preserve original restart semantics.
 function verifiedRaidStartClick(d) {
-  if (d.raidstart === undefined || !loadSave.writer.state().gated) return false;
-  const tier = Number(d.raidstart);
-  if (!Number.isInteger(tier) || !RAID_TIERS[tier]) return true;
-  const tx = loadSave.writer.transact(() => {
-    const T = RAID_TIERS[tier];
-    S.raid = { tier, hp: T.hp, maxHp: T.hp, used: [], log: [] };
-    S.raidPick = [];
-  });
-  if (tx.ok) render();
+  if(d.raidstart===undefined)return false;
+  const tier=Number(d.raidstart);
+  if(!Number.isInteger(tier)||!RAID2_TIERS[tier]||BT?.B&&!BT.done)return true;
+  const start=()=>raid2Start(S,tier)?{tier}:{commit:false,value:'unavailable'};
+  if(loadSave.writer.state().gated){
+    const tx=loadSave.writer.transact(start);
+    if(tx.ok)render();else if(tx.status==='cancelled')toast('Экспедиция недоступна');
+  }else if(raid2Start(S,tier)){persist();render();}
   return true;
 }
 
 // ===== events =====
 document.addEventListener('click', e => {
-  const sl = e.target.closest('[data-sqlead]'); if (sl) { const a = sqArr(), k = +sl.dataset.sqlead, id = a[k]; a.splice(k, 1); a.unshift(id); persist(); return renderSquadSel(); }
-  const sr = e.target.closest('[data-sqrm]'); if (sr) { sqArr().splice(+sr.dataset.sqrm, 1); persist(); return renderSquadSel(); }
+  const sl = e.target.closest('[data-sqlead]'); if (sl) { const a = sqArr(), k = +sl.dataset.sqlead, id = a[k]; a.splice(k, 1); a.unshift(id); if(SQ?.mode!=='raid-training')persist(); return renderSquadSel(); }
+  const sr = e.target.closest('[data-sqrm]'); if (sr) { sqArr().splice(+sr.dataset.sqrm, 1); if(SQ?.mode!=='raid-training')persist(); return renderSquadSel(); }
   const inf = e.target.closest('[data-info]');
   if (inf && (inf.matches('button.hud-cell, button.sa-wallet') || !inf.closest('button')) && !(BT && BT.B && !BT.done)) { openInfo(inf.dataset.info); return; }
   if (BT && BT.lpFired) { BT.lpFired = false; e.preventDefault(); e.stopPropagation(); return; }
@@ -861,9 +860,9 @@ document.addEventListener('click', e => {
   if (d.qchest) return claimChest(claimChest.renderedDay);
   if (d.sqgo) return sqGo();
   if (d.sqback) { set_SQ(null); closeOverlay(); render(); return; }
-  if (d.sqclear) { sqArr().length = 0; persist(); return renderSquadSel(); }
+  if (d.sqclear) { sqArr().length = 0; if(SQ?.mode!=='raid-training')persist(); return renderSquadSel(); }
   if (d.sqf) { SQ.f = d.sqf; return renderSquadSel(); }
-  if (d.sqadd) { const a = sqArr(), id = d.sqadd; if (a.includes(id)) a.splice(a.indexOf(id), 1); else if (isLegend(id) && a.some(isLegend)) { toast('В отряде может быть только одна легенда'); return; } else if (a.length < (SQ && SQ.mode === 'journey' && SQ.i >= 3 ? 4 : 5)) a.push(id); else { toast(SQ && SQ.mode === 'journey' && SQ.i >= 3 ? 'Можно выбрать только четырёх героев' : 'В отряде уже 5 бойцов: уберите кого-нибудь'); return; } persist(); return renderSquadSel(); }
+  if (d.sqadd) { const a = sqArr(), id = d.sqadd; if (a.includes(id)) a.splice(a.indexOf(id), 1); else if (isLegend(id) && a.some(isLegend)) { toast('В отряде может быть только одна легенда'); return; } else if (a.length < (SQ && SQ.mode === 'journey' && SQ.i >= 3 ? 4 : 5)) a.push(id); else { toast(SQ && SQ.mode === 'journey' && SQ.i >= 3 ? 'Можно выбрать только четырёх героев' : 'В отряде уже 5 бойцов: уберите кого-нибудь'); return; } if(SQ?.mode!=='raid-training')persist(); return renderSquadSel(); }
   if (d.skup) {
     const [cid, k] = d.skup.split(':'), p = prog(cid), lv = p.sk[k] || 1;
     if (!p.stars || lv >= skMax(CH[cid], k)) return;
@@ -980,14 +979,26 @@ document.addEventListener('click', e => {
   if (d.lvl || d.lvl5) { const id = d.lvl || d.lvl5, p = prog(id); if (p.lvl < MAX_LVL && S.solari < LVL_COST(p.lvl)) { toast(`Не хватает соляриев`); return openInfo('sol'); } let n = d.lvl5 ? 5 : 1; while (n-- > 0 && p.lvl < MAX_LVL && S.solari >= LVL_COST(p.lvl)) { S.solari -= LVL_COST(p.lvl); p.lvl++; quest('lvl'); } persist(); render(); return openDetail(id); }
   if (d.star) { const p = prog(d.star), need = nextShards(p), st0 = p.stars, pw0 = unitPower(CH[d.star], p); if (need && p.shards < need) return openInfo('shard:' + d.star); setTimeout(() => { if (prog(d.star).stars > st0) celebQueue({ type: 'star', id: d.star, from: st0, to: prog(d.star).stars, pw0 }); }, 0); if (need && p.shards >= need && S.solari < STAR_COST(p.stars)) { toast(`Не хватает ${amt('sol', STAR_COST(p.stars) - S.solari)} соляриев`); return openInfo('sol'); } if (need && p.shards >= need && S.solari >= STAR_COST(p.stars)) { S.solari -= STAR_COST(p.stars); p.shards -= need; p.stars++; toast(`${CH[d.star].sn}: ${p.stars}★`); } persist(); if (infoKey) return refreshAll(); render(); return openDetail(d.star); }
   if (d.gear) { const p = prog(d.gear), c = GEAR_COST(p.gear); if (p.gear < MAX_GEAR && S.solari >= c.sol && S.plast >= c.pl) { S.solari -= c.sol; S.plast -= c.pl; p.gear++; } persist(); render(); return openDetail(d.gear); }
-  if (d.raidstart) { const T = RAID_TIERS[+d.raidstart]; S.raid = { tier: +d.raidstart, hp: T.hp, maxHp: T.hp, used: [], log: [] }; S.raidPick = []; persist(); render(); return; }
   if (d.pick) {
     const [kind, id] = d.pick.split(':'), box = kind === 'raid' ? S : S.jPicks, key = kind === 'raid' ? 'raidPick' : JK();
     const a = box[key]; if (a.includes(id)) box[key] = a.filter(x => x !== id); else if (a.length < 5) a.push(id); else return toast('В отряде уже пять бойцов');
     persist(); render(); return;
   }
   if (d.raidgo && S.raid) return openSquadSel('raid', S.raid.tier);
+  if(d.raidtrain!==undefined&&!S.raid&&raid2Open(S,Number(d.raidtrain)))return openSquadSel('raid-training',Number(d.raidtrain));
   if (false) { const R = S.raid; return launch({ mode: 'raid', scene: RAID_SCENES[R.tier], title: 'Шаи-Хулуд · ' + RAID_TIERS[R.tier].n.split(' · ')[0], squad: S.raidPick.slice(), boss: { tier: R.tier, hp: R.hp, maxHp: R.maxHp } }); }
+  if(d.raidend&&S.raid?.version===2){
+    if(BT?.B&&!BT.done)return;
+    const token=[S.raid.week,S.raid.slot,S.raid.tier,S.raid.hp,S.raid.used.length].join(':');
+    if(d.raidtoken!==token)return;
+    const settle=()=>settleRaid2()||{commit:false,value:'unavailable'};
+    let result;
+    if(loadSave.writer.state().gated){const tx=loadSave.writer.transact(settle);if(!tx.ok)return;result=tx.value;}
+    else{result=settleRaid2();if(!result)return;persist();}
+    render();
+    $('#overlay').innerHTML='<div class="result won raidres"><div class="box" role="dialog" aria-modal="true"><h3>Экспедиция завершена</h3><ul>'+raid2ReceiptLines(result.q)+'</ul><button class="btn go" data-close="1">Продолжить</button></div></div>';
+    return;
+  }
   if (d.raidend && S.raid) {
     if (t.dataset.confirm !== '1') { t.dataset.confirm = '1'; t.textContent = 'Точно закончить? Нажмите ещё раз'; return; }
     // B4-B3: source raid state, partial fraction, loot and raid deletion

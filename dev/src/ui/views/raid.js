@@ -2,8 +2,9 @@
 import '../overlays/squad-select.js'; // порядок исполнения
 import { unlockedIds } from '../../logic/progress.js';
 import { S } from '../../core/state.js';
-import { RAID_FRAGS } from '../../logic/gear.js';
-import { raidRareQuote, raidRareClaim, RAID_REWARD, RAID_SCENES } from '../../logic/economy.js';
+import { statInc } from '../../logic/stat-counters.js';
+import { RAID_FRAGS, raidFrags, grantFrags } from '../../logic/gear.js';
+import { raid2Claim, raid2Victory, raidRareQuote, raidRareClaim, RAID_REWARD, RAID_SCENES } from '../../logic/economy.js';
 import { RAID_TIERS } from '../../data/boss.js';
 import { CH } from '../../data/chars.js';
 import { amt, fmt } from '../../core/format.js';
@@ -52,4 +53,22 @@ function renderRaid() {
   $('#view').innerHTML = html;
 }
 
-export { raidPct, raidReward, renderRaid };
+// Caller owns the verified save transaction; receipt is presented only after commit.
+function settleRaid2() {
+  const R=S.raid;
+  if(R?.version!==2)return null;
+  const q=raid2Claim(S,R);
+  if(!q)return null;
+  const rf=raidFrags(R.tier,1,2,q.frag);
+  for(const [key,n] of Object.entries({teeth:q.teeth,solari:q.sol,plast:q.pl,cry:q.cry,folio:q.folio,seal:q.seal,wol:q.wol,[q.artifact]:q.artifactQty}))S[key]=(S[key]||0)+n;
+  grantFrags(rf);
+  const killed=R.hp===0, progress=(R.maxHp-R.hp)/R.maxHp;
+  if(killed){raid2Victory(S,R.tier);statInc('raidKills');if(R.tier>=4)S.unlocks.title.raid3=1;}
+  S.raid2History=[{week:R.week,slot:R.slot,tier:R.tier,damage:R.maxHp-R.hp,maxHp:R.maxHp,killed,rewards:{...q,ledger:undefined}},...(Array.isArray(S.raid2History)?S.raid2History:[])].slice(0,30);
+  S.raid=null;S.raidPick=[];
+  return {tier:R.tier,progress,killed,q,rf};
+}
+function raid2ReceiptLines(q) {
+  return ['teeth','sol','pl','cry','folio','seal','wol','frag'].filter(k=>q[k]>0).map(k=>'<li>+'+amt(k,q[k])+'</li>').join('')+(q.artifactQty?'<li>+'+amt(q.artifact,q.artifactQty)+'</li>':'');
+}
+export { raidPct, raidReward, renderRaid, settleRaid2, raid2ReceiptLines };

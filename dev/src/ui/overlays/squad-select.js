@@ -13,14 +13,14 @@ import { campSquad, enGet, nodePower, prog, reqFacOk, reqMissing, reqText, sideO
 import { BT, S, tickWater } from '../../core/state.js';
 import { loadSave, persist } from '../../core/save.js';
 import { TIER_COL } from '../../logic/gear.js';
-import { RAID_SCENES, ROMAN, enemyProg } from '../../logic/economy.js';
+import { RAID_SCENES, ROMAN, enemyProg, raid2Open } from '../../logic/economy.js';
 import { JK, JR, jFoes, jSelectedReady } from '../../data/journeys.js';
 import { CAMP_DEF, NODES, NODE_SCENES, nodeCost, nodeEn, nodeTitle } from '../../data/campaigns.js';
 import { ptRound } from '../portrait.js';
 import { assetUrl } from '../../assets/models.js';
 import { mountSquadArt, disposeSquadArt } from '../../render3d/scenes/hero.js';
 import { unitPower } from '../../logic/battle/stats.js';
-import { RAID_TIERS } from '../../data/boss.js';
+import { RAID_TIERS, RAID2_TIERS } from '../../data/boss.js';
 import { CH } from '../../data/chars.js';
 import { FACTIONS } from '../../data/fx.js';
 import { TRIALS, TRIAL_SQ, trialFoes, trialOk } from '../../logic/trials.js';
@@ -31,7 +31,7 @@ import { celebQueue } from './celebrate.js';
 
 // ===== squad select =====
 let SQ = null;
-function sqArr() { if (SQ.mode === 'conq') return cq().squad; if (SQ.mode === 'trial') { const T = TRIALS[Math.floor(SQ.i / 10)]; return (S.squadTr[T.id] ??= []); } return SQ.mode === 'camp' ? campSquad(SQ.i) : SQ.mode === 'journey' ? S.jPicks[JK()] : S.raidPick; }
+function sqArr() { if(SQ.mode==='raid-training')return SQ.trainingPick; if (SQ.mode === 'conq') return cq().squad; if (SQ.mode === 'trial') { const T = TRIALS[Math.floor(SQ.i / 10)]; return (S.squadTr[T.id] ??= []); } return SQ.mode === 'camp' ? campSquad(SQ.i) : SQ.mode === 'journey' ? S.jPicks[JK()] : S.raidPick; }
 function sqPool() {
   if (SQ.mode === 'conq') return unlockedIds().filter(id => cqSta(id) >= CQ_STA.min);
   if (SQ.mode === 'journey') return JR().req.filter(id => prog(id).stars);
@@ -48,7 +48,7 @@ function openSquadSel(mode, i) {
     receipt.style.setProperty('visibility','hidden','important');
     receipt.style.setProperty('pointer-events','none','important');
   }
-  disposeSquadArt(); SQ = { mode, i, f: 'all', fold: false, search: '' };
+  disposeSquadArt(); SQ = { mode, i, f: 'all', fold: false, search: '', trainingPick: [] };
   const a = sqArr(), pool = sqPool(), used = mode === 'raid' && S.raid ? new Set(S.raid.used) : new Set();
   for (let k = a.length - 1; k >= 0; k--) if (!pool.includes(a[k]) || used.has(a[k])) a.splice(k, 1);
   if (mode === 'journey' && i >= 3 && a.length > 4) a.length = 4;
@@ -60,7 +60,8 @@ function sqEnemy() {
   if (SQ.mode === 'trial') { const { T, t } = trialOfSQ(SQ.i), foes = trialFoes(T, t).map(p => [p.id, p]); return { title: `${T.short} · ур. ${ROMAN[t + 1]}`, scene: T.scene, foes, pw: foes.reduce((a, [id, p]) => a + unitPower(CH[id], p), 0), cost: 0, sideNote: T.req ? T.note : '' }; }
   if (SQ.mode === 'camp') { const n = NODES[SQ.i]; return { title: nodeTitle(SQ.i), scene: NODE_SCENES[SQ.i], foes: n.enemy.map(id => [id, enemyProg(id, n.lvl, n.m === 9)]), pw: nodePower(n), cost: nodeCost(SQ.i), en: nodeEn(SQ.i), sideNote: [CAMP_DEF[n.camp].side === 'all' ? '' : CAMP_DEF[n.camp].side === 'light' ? 'Только светлые герои' : 'Только тёмные герои', reqText(SQ.i)].filter(Boolean).join(' · ') }; }
   if (SQ.mode === 'journey') { const t = JR().tiers[SQ.i]; const foes = jFoes(JK(), SQ.i).map(p => [p.id, p]); return { title: `Легенда ${SQ.i + 1}. ${t.n}`, scene: JR().scenes[SQ.i], foes, pw: foes.reduce((s, [id, p]) => s + unitPower(CH[id], p), 0), cost: 0 }; }
-  const R = S.raid; return { title: `Шаи-Хулуд · ${RAID_TIERS[R.tier].n}`, scene: RAID_SCENES[R.tier], foes: [], pw: 0, cost: 0, raid: R };
+  if(SQ.mode==='raid-training'){const T=RAID2_TIERS[SQ.i];return {title:'Тренировка · '+T.n,scene:T.scene,foes:[],pw:0,cost:0,raid:{hp:T.hp,maxHp:T.hp},sideNote:'Без наград, опыта и расхода героев'};}
+  const R = S.raid, T=R.version===2?RAID2_TIERS[R.tier]:RAID_TIERS[R.tier];return {title:'Шаи-Хулуд · '+T.n,scene:T.scene||RAID_SCENES[R.tier],foes:[],pw:0,cost:0,raid:R};
 }
 function renderSquadSel() {
   if (!SQ) return;
@@ -92,7 +93,7 @@ function renderSquadSel() {
   const grid=root.querySelector('.rgrid'), search=root.querySelector('.search');grid.scrollTop=scroll;
   const filterSearch=()=>{const needle=(SQ.search||'').toLowerCase();for(const b of grid.querySelectorAll('[data-sqadd]'))b.parentElement.hidden=!(CH[b.dataset.sqadd].n.toLowerCase().includes(needle)||short(b.dataset.sqadd).toLowerCase().includes(needle));};
   search.addEventListener('input',()=>{if(!SQ)return;SQ.search=search.value;filterSearch();});filterSearch();
-  const removeSelected=id=>{if(!SQ||!root.isConnected)return;const k=sqArr().indexOf(id);if(k<0)return;sqArr().splice(k,1);persist();renderSquadSel();};
+  const removeSelected=id=>{if(!SQ||!root.isConnected)return;const k=sqArr().indexOf(id);if(k<0)return;sqArr().splice(k,1);if(SQ.mode!=='raid-training')persist();renderSquadSel();};
   const dlg=root.querySelector('dialog');
   root.addEventListener('keydown',e=>{if(e.key==='Escape'&&dlg.open){e.preventDefault();e.stopPropagation();dlg.close();}});
   const show=(title,body)=>{dlg.innerHTML=`<div class="dhead"><h2>${esc(title)}</h2><button data-sq-art-close="1" aria-label="Закрыть">×</button></div><div class="dbody">${body}</div><div class="dfoot"><button data-sq-art-close="1">Готово</button></div>`;dlg.showModal();};
@@ -139,7 +140,11 @@ function sqGo() {
   }
   if (mode === 'trial') { const { T, t } = trialOfSQ(i); return launch({ mode: 'trial', i, scene: T.scene, desert: !!T.desert, title: `${T.short} · ур. ${ROMAN[t + 1]}`, squad: a.slice(), enemy: trialFoes(T, t) }); }
   if (mode === 'journey') { if (!jSelectedReady(JK(), i, a)) return toast('Проверьте требования к героям пути'); const t = JR().tiers[i]; return launch({ mode: 'journey', scene: JR().scenes[i], i, title: `Легенда ${i + 1}. ${t.n}`, desert: t.desert, squad: a.slice(), scriptedMuaddib: i >= 3, enemy: jFoes(JK(), i) }); }
-  const R = S.raid; if (!R) return; return launch({ mode: 'raid', scene: RAID_SCENES[R.tier], title: 'Шаи-Хулуд · ' + RAID_TIERS[R.tier].n.split(' · ')[0], squad: a.slice(), boss: { tier: R.tier, hp: R.hp, maxHp: R.maxHp } });
+  if(a.length>5||new Set(a).size!==a.length||a.some(id=>!sqPool().includes(id)))return;
+  if(mode==='raid-training'){if(S.raid||!raid2Open(S,i))return;const T=RAID2_TIERS[i];return launch({mode:'raid',training:true,scene:T.scene,title:'Тренировка · '+T.n,squad:a.slice(),boss:{version:2,tier:i,hp:T.hp,maxHp:T.hp}});}
+  const R=S.raid;if(!R||R.tier!==i||a.some(id=>R.used.includes(id)))return;
+  const T=R.version===2?RAID2_TIERS[i]:RAID_TIERS[i];
+  return launch({mode:'raid',scene:T.scene||RAID_SCENES[i],title:'Шаи-Хулуд · '+T.n,squad:a.slice(),boss:{version:R.version,tier:i,hp:R.hp,maxHp:R.maxHp},raidWeek:R.week,raidSlot:R.slot});
 }
 // B4-B4a: UI-owned, read-only rule seam consumed by events.js.
 // Reuse the existing named import and established ESM edge; do not touch
