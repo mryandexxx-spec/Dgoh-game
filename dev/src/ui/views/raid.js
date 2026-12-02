@@ -65,7 +65,8 @@ function settleRaid2() {
   grantFrags(rf);
   const killed=R.hp===0, progress=(R.maxHp-R.hp)/R.maxHp;
   if(killed){raid2Victory(S,R.tier);statInc('raidKills');if(R.tier>=4)S.unlocks.title.raid3=1;}
-  S.raid2History=[{week:R.week,slot:R.slot,tier:R.tier,damage:R.maxHp-R.hp,maxHp:R.maxHp,killed,rewards:{...q,ledger:undefined}},...(Array.isArray(S.raid2History)?S.raid2History:[])].slice(0,30);
+  const {ledger,...rewards}=q;
+  S.raid2History=[{week:R.week,slot:R.slot,tier:R.tier,damage:R.maxHp-R.hp,maxHp:R.maxHp,killed,rewards},...(Array.isArray(S.raid2History)?S.raid2History:[])].slice(0,30);
   S.raid=null;S.raidPick=[];
   return {tier:R.tier,progress,killed,q,rf};
 }
