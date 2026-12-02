@@ -602,7 +602,7 @@ jobs:
           CI_SHARD_PLAN: ${{ needs.plan.outputs.focused_shards }}
           CI_SHARD_ID: ${{ matrix.shard }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: node tools/ci-focused.mjs
+        run: node tools/ci-focused-run-shard.mjs
       - name: Upload exact completed shard evidence
         uses: actions/upload-artifact@v4
         with:

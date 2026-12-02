@@ -144,3 +144,102 @@ assert.equal(atomicCommands(raid).length,84,'only two composite ART invocations 
 const raidShards=shardPlan(raid);
 assert.equal(raidShards.shards.flatMap(s=>commandsForShard(raid,raidShards,s.id)).length,84);
 console.log('RAID historical replay:',JSON.stringify(raidShards.shards.map(({id,estimate_seconds,indices})=>({id,estimate_seconds,commands:indices.length}))));
+
+// Older real diffs: report selector drift explicitly rather than assuming old
+// counts are still authoritative after the subsequent RAID changes.
+const histories=[
+  {
+    "name": "Ix",
+    "run": 46867509826,
+    "paths": [
+      "dev/CHANGES_STATUS.md",
+      "dev/assets/ui/ix/matrix.webp",
+      "dev/assets/ui/ix/null.webp",
+      "dev/assets/ui/ix/workshop.webp",
+      "dev/docs/MEMORY_IX_ECONOMY.md",
+      "dev/src/logic/find-core.js",
+      "dev/src/logic/recycler.js",
+      "dev/src/ui/events.js",
+      "dev/src/ui/memory-screen.js",
+      "dev/src/ui/overlays/info.js",
+      "dev/src/ui/recycler-screen.js",
+      "dev/tests/ci/arch02c-b6a-market-recycler-acceptance.mjs",
+      "dev/tests/ci/find-runtime-model.mjs",
+      "dev/tests/ci/shop-art/utility.mjs",
+      "dev/tests/smoke/memory-ix-dom.mjs",
+      "dev/version.json"
+    ],
+    "systems": [
+      "ci",
+      "progression",
+      "ui"
+    ],
+    "groups": [
+      "build",
+      "golden",
+      "pwa",
+      "ui"
+    ],
+    "originalCount": 23
+  },
+  {
+    "name": "Legend",
+    "run": 46657108552,
+    "paths": [
+      "dev/CHANGES_STATUS.md",
+      "dev/assets/ui/legend/baron_legend-showcase.jpg",
+      "dev/assets/ui/legend/muaddib-showcase.jpg",
+      "dev/src/data/baron-bh9-balance.js",
+      "dev/src/data/journeys.js",
+      "dev/src/logic/baron-bh9-event.js",
+      "dev/src/logic/baron-bh9-rewards.js",
+      "dev/src/logic/baron-legend-contract.js",
+      "dev/src/logic/journey-gates.js",
+      "dev/src/logic/rewards.js",
+      "dev/src/render3d/scenes/hero.js",
+      "dev/src/styles/battle-result-art.css",
+      "dev/src/styles/gfx-global-components.css",
+      "dev/src/styles/roster-art.css",
+      "dev/src/ui/battle/battle-ui.js",
+      "dev/src/ui/events.js",
+      "dev/src/ui/overlays/squad-select.js",
+      "dev/src/ui/views/baron-journey.js",
+      "dev/src/ui/views/legend.js",
+      "dev/src/ui/views/squad.js",
+      "dev/tests/baron-bh9-event.mjs",
+      "dev/tests/baron-legend-contract.mjs",
+      "dev/tests/baron-legend-progress.mjs",
+      "dev/tests/ci/battle-result-art-browser.mjs",
+      "dev/tests/ci/legend-rules-acceptance.mjs",
+      "dev/tests/ci/shop-art/expedition.mjs",
+      "dev/tools/ci-focused.mjs",
+      "dev/version.json"
+    ],
+    "systems": [
+      "ci",
+      "battle",
+      "conquest",
+      "progression",
+      "content",
+      "ui",
+      "render3d"
+    ],
+    "groups": [
+      "build",
+      "golden",
+      "pwa",
+      "ui",
+      "three-d",
+      "three-d-desktop"
+    ],
+    "originalCount": 54
+  }
+];
+for(const h of histories){
+  const p=focus(h.paths),proposal=shardPlan(p), atomic=atomicCommands(p);
+  assert.deepEqual(p.systems,h.systems);
+  assert.deepEqual(p.groups,h.groups);
+  assert.deepEqual(proposal.shards.flatMap(s=>commandsForShard(p,proposal,s.id)).map(JSON.stringify).sort(),atomic.map(JSON.stringify).sort());
+  console.log(h.name,'historical run',h.run,'original',h.originalCount,'current',commandsFor(p).length,
+    'atomic',atomic.length,'shards',proposal.shards.length);
+}

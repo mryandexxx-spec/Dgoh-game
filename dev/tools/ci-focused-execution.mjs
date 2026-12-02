@@ -37,6 +37,10 @@ export async function executeShard(plan,proposed,id,identity,execute) {
 export async function runCurrentShard(plan) {
   if(!/^(0|[1-9]\d*)$/.test(process.env.CI_SHARD_ID||''))throw Error('Missing/invalid shard id');
   const id=Number(process.env.CI_SHARD_ID),proposed=JSON.parse(process.env.CI_SHARD_PLAN||'null');
+  if(plan.art_event_proof!==undefined){
+    const event=JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
+    verifyEventPlan(plan,process.env.GITHUB_EVENT_NAME,event,process.env.GITHUB_SHA);
+  }
   const identity=executionIdentity(plan);
   const commands=commandsForShard(plan,proposed,id);
   console.log('Focused shard',id,'of',proposed.shards.length,commands.length,'atomic commands');

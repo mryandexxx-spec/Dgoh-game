@@ -112,7 +112,7 @@ const fastTriggers=fast.split('\npermissions:')[0];
 assert.match(fastTriggers,/on:\n  workflow_dispatch:/);
 assert.doesNotMatch(fastTriggers,/pull_request:/);
 assert.match(workflow,/full_regression:/);
-assert.match(workflow,/node tools\/ci-focused\.mjs/);
+assert.match(workflow,/node tools\/ci-focused-run-shard\.mjs/);
 assert.match(workflow,/scope == 'ui-copy' \|\| \(needs.plan.outputs.scope == 'focused' && \(fromJSON\(needs.plan.outputs.decision\).test_only_no_runtime != true/);
 assert.match(workflow,/scope == 'full' \|\| \(fromJSON\(needs.plan.outputs.decision\).test_only_no_runtime != true && \(contains\(needs.plan.outputs.decision, '"storage"'\)/);
 assert.match(workflow,/node tests\/smoke\/sw\.mjs \.\. dist\/pwa/);
@@ -127,9 +127,9 @@ assert.ok(legacyHeavy.length>=65,'all legacy heavy build suites must be disabled
 const goldenJob=workflow.split('\n  golden:\n')[1].split('\n  focused-shards:\n')[0];
 const focusedJob=workflow.split('\n  focused-shards:\n')[1].split('\n  pwa:\n')[0];
 const scopedStep=focusedJob.split(/\n      - /).find(x=>x.includes('name: CI-OPT-03 scoped compiled smoke + affected subsystem acceptance'));
-assert.ok(!build.includes('node tools/ci-focused.mjs'),'build must not serialize selected browser acceptance');
-assert.ok(focusedJob.includes('node tools/ci-artifact.mjs verify')&&focusedJob.indexOf('node tools/ci-artifact.mjs verify')<focusedJob.indexOf('node tools/ci-focused.mjs'),'acceptance must use verified immutable build');
-assert.ok(!goldenJob.includes('node tools/ci-focused.mjs'),'golden saves must not serialize focused shards');
+assert.ok(!build.includes('node tools/ci-focused-run-shard.mjs'),'build must not serialize selected browser acceptance');
+assert.ok(focusedJob.includes('node tools/ci-artifact.mjs verify')&&focusedJob.indexOf('node tools/ci-artifact.mjs verify')<focusedJob.indexOf('node tools/ci-focused-run-shard.mjs'),'acceptance must use verified immutable build');
+assert.ok(!goldenJob.includes('node tools/ci-focused-run-shard.mjs'),'golden saves must not serialize focused shards');
 assert.ok(focusedJob.includes('Upload SHOP runtime visual evidence')&&focusedJob.includes('Upload SQUAD runtime visual evidence'),'preserve visual evidence outside production artifact');
 assert.ok(scopedStep,'focused smoke must exist');
 assert.match(focusedJob,/scope == 'focused' && needs\.plan\.outputs\.mode != 'reuse'/,

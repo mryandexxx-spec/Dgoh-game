@@ -1,6 +1,7 @@
 // Published only AFTER the required gate and exact-build staging rehearsal.
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { checkGate } from './ci-gate.mjs';
 import { SCHEMA, inputs } from './ci-inputs.mjs';
 const needs=JSON.parse(process.env.RESULTS),plan=checkGate(needs);
@@ -21,6 +22,9 @@ if(plan.scope==='focused'&&plan.mode!=='reuse'){
   if(focusedShards.schema!==1||focusedShards.identity?.fingerprint!==key.fingerprint||
      focusedShards.identity?.source_sha!==process.env.GITHUB_SHA||focusedShards.identity?.run_id!==run||
      focusedShards.identity?.attempt!==Number(process.env.GITHUB_RUN_ATTEMPT)||
+     focusedShards.identity?.manifest_digest!==createHash('sha256').update(fs.readFileSync('dev/dist/ci-manifest.json')).digest('hex')||
+     !Number.isSafeInteger(focusedShards.shards)||focusedShards.shards<1||focusedShards.shards>10||
+     !Number.isSafeInteger(focusedShards.commands)||focusedShards.commands<focusedShards.shards||
      !/^[a-f0-9]{64}$/.test(focusedShards.command_digest||''))throw Error('Missing/stale verified focused matrix');
 }
 const receipt={schema:SCHEMA,repository:repo,event:process.env.GITHUB_EVENT_NAME,run_id:run,attempt:Number(process.env.GITHUB_RUN_ATTEMPT),source_sha:process.env.GITHUB_SHA,head_sha:event.pull_request?.head?.sha||process.env.GITHUB_SHA,pr_number:event.pull_request?.number||null,...key,coverage:plan.coverage,plan,build_artifact_id:build.id,build_digest:build.digest,build_origin:manifest.provenance,...(focusedShards?{focused_shards:focusedShards}:{})};
