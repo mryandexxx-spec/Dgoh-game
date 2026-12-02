@@ -211,6 +211,22 @@ for(const [id,kind] of [['T12','QuotaExceededError'],['T13','SecurityError']]){
  assert.equal(h.g.store.has(BACKUP),false);
  pass('T16c','drift acknowledgement cannot bypass active battle refusal');
 }
+// T16d: an incomplete session denies the preview as well as confirmation.
+{
+  const h=init(),old=current(h),before=S(h);
+  h.g.run('set_BT({done:false})');
+  preview(h,changed(h));confirm(h);
+  unchanged(h,old,before);assert.equal(h.g.store.has(BACKUP),false);
+  pass('T16d','unfinished battle marker blocks both import stages');
+}
+// T16e: saved battle preferences after leaveBattle are not a live session.
+{
+  const h=init(),candidate=changed(h);
+  h.g.run('set_BT({autoPref:true,speedPref:2})');
+  preview(h,candidate);confirm(h);
+  assert.equal(JSON.parse(current(h)).solari,candidate.solari);
+  pass('T16e','idle preferences do not prevent an explicit safe import');
+}
 // T17: double confirmation cannot replay previous import.
 {
  const h=init(),old=current(h);
@@ -253,6 +269,6 @@ for(const [id,kind] of [['T12','QuotaExceededError'],['T13','SecurityError']]){
  pass('T20','idempotent re-import retains prior verified backup');
 }
 assert.equal(new Set(results).size,results.length);
-assert.equal(results.length,22);
+assert.equal(results.length,24);
 console.log('ARCH-02C-B2: '+results.length+' SAFE import/export cases on '+html+
  '; confirms byte-readback but NOT fsync, origin retention or cross-tab CAS.');
