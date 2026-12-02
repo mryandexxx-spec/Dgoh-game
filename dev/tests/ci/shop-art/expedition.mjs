@@ -103,7 +103,7 @@ export default async function expedition({page,width,height,shots,run,click,scro
     };
     await click('[data-raidtier="5"]');
     assert.equal(await page.$eval('[data-raidstart="5"]',e=>e.disabled),false);
-    assert.equal(await page.$eval('.r2-loot .r2-item',els=>els.length),9,'all nine live reward cells');
+    assert.equal(await page.evaluate(()=>document.querySelectorAll('.r2-loot .r2-item').length),9,'all nine live reward cells');
     assert.ok(await page.evaluate(async()=>{const imgs=[...document.querySelectorAll('.raid-art img')];await Promise.all(imgs.map(img=>img.decode()));return imgs.every(img=>img.naturalWidth>0)}),'R5 original assets decode');
     await raidFrame('home','.raid-art');
     const beforePreview=await run('JSON.stringify(S)');
