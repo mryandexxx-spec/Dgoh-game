@@ -7,7 +7,7 @@ const DAILY = [
   { k: 'camp', n: 'Провести 8 боёв кампании (симуляции считаются)', need: 8, rw: [['folio', 3], ['sol', 3000]], go: 'camp' },
   { k: 'chron', n: 'Провести 3 боя в Хрониках Дюны (симуляции считаются)', need: 3, rw: [['rid', 20], ['cry', 20]], go: 'chron' },
   { k: 'shop', n: '3 покупки или 5 боёв кампании', need: 3, alt: { k: 'camp', need: 5 }, rw: [['pl', 5], ['cry', 20]], go: 'shop' },
-  { k: 'raid', n: 'Атаковать Шаи-Хулуда', need: 1, rw: [['teeth', 60]], go: 'raid' },
+  { k: 'raid', n: 'Атаковать Шаи-Хулуда или провести 5 боёв кампании', need: 1, alt: { k: 'camp', need: 5 }, rw: [['teeth', 60]], go: 'raid' },
   { k: 'ult', n: 'Применить мощное умение 3 раза', need: 3, rw: [['folio', 2]], go: 'camp' },
   { k: 'skill', n: 'Повысить умение героя', need: 1, rw: [['sol', 1500]], go: 'squad' },
   { k: 'craft', n: 'Собрать предмет или провести 10 боёв', need: 1, alt: { k: 'camp', need: 10 }, rw: [['pl', 3]], go: 'squad' },

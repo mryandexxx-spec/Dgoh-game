@@ -33,6 +33,7 @@ function bossTurn(B, u) {
   u.bossTurns++;
   let m = 1 + .2 * u.bossTurns + (p.ph === 4 ? .1 * u.bossTurns : 0);
   if (u.frenzy) { m *= 1.5; u.frenzy = 0; }
+  if(p.ph===4&&B.raidRules)m*=B.raidRules.rage;
   log(B, `${u.def.sn}: «${MOVES[p.move]}»`, 'actB');
   const team = () => living(B, 'A');
   if (p.move === 'bite' && p.target) {
