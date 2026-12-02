@@ -52,7 +52,7 @@ try {
     assert.ok(box.x>=-2 && box.right<=width+2 && box.y>=-2 && box.bottom<=height+2,width+': recycler viewport '+JSON.stringify(box));
     assert.ok(await page.$('[data-ixkind="ix_plate"]'),width+': categories');
     const initialPlate = await page.evaluate(() => (0,eval)('S.ix_plate'));
-    await page.screenshot({path:'dist/ix-' + width + '.png'});
+    await page.screenshot({path:'dist/e3-ix-' + width + '.png'});
     // Touch-driven iPhone viewport: make the intended target visible and
     // verify its actual hit-test before a trusted touchscreen gesture.
     const target=await page.evaluate(()=>{
@@ -69,7 +69,7 @@ try {
     await page.waitForSelector('#ixr-qty',{timeout:10000});
     await page.$eval('#ixr-qty',el=>{el.value='10';el.dispatchEvent(new Event('input',{bubbles:true}));});
     assert.equal(await page.$eval('#ixr-qtotal',el=>el.textContent),'+1');
-    await page.screenshot({path:'dist/ix-quantity-' + width + '.png'});
+    await page.screenshot({path:'dist/e3-ix-quantity-' + width + '.png'});
     await page.click('[data-ixfind="mask2"]');
     await page.waitForSelector('.find-r6');
     assert.equal(await page.evaluate(()=>(0,eval)('infoKey')),'gefrag:mask2');
@@ -80,13 +80,16 @@ try {
     assert.ok(await page.$('[data-ixconfirm]'),width+': quote');
     await page.click('[data-ixconfirm]');
     assert.ok(await page.$('[data-ixdo]'),width+': confirmation');
-    await page.screenshot({path:'dist/ix-confirm-' + width + '.png'});
+    await page.screenshot({path:'dist/e3-ix-confirm-' + width + '.png'});
     await page.click('[data-ixdo]');
     const after=await page.evaluate(()=>(0,eval)('([S.ix_plate,S.scrapCarry.ix_plate,S.inv.mask2])'));
     assert.deepEqual(JSON.parse(JSON.stringify(after)),[initialPlate+1,11,90],width+': conversion and carry');
-    await page.screenshot({path:'dist/ix-receipt-' + width + '.png'});
-    await page.click('[data-ixrules]');
-    assert.ok(await page.$('#ixr-parts'),width+': reserve policy');
+    await page.screenshot({path:'dist/e3-ix-receipt-' + width + '.png'});
+    // Exercise immediate post-receipt input; no artificial delay or DOM click.
+    const rulesHit=await page.$eval('[data-ixrules]',el=>{const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,hit=document.elementFromPoint(x,y);return {x,y,reachable:el.contains(hit),hit:hit?.outerHTML?.slice(0,160)}});
+    assert.ok(rulesHit.reachable,width+': receipt must not intercept protection '+JSON.stringify(rulesHit));
+    await page.touchscreen.tap(rulesHit.x,rulesHit.y);
+    await page.waitForSelector('#ixr-parts',{visible:true,timeout:5000});
     await page.click('[data-ixcancel]');
     const longTarget=await page.$eval('.ixr-tile[data-ixselect="mask2"]',el=>{el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};});
     const client=await page.createCDPSession();
