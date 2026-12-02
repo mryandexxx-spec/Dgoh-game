@@ -15,7 +15,7 @@ export function acceptReceipt(receipt, run, self, repo, pr, artifacts) {
   const build=artifacts.find(a=>a.name==='dune-validated-build'&&!a.expired);
   const proof=artifacts.find(a=>a.name==='dune-validation-receipt'&&!a.expired);
   if (!build || !proof || receipt.build_artifact_id!==build.id || receipt.build_digest!==build.digest || !/^sha256:[a-f0-9]{64}$/.test(build.digest||'')) throw Error('Expired/mismatched artifact');
-  return { run_id:run.id, fingerprint:receipt.fingerprint, behavior:receipt.behavior, coverage:receipt.coverage, artifact_id:build.id, artifact_digest:build.digest, source_sha:receipt.source_sha, scope_key:proofScopeKey(receipt.plan.scope,receipt.plan.paths,receipt.plan.art_event_proof) };
+  return { run_id:run.id, fingerprint:receipt.fingerprint, behavior:receipt.behavior, coverage:receipt.coverage, artifact_id:build.id, artifact_digest:build.digest, source_sha:receipt.source_sha, scope_key:proofScopeKey(receipt.plan.scope,receipt.plan.paths,receipt.plan.art_event_proof,receipt.plan.scoped_css_proof) };
 }
 export async function findProof({ eventName,event,head,repo,runId,token,fingerprint,behavior,required,requiredScopeKey,api,download }) {
   if (!token || !repo || !runId || !['pull_request','push'].includes(eventName)) return null;
@@ -94,7 +94,8 @@ export function acceptMainPushReceipt(receipt, run, self, repo, head, artifacts)
     artifact_id: build.id, artifact_digest: build.digest,
     source_sha: head, scope: plan.scope, paths: [...plan.paths],
     ...(plan.art_event_proof===undefined?{}:{art_event_proof:plan.art_event_proof}),
-    scope_key:proofScopeKey(plan.scope,plan.paths,plan.art_event_proof),
+    ...(plan.scoped_css_proof===undefined?{}:{scoped_css_proof:plan.scoped_css_proof}),
+    scope_key:proofScopeKey(plan.scope,plan.paths,plan.art_event_proof,plan.scoped_css_proof),
   };
 }
 

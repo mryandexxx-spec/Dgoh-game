@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { classify, validatePlan, systemsForPaths, RELEASE, directTestOnly, testOnlyNoRuntime, proofScopeKey } from './ci-policy.mjs';
 import { inputs, changedPaths, campaignRegistryOnly, git } from './ci-inputs.mjs';
 import { proveEventSelection } from './ci-event-proof.mjs';
+import { proveScopedCss } from './ci-scoped-css-proof.mjs';
 import { copyCandidate, verifyUiCopy } from './ci-ui-copy.mjs';
 import { findProof, findMainPushProof } from './ci-proof.mjs';
 import { shardPlan } from './ci-focused-shards.mjs';
@@ -28,6 +29,7 @@ export async function planForEvent(eventName,event,head,cwd=process.cwd(),{looku
           paths: [...proof.paths],
           ...(proof.scope === 'focused' ? { systems: systemsForPaths(proof.paths), direct_test_only: directTestOnly(proof.paths), test_only_no_runtime: testOnlyNoRuntime(proof.paths) } : {}),
           ...(proof.art_event_proof===undefined?{}:{art_event_proof:proof.art_event_proof}),
+          ...(proof.scoped_css_proof===undefined?{}:{scoped_css_proof:proof.scoped_css_proof}),
           groups: ['build'],
           coverage: [...proof.coverage], proof,
           reason: 'Manual release: exact current-main certified push #' + proof.run_id,
@@ -60,13 +62,15 @@ export async function planForEvent(eventName,event,head,cwd=process.cwd(),{looku
       if(plan.scope==='focused'){
         const artEventProof=proveEventSelection(base,head,cwd);
         if(artEventProof)plan.art_event_proof=artEventProof;
+        const scopedCssProof=proveScopedCss(base,head,cwd);
+        if(scopedCssProof)plan=classify(paths,{campaignRegistry,verifiedUiCopy,focused:true,scopedCssProof});
       }
     } catch (error) {throw Error('Cannot safely classify CI diff (no automatic full fallback): '+error.message);}
   }
   plan={...plan,...key};
   if(plan.mode==='docs'||!['pull_request','push'].includes(eventName))return validatePlan(plan);
   let proof;
-  try { proof=await lookup({eventName,event,head,repo:env.GITHUB_REPOSITORY,runId:env.GITHUB_RUN_ID,token:env.GITHUB_TOKEN,...key,required:plan.groups,requiredScopeKey:proofScopeKey(plan.scope,plan.paths,plan.art_event_proof)}); }
+  try { proof=await lookup({eventName,event,head,repo:env.GITHUB_REPOSITORY,runId:env.GITHUB_RUN_ID,token:env.GITHUB_TOKEN,...key,required:plan.groups,requiredScopeKey:proofScopeKey(plan.scope,plan.paths,plan.art_event_proof,plan.scoped_css_proof)}); }
   catch {plan.reason+='; proof unavailable, running selected checks';}
   // A test-only receipt must never authorize a version-only rebuild without
   // the release baseline. The scope key also distinguishes both routes.

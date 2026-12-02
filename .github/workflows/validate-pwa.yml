@@ -68,6 +68,7 @@ jobs:
           node dev/tests/ci/selection.mjs
           node dev/tests/ci/focused.mjs
           node dev/tests/ci/focused-shards.mjs
+          node dev/tests/ci/focused-impact.mjs
           node dev/tests/ci/proof.mjs
           node dev/tests/ci/resource-growth.mjs
       - name: Determine scope from the actual git diff
