@@ -863,9 +863,9 @@ function finishLive() {
   else if(cfg.mode==='raid'&&cfg.training){
     const boss=B.units.find(x=>x.def.boss),damage=B.bossStartHp-Math.max(0,boss.hp);
     raidXP=0;html='<h3>Тренировка завершена</h3><ul><li>Урон: '+fmt(damage)+'</li><li>Награды не начисляются. Герои доступны.</li></ul>';btns='<button class="btn go" data-leave="1">К рейду</button>';
-  } else if(cfg.mode==='raid'&&S.raid?.version===2){
+  } else if(cfg.mode==='raid'&&cfg.boss?.version===2){
     const R=S.raid,boss=B.units.find(x=>x.def.boss);
-    if(cfg.raidWeek!==R.week||cfg.raidSlot!==R.slot||cfg.boss?.tier!==R.tier||B.bossStartHp!==R.hp||cfg.squad.some(id=>R.used.includes(id)))return false;
+    if(R?.version!==2||cfg.raidWeek!==R.week||cfg.raidSlot!==R.slot||cfg.boss?.tier!==R.tier||B.bossStartHp!==R.hp||cfg.squad.some(id=>R.used.includes(id)))return false;
     const damage=Math.min(R.hp,Math.max(0,Math.floor(B.bossStartHp-Math.max(0,boss.hp))));
     R.hp-=damage;R.used.push(...cfg.squad);R.log.unshift({squad:cfg.squad.slice(),dmg:damage});
     raidXP=Math.min(30,90-R.xp);R.xp+=raidXP;
@@ -961,7 +961,7 @@ function finishLive() {
   el.innerHTML = `<div class="box" role="dialog" aria-modal="true"><div class="mousewrap">${MOUSE_SVG(!won)}</div>${html}<div class="acts" style="justify-content:center">${btns}</div></div>`;
   // A rendering fault must not turn a verified payout into a failed settlement.
   if(el.nodeType===1) {
-    try { if(raidResult?.receipt){el.className='r2-overlay';el.innerHTML=raid2ReceiptMarkup(raidResult.receipt,'leave');}else battleResultArt(el,html,btns,cfg,won,xpG,raidResult,legendUnlock); }
+    try { if(raidResult?.receipt){el.className='r2-overlay';el.innerHTML=raid2ReceiptMarkup(raidResult.receipt,'leave');}else if(!cfg.training)battleResultArt(el,html,btns,cfg,won,xpG,raidResult,legendUnlock); }
     catch(e) { clearTimeout(el.brTimer);stopBattleResultAudio();el.className='result '+(won?'won':'lost');el.removeAttribute('data-phase');el.removeAttribute('data-tone');el.innerHTML=`<div class="box" role="dialog" aria-modal="true"><div class="mousewrap">${MOUSE_SVG(!won)}</div>${html}<div class="acts" style="justify-content:center">${btns}</div></div>`;errLog('battle-result-art',e); }
   }
   const bt = $('#battle'); bt.classList.add('fin');   // фаза 7, шаг 7: пауза бесконечных анимаций под результатом (#battle пересоздаётся в launch)

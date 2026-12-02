@@ -98,7 +98,7 @@ function raid2ViewAction(d){
 }
 function raid2ReceiptMarkup(result,leave='close'){
  const {q,progress,killed,tier}=result;
- return '<section class="r2-result"><header><span>РАЗВЕДКА · ЯРУС '+raidRoman[tier]+'</span><h2>'+(killed?'Червь повержен':'Экспедиция завершена')+'</h2></header><div class="r2-victory-layout"><div class="r2-victory-stage"><strong>'+Math.floor(progress*100)+'%</strong><span>Урон Шаи-Хулуду</span>'+raidChest(raidChestIndex(progress),'r2-large-chest')+'<small>Награда начислена</small></div>'+raidLoot(q,true)+'</div><footer><button class="r2-go" data-'+leave+'="1">Продолжить</button></footer></section>';
+ return '<section class="r2-result"><header><span>'+(killed?'ПОБЕДА':'ЭКСПЕДИЦИЯ')+' · ЯРУС '+raidRoman[tier]+'</span><h2>'+(killed?'Червь повержен':'Экспедиция завершена')+'</h2></header><div class="r2-victory-layout"><div class="r2-victory-stage"><strong>'+Math.floor(progress*100)+'%</strong><span>Урон Шаи-Хулуду</span>'+raidChest(raidChestIndex(progress),'r2-large-chest')+'<small>Награда начислена</small></div>'+raidLoot(q,true)+'</div><footer><button class="r2-go" data-'+leave+'="1">Продолжить</button></footer></section>';
 }
 function renderRaid(){
  if(S.raid&&S.raid.version!==2)return renderLegacyRaid();

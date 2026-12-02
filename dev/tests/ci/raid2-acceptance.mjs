@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { loadGame } from '../lib/load.mjs';
 const g=loadGame(process.argv[2]||'dist/pwa/index.html',{seed:205});
 const run=s=>g.run(s),json=s=>JSON.parse(run('JSON.stringify('+s+')'));
-run('set_S(metaFill(newSave()))');
+run('set_S(newSave());metaFill(S)');
 assert.deepEqual(json('RAID2_TIERS.map(t=>t.hp)'),[150000,260000,450000,800000,1800000,3200000]);
 assert.deepEqual(json('RAID2_TIERS.map(t=>t.actions)'),[170,150,130,115,105,100]);
 assert.deepEqual(json('raid2Kills({raidKills:[true,true,true]})'),[true,true,true,true,true,false]);
@@ -48,4 +48,8 @@ assert.equal(run("shopLeft(findShopItem('sietch:sh:paul'))"),0);
 assert.equal(run("shopLeft(findShopItem('sietch:sol'))"),1);
 assert.equal(run("shopLeft(findShopItem('sietch:pl'))"),-1);
 assert.equal(run("DAILY.find(q=>q.k==='raid').alt.need"),5);
+// Actual combat window and capped bleed use V2 rules, legacy boss remains unchanged.
+const combat=json(`(()=>{const B=createBattle([{id:'leto',...prog('leto')}],[],{boss:{version:2,tier:5,hp:3200000,maxHp:3200000},seed:123});const boss=B.units.find(u=>u.def.boss);return {rules:B.raidRules,health:boss.hp}})()`);
+assert.equal(combat.health,3200000);assert.equal(combat.rules.actions,100);
+assert.equal(run('raid2Budget(S,'+(wk-14)+').blocked'),true);
 console.log('RAID2 PASS: six tiers, legacy unlocks, exact partial/full receipt, single payout, weekly limits and Sietch');

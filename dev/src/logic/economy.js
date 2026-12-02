@@ -21,13 +21,15 @@ const RAID2_REWARD = Object.freeze([
  [3200,75000,240,36,45,44,5,2,'tleilax_matrix',4,[11,12,13]],
 ].map(([teeth,sol,cry,pl,folio,frag,sealK,wolK,artifact,artifactQty,tiers])=>Object.freeze({teeth,sol,cry,pl,folio,frag,sealK,wolK,artifact,artifactQty,tiers:Object.freeze(tiers)})));
 const RAID2_LIMIT = 3;
+function raid2RareValid(r){return r==null||(Number.isSafeInteger(r.wk)&&Number.isInteger(r.seal)&&r.seal>=0&&r.seal<=5&&Number.isInteger(r.wol)&&r.wol>=0&&r.wol<=2);}
 function raid2LedgerValid(save){
  const a=save.raid2Week,k=save.raid2Kills,r=save.raidRare,R=save.raid;
  if(a!=null&&(!Number.isSafeInteger(a.wk)||!Number.isInteger(a.started)||a.started<0||a.started>RAID2_LIMIT))return false;
  if(k!=null&&(!Array.isArray(k)||k.length!==6||!k.every(v=>typeof v==='boolean')))return false;
- if(r!=null&&(!Number.isSafeInteger(r.wk)||!Number.isInteger(r.seal)||r.seal<0||r.seal>5||!Number.isInteger(r.wol)||r.wol<0||r.wol>2))return false;
+ if(save.raid2History!=null&&(!Array.isArray(save.raid2History)||save.raid2History.length>30||!save.raid2History.every(h=>h&&Number.isInteger(h.tier)&&!!RAID2_TIERS[h.tier]&&Number.isSafeInteger(h.damage)&&h.damage>=0&&h.damage<=RAID2_TIERS[h.tier].hp)))return false;
+ if(R?.version===2&&!raid2RareValid(r))return false;
  if(R?.version===2){const T=RAID2_TIERS[R.tier];
-  if(!T||R.maxHp!==T.hp||!Number.isSafeInteger(R.hp)||R.hp<0||R.hp>R.maxHp||!a||R.week!==a.wk||a.started<1||!Number.isInteger(R.slot)||R.slot!==a.started||!Array.isArray(R.used)||new Set(R.used).size!==R.used.length||!R.used.every(id=>typeof id==='string')||!Array.isArray(R.log)||!Number.isInteger(R.xp)||R.xp<0||R.xp>90||R.xp%30!==0)return false;
+  if(!T||R.maxHp!==T.hp||!Number.isSafeInteger(R.hp)||R.hp<0||R.hp>R.maxHp||!a||R.week!==a.wk||a.started<1||!Number.isInteger(R.slot)||R.slot!==a.started||!Array.isArray(R.used)||new Set(R.used).size!==R.used.length||!R.used.every(id=>typeof id==='string')||!Array.isArray(R.log)||!R.log.every(l=>l&&Array.isArray(l.squad)&&l.squad.every(id=>typeof id==='string')&&Number.isSafeInteger(l.dmg)&&l.dmg>=0)||!Number.isInteger(R.xp)||R.xp<0||R.xp>90||R.xp%30!==0)return false;
  }
  return true;
 }
@@ -38,7 +40,7 @@ function raid2Kills(save){
 }
 function raid2Open(save,tier){return Number.isInteger(tier)&&!!RAID2_TIERS[tier]&&(tier===0||raid2Kills(save)[tier-1]);}
 function raid2Budget(save,week=raidRareWeek()){
- if(!raid2LedgerValid(save)||!Number.isSafeInteger(week))return {week,left:0,blocked:true};
+ if(!raid2LedgerValid(save)||!raid2RareValid(save.raidRare)||!Number.isSafeInteger(week))return {week,left:0,blocked:true};
  const old=save.raid2Week,high=Math.max(old?.wk??week,save.raidRare?.wk??week);
  if(week<high)return {week,left:0,blocked:true};
  const started=old?.wk===week?old.started:0;
@@ -59,7 +61,7 @@ function raid2Quote(save,tier,damage,maxHp,week=raidRareWeek()){
  const r=RAID2_REWARD[tier];
  if(!r||!Number.isSafeInteger(damage)||!Number.isSafeInteger(maxHp)||maxHp<=0||damage<0||damage>maxHp||!Number.isSafeInteger(week))return null;
  const killed=damage===maxHp,scale=v=>killed?v:Math.floor(v*4*damage/(5*maxHp));
- const old=save.raidRare,blocked=old?.wk>week||!raid2LedgerValid(save);
+ const old=save.raidRare,blocked=old?.wk>week||!raid2LedgerValid(save)||!raid2RareValid(old);
  const current=old?.wk===week?old:{wk:week,seal:0,wol:0};
  const seal=blocked?0:Math.max(0,(killed?r.sealK:Math.floor(r.sealK*3*damage/(5*maxHp)))-current.seal);
  const wol=blocked?0:Math.max(0,(killed?r.wolK:0)-current.wol);
@@ -74,7 +76,7 @@ function raid2Claim(save,R){
 // Compatibility: store separate V2 flags; mirror legacy achievement indices.
 function raid2Victory(save,tier){
  const k=raid2Kills(save);k[tier]=true;save.raid2Kills=k;
- if([0,2,4].includes(tier))save.raidKills[tier/2]=true;
+ if([0,2,4].includes(tier)&&!save.raidKills[tier/2])save.raidKills[tier/2]=true;
 }
 const REFILL_AMT = 120, REFILL_MAX = 15, CRY_WIN = 2, CRY_3STAR = 25, CRY_JOURNEY = 50;
 const refillPrice = n => 50 * 2 ** Math.floor(n / 3);   // x2 after every 3rd refill, resets daily

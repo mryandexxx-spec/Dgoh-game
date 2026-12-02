@@ -50,7 +50,7 @@ const domains=Object.freeze({
   'dev/src/ui/views/camp.js','dev/src/ui/views/campaign20.js','dev/src/ui/views/raid.js',
   'dev/src/ui/views/legend.js','dev/src/ui/views/baron-journey.js','dev/src/ui/views/story-events.js',
   'dev/src/ui/views/conq.js','dev/src/styles/campaign20.css','dev/src/styles/campaigns.css',
-  'dev/src/styles/conquest-r11.css','dev/src/styles/conquest.css','dev/src/styles/map.css',
+  'dev/src/styles/conquest-r11.css','dev/src/styles/conquest.css','dev/src/styles/map.css','dev/src/styles/raid-art.css',
   'dev/src/data/campaigns.js','dev/src/data/campaign-map-presets.js','dev/src/data/journeys.js',
   'dev/src/logic/campaign-gates.js','dev/src/logic/campaign-map.js','dev/src/logic/conquest.js',
   'dev/src/data/conquest-data.js','dev/src/logic/rewards.js','dev/src/logic/journey-gates.js',
@@ -86,7 +86,7 @@ export function artCasesForPaths(paths) {
   }
   for(const id of ART_CASES)if(domains[id].includes(p))selected.add(id);
   if(p.startsWith('dev/src/logic/battle/'))selected.add('combat');
-  if(p.startsWith('dev/src/render3d/scenes/campaign-'))selected.add('expedition');
+  if(p.startsWith('dev/src/render3d/scenes/campaign-')||p.startsWith('dev/assets/ui/raid/'))selected.add('expedition');
  }
  return ART_CASES.filter(id=>selected.has(id));
 }

@@ -95,8 +95,41 @@ export default async function expedition({page,width,height,shots,run,click,scro
     assert.equal(await run('JSON.stringify(S.cleared)'),beforeCampaign,'campaign navigation must not mutate progress');
     await click('.c20-head [data-v="lobby"]');
     await run("set_view('raid');render()");
-    assert.notEqual(await page.$eval('header.top',e=>getComputedStyle(e).display),'none','campaign shell isolation must release on exit');
-    await expeditionShot('raid','#view[data-gfx-view="raid"]');
+    assert.equal(await page.$eval('header.top',e=>getComputedStyle(e).display),'none','raid has its own full viewport header');
+    assert.equal(await page.$('.c20-home'),null,'campaign shell released on exit');
+    const raidFrame=async(label,selector)=>{
+      await expeditionShot('raid-'+label,selector);
+      if(locationFormat==='index.html'&&['home','active','result'].includes(label))console.log('RAID_FRAME '+width+' '+label+' '+await page.screenshot({type:'jpeg',quality:62,encoding:'base64'}));
+    };
+    await click('[data-raidtier="5"]');
+    assert.equal(await page.$eval('[data-raidstart="5"]',e=>e.disabled),false);
+    assert.equal(await page.$eval('.r2-loot .r2-item',els=>els.length),9);
+    assert.ok(await page.evaluate(async()=>{const imgs=[...document.querySelectorAll('.raid-art img')];await Promise.all(imgs.map(img=>img.decode()));return imgs.every(img=>img.naturalWidth>0)}),'R5 original assets decode');
+    await raidFrame('home','.raid-art');
+    const beforePreview=await run('JSON.stringify(S)');
+    await click('[data-raidpreview="75"]');
+    assert.equal(await run('JSON.stringify(S)'),beforePreview,'forecast is read only');
+    await click('[data-raidcurrent="1"]');
+    await click('[data-raidmodal="rules"]');
+    await raidFrame('rules','.r2-dialog');
+    await click('.r2-dialog [data-raidmodal=""]');
+    const oldBudget=await run('raid2Budget(S).left');
+    await click('[data-raidstart="5"]');
+    assert.equal(await run('S.raid.version'),2);
+    assert.equal(await run('raid2Budget(S).left'),oldBudget-1);
+    // Seed valid progress for a deterministic UI settlement; the combat rule
+    // itself is covered by the focused engine and transaction contracts.
+    await run("loadSave.writer.transact(()=>{S.raid.hp=1472000;S.raid.used=['leto'];S.raid.log=[{squad:['leto'],dmg:1728000}];return {ok:true}});render()");
+    await raidFrame('active','.raid-art.active');
+    await click('.r2-bottom [data-raidmodal="finish"]');
+    await raidFrame('confirm','.r2-dialog');
+    const expected=await run('raid2Quote(S,5,S.raid.maxHp-S.raid.hp,S.raid.maxHp,S.raid.week).teeth');
+    const teeth=await run('S.teeth');
+    await click('.r2-dialog [data-raidend]');
+    assert.equal(await run('S.raid'),null);
+    assert.equal(await run('S.teeth'),teeth+expected);
+    await raidFrame('result','.r2-result');
+    await click('.r2-result [data-close]');
     await run("set_view('legend');render()");
     await expeditionShot('legend','#view[data-gfx-view="legend"]');
     const catalogueArt=await page.evaluate(async()=>{const imgs=[...document.querySelectorAll('.lg-card-figure img')];return Promise.all(imgs.map(async img=>{try{await img.decode();return img.naturalWidth===416&&img.naturalHeight===352}catch{return false}}));});
