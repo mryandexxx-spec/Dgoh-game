@@ -500,7 +500,7 @@ jobs:
           name: dune-validated-build
           path: dev/dist/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1
 
   golden:
     name: Golden (200 battles, meta, saves, 41 screens; PWA + artifact)
@@ -565,11 +565,12 @@ jobs:
           name: dune-art-case-receipts-${{ github.run_attempt }}
           path: dev/ci-art-receipts/receipt.json
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 90
       - name: Upload SHOP runtime visual evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
+          retention-days: ${{ job.status == 'failure' && 3 || 7 }}
           name: dune-shop-art-${{ github.run_number }}
           path: dev/shop-art-shots/
           if-no-files-found: ignore
@@ -580,7 +581,7 @@ jobs:
           name: dune-squad-art-${{ github.run_number }}
           path: dev/dist/squad-art-shots/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: ${{ job.status == 'failure' && 3 || 7 }}
 
   pwa:
     name: PWA update + offline + boot fallback
@@ -720,7 +721,7 @@ jobs:
           name: dune-e3-screens-${{ github.run_number }}
           path: dev/dist/e3-*.png
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: ${{ job.status == 'failure' && 3 || 7 }}
 
   ui-campaign:
     name: Campaign 2.0 + lobby mobile WebGL
@@ -762,7 +763,7 @@ jobs:
           name: dune-campaign20-${{ github.run_number }}
           path: dev/dist/campaign20-shots/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: ${{ job.status == 'failure' && 3 || 7 }}
       - name: Package 10 B1 real panorama (844/667, MED/LOW, three zones)
         if: ${{ fromJSON(needs.plan.outputs.decision).direct_test_only != true || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/pkg10-lobby.mjs') }}
         run: node tests/smoke/pkg10-lobby.mjs dist/pwa/index.html dist/pkg10-shots
@@ -773,7 +774,7 @@ jobs:
           name: dune-pkg10-lobby-${{ github.run_number }}
           path: dev/dist/pkg10-shots/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: ${{ job.status == 'failure' && 3 || 7 }}
 
   campaign-lifecycle:
     name: Campaign lifecycle (MED/LOW phone + HIGH desktop)
@@ -845,7 +846,7 @@ jobs:
           name: dune-duncan-meshy-${{ github.run_number }}
           path: dev/dist/duncan-meshy-shots/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: ${{ job.status == 'failure' && 3 || 7 }}
       - name: Muad Dib legendary mobile card 844/667 MED/LOW
         if: ${{ fromJSON(needs.plan.outputs.decision).direct_test_only != true || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/muad-dib.mjs') }}
         run: node tests/smoke/muad-dib.mjs dist/pwa/index.html
@@ -859,7 +860,7 @@ jobs:
           name: dune-muaddib-${{ github.run_number }}
           path: dev/dist/muad-dib-shots/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: ${{ job.status == 'failure' && 3 || 7 }}
       - name: Upload Young Baron visual regression screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -867,7 +868,7 @@ jobs:
           name: dune-young-baron-${{ github.run_number }}
           path: dev/dist/young-baron-shots/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: ${{ job.status == 'failure' && 3 || 7 }}
 
   ui-arena:
     name: Arena framing + HUD + idle DOM
@@ -920,7 +921,7 @@ jobs:
           name: dune-arena-framing-${{ github.run_number }}
           path: dev/dist/arena-framing/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: ${{ job.status == 'failure' && 3 || 7 }}
       - name: Upload package 9 real HUD screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -928,7 +929,7 @@ jobs:
           name: dune-pkg9-hud-${{ github.run_number }}
           path: dev/dist/pkg9-shots/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: ${{ job.status == 'failure' && 3 || 7 }}
       - name: Upload package 8 screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -936,7 +937,7 @@ jobs:
           name: dune-pkg8-camera-${{ github.run_number }}
           path: dev/dist/pkg8-shots/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: ${{ job.status == 'failure' && 3 || 7 }}
 
   three-d:
     name: 3D lifecycle + memory + WebGL console (phone)
@@ -978,7 +979,7 @@ jobs:
           name: dune-3d-smoke-phone-${{ github.run_number }}
           path: dev/dist/smoke-*
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: ${{ job.status == 'failure' && 3 || 1 }}
 
   three-d-desktop:
     name: 3D lifecycle + memory + WebGL console (desktop)
@@ -1020,7 +1021,7 @@ jobs:
           name: dune-3d-smoke-desktop-${{ github.run_number }}
           path: dev/dist/smoke-*
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: ${{ job.status == 'failure' && 3 || 1 }}
 
   perf:
     name: Camp + battle budgets (MED/LOW phone)
@@ -1103,7 +1104,7 @@ jobs:
           name: dune-pkg9-perf-${{ github.run_number }}
           path: dev/dist/perf-*.json
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 90
 
   bh8-preview:
     name: BH8 legendary Baron WebGL frames (844/667 MED/LOW)
@@ -1148,7 +1149,7 @@ jobs:
           name: dune-bh8-legend-baron-${{ github.run_number }}
           path: dev/dist/baron-legend-bh8-shots/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: ${{ job.status == 'failure' && 3 || 7 }}
 
   bh98-procedural:
     name: BH9.8 Margot + Yue procedural WebGL cards, battle and 2D fallback (844/667 MED/LOW)
@@ -1193,7 +1194,7 @@ jobs:
           name: dune-bh99-public-journey-${{ github.run_number }}
           path: dev/dist/bh99-public-journey-shots/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: ${{ job.status == 'failure' && 3 || 7 }}
       - name: Upload BH9.8 temporary procedural hero mobile screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -1201,7 +1202,7 @@ jobs:
           name: dune-bh98-procedural-${{ github.run_number }}
           path: dev/dist/bh97-procedural-mobile-shots/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: ${{ job.status == 'failure' && 3 || 7 }}
 
 
   md-ult1:
@@ -1241,7 +1242,7 @@ jobs:
           name: dune-md-ult1-${{ github.run_number }}
           path: dev/dist/md-ult1-shots/
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: ${{ job.status == 'failure' && 3 || 7 }}
 
   arena-animation:
     name: Arena animation continuity + HUD + lighting (MED/LOW)
@@ -1279,7 +1280,7 @@ jobs:
           name: dune-arena-animation-${{ github.run_number }}
           path: dev/dist/arena-animation/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: ${{ job.status == 'failure' && 3 || 7 }}
 
   arena-ab:
     name: Arena A/B (${{ matrix.gfx }})
@@ -1321,7 +1322,7 @@ jobs:
           name: dune-arena-ab-${{ matrix.gfx }}-${{ github.run_number }}
           path: dev/dist/arena-ab-${{ matrix.gfx }}/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: ${{ job.status == 'failure' && 3 || 7 }}
 
   gate:
     name: All required checks passed
@@ -1362,7 +1363,7 @@ jobs:
           name: dune-validation-receipt
           path: dev/ci-receipt/receipt.json
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
 
   # Merge-to-main only: publish the same immutable CI-validated artifact after gate.
   # The GITHUB_TOKEN publication commit does not trigger another push workflow.
