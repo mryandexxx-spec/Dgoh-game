@@ -221,7 +221,7 @@ function prepareRecycler(g) {
     if(!item)throw Error('missing recyclable item');
     S.squad=[];S.squadD=[];S.squadC=[];S.raidPick=[];
     const count=Math.ceil(SCRAP.ix_plate.threshold/scrapPoint('ix_plate',item.id));
-    S.inv[item.id]=count+5;S.scrapLocks={};S.scrapCarry={};
+    S.inv[item.id]=count+5;S.scrapLocks={};S.scrapCarry={};set_view('recycler');
     persist();return {id:item.id,count};
   })()`);
 }
@@ -230,30 +230,35 @@ function prepareRecycler(g) {
   const g = await boot(), { id, count } = prepareRecycler(g);
   g.run('basket=' + JSON.stringify([{ id, count }]));
   const expected = g.run("scrapQuote(S,'ix_plate',basket)");
+  click(g,'ixconfirm');assert.match(g.overlay2.innerHTML,/data-ixdo/);
   const before = g.store.get(KEY), old = ram(g), writes = spy(g);
   click(g, 'ixdo');
   assert.equal(disk(g).inv[id], old.inv[id] - count);
   assert.equal(disk(g).ix_plate, old.ix_plate + expected.output);
   assert.equal(disk(g).scrapCarry.ix_plate, expected.remainder);
   assertCommitted(g, before, writes);
+  const once=g.store.get(KEY),n=writes.length;click(g,'ixdo');
+  assert.equal(g.store.get(KEY),once);assert.equal(writes.length,n);
   pass('B613', 'recycler stock, carry and artifact output share one commit'); release(g);
 }
 // B614: recycler quota preserves both materials and confirmation modal.
 {
   const g = await boot(), { id, count } = prepareRecycler(g);
   g.run('basket=' + JSON.stringify([{ id, count }]));
-  g.overlay2.innerHTML = '<div>Pending recycler confirmation</div>';
+  click(g,'ixconfirm');const modal=g.overlay2.innerHTML;assert.match(modal,/data-ixdo/);
   const before = g.store.get(KEY), old = ram(g);
   failBackup(g); click(g, 'ixdo');
   assert.equal(g.store.get(KEY), before); assert.deepEqual(ram(g), old);
-  assert.equal(g.overlay2.innerHTML, '<div>Pending recycler confirmation</div>');
+  assert.equal(g.overlay2.innerHTML, modal);
   assert.equal(blocked(g), true);
   pass('B614', 'failed recycler write retains items, carry and unacknowledged modal');
 }
 // B615: stale basket is revalidated, never grants rewards without materials.
 {
   const g = await boot(), { id, count } = prepareRecycler(g);
-  g.run('basket=' + JSON.stringify([{ id, count }]) + ';S.inv[' + JSON.stringify(id) + ']=0;persist()');
+  g.run('basket=' + JSON.stringify([{ id, count }]));
+  click(g,'ixconfirm');assert.match(g.overlay2.innerHTML,/data-ixdo/);
+  g.run('S.inv[' + JSON.stringify(id) + ']=0;persist()');
   const before = g.store.get(KEY), writes = spy(g);
   click(g, 'ixdo');
   assert.equal(g.store.get(KEY), before); assert.equal(writes.length, 0);
@@ -264,6 +269,7 @@ function prepareRecycler(g) {
   const g = await boot(); money(g);
   const { id, count } = prepareRecycler(g);
   g.run('basket=' + JSON.stringify([{ id, count }]));
+  click(g,'ixconfirm');assert.match(g.overlay2.innerHTML,/data-ixdo/);
   const before = g.store.get(KEY), old = ram(g);
   release(g); const writes = spy(g);
   click(g, 'buy', 'post:pl'); click(g, 'fbuy', 'frag:' + id + ':core:1');
@@ -542,5 +548,28 @@ function prepareRecycler(g) {
   assert.equal(ram(g).solari,old.solari);
   pass('B619','post quote rejects stale price/day and forged token without save writes');release(g);
 }
-assert.equal(passed.length, 19);
+// B620: exact GE1 identities, historical rates, inherited locks and reserve consent.
+{
+  const g=await boot();
+  const result=g.run(`(function(){
+    const it=Object.values(ITEMS).find(x=>x.t===6),id=it.id;
+    const r=gearRecipe(it,FRAG_NEED,()=>({sol:0,pl:0})),p=r.parts[0],f=p.materials[0].id,k='holtz_conductor';
+    const s={inv:{[id]:0,[f]:100},gearParts:{[p.id]:2},gearOwned:{},scrapLocks:{},scrapCarry:{},roster:{},squad:[],squadD:[],squadC:[],raidPick:[]};
+    const each=scrapPoint(k,id),count=Math.ceil(SCRAP[k].threshold/each);
+    const q=scrapQuote(s,k,[{id,partId:f,count}]);
+    const picks=scrapAutoPick(s,k,2);
+    const good=q.ok&&q.rows[0].key===f&&scrapPoint(k,id,p.id)===Math.floor(p.materials[0].count*each*1.05)&&picks.every(x=>x.partId===f)&&scrapQuote(s,k,picks).output===2;
+    const duplicate=!scrapQuote(s,k,[{id,partId:f,count},{id,partId:f,count}]).ok;
+    const forged=!scrapQuote(s,k,[{id,partId:'frag:forged',count}]).ok;
+    s.scrapLocks[id]=true;
+    const locked=!scrapQuote(s,k,[{id,partId:f,count,reserveQty:100}]).ok&&scrapAutoPick(s,k,2,true).length===0;
+    delete s.scrapLocks[id];
+    const c=scrapCommit(s,k,[{id,partId:f,count}]);
+    return good&&duplicate&&forged&&locked&&c.ok&&s.inv[f]===100-count&&s.gearParts[p.id]===2&&s[k]===q.output;
+  })()`);
+  assert.equal(result,true);
+  pass('B620','GE1 typed conversion, exact stock, bonus, locks, goal and forged identity');
+  release(g);
+}
+assert.equal(passed.length, 20);
 console.log(`ARCH-02C-B6a ${passed.length} verified market/recycler scenarios PASS: ${html}`);
