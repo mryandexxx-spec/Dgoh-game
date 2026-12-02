@@ -34,6 +34,8 @@ jobs:
       mode: ${{ steps.scope.outputs.mode }}
       scope: ${{ steps.scope.outputs.scope }}
       decision: ${{ steps.scope.outputs.decision }}
+      focused_shards: ${{ steps.scope.outputs.focused_shards }}
+      focused_matrix: ${{ steps.scope.outputs.focused_matrix }}
       reuse_run_id: ${{ steps.scope.outputs.reuse_run_id }}
       build: ${{ steps.scope.outputs['build'] }}
       golden: ${{ steps.scope.outputs['golden'] }}
@@ -65,6 +67,7 @@ jobs:
           node dev/tests/ci/ui-copy-proof.mjs
           node dev/tests/ci/selection.mjs
           node dev/tests/ci/focused.mjs
+          node dev/tests/ci/focused-shards.mjs
           node dev/tests/ci/proof.mjs
           node dev/tests/ci/resource-growth.mjs
       - name: Determine scope from the actual git diff
@@ -549,20 +552,69 @@ jobs:
         run: |
           node tests/golden/saves.mjs dist/pwa/index.html
           node tests/golden/saves.mjs dist/artifact.html
-      # Independent post-build acceptance lets fast UI/PWA failures surface
-      # while selected long scenarios run, without rebuilding or certifying
-      # screenshots as production bytes. The existing golden gate covers both.
-      - name: CI-OPT-03 scoped compiled smoke + affected subsystem acceptance
-        if: ${{ needs.plan.outputs.scope == 'focused' && needs.plan.outputs.mode != 'reuse' }}
-        env:
-          CI_PLAN: ${{ needs.plan.outputs.decision }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: node tools/ci-focused.mjs
-      - name: Upload independently completed ART receipts
-        if: always() && needs.plan.outputs.scope == 'focused'
+      - name: Upload SHOP runtime visual evidence
+        if: always() && needs.plan.outputs.scope != 'focused'
         uses: actions/upload-artifact@v4
         with:
-          name: dune-art-case-receipts-${{ github.run_attempt }}
+          retention-days: ${{ job.status == 'failure' && 3 || 7 }}
+          name: dune-shop-art-${{ github.run_number }}
+          path: dev/shop-art-shots/
+          if-no-files-found: ignore
+      - name: Upload SQUAD runtime visual evidence
+        if: always() && needs.plan.outputs.scope != 'focused'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dune-squad-art-${{ github.run_number }}
+          path: dev/dist/squad-art-shots/
+          if-no-files-found: ignore
+          retention-days: ${{ job.status == 'failure' && 3 || 7 }}
+
+  focused-shards:
+    name: Focused acceptance / shard ${{ matrix.shard }}
+    needs: [plan, build]
+    if: ${{ needs.plan.outputs.scope == 'focused' && needs.plan.outputs.mode != 'reuse' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.focused_matrix) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    defaults:
+      run:
+        working-directory: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: dev/package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: dune-validated-build
+          path: dev/dist
+      - run: node tools/ci-artifact.mjs verify
+      - name: CI-OPT-03 scoped compiled smoke + affected subsystem acceptance
+        env:
+          CI_PLAN: ${{ needs.plan.outputs.decision }}
+          CI_SHARD_PLAN: ${{ needs.plan.outputs.focused_shards }}
+          CI_SHARD_ID: ${{ matrix.shard }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tools/ci-focused-run-shard.mjs
+      - name: Upload exact completed shard evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: dune-focused-completion-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: dev/ci-focused-completion/completion.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload independently completed ART receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dune-art-case-receipts-${{ github.run_attempt }}-${{ matrix.shard }}
           path: dev/ci-art-receipts/receipt.json
           if-no-files-found: ignore
           retention-days: 90
@@ -571,14 +623,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           retention-days: ${{ job.status == 'failure' && 3 || 7 }}
-          name: dune-shop-art-${{ github.run_number }}
+          name: dune-shop-art-${{ github.run_number }}-${{ github.run_attempt }}-${{ matrix.shard }}
           path: dev/shop-art-shots/
           if-no-files-found: ignore
       - name: Upload SQUAD runtime visual evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: dune-squad-art-${{ github.run_number }}
+          name: dune-squad-art-${{ github.run_number }}-${{ github.run_attempt }}-${{ matrix.shard }}
           path: dev/dist/squad-art-shots/
           if-no-files-found: ignore
           retention-days: ${{ job.status == 'failure' && 3 || 7 }}
@@ -1327,7 +1379,7 @@ jobs:
   gate:
     name: All required checks passed
     if: always()
-    needs: [plan, arch-strict, build, golden, pwa, ui, ui-campaign, campaign-lifecycle, ui-heroes, ui-arena, three-d, three-d-desktop, perf, bh8-preview, bh98-procedural, md-ult1, arena-animation, arena-ab]
+    needs: [plan, arch-strict, build, golden, focused-shards, pwa, ui, ui-campaign, campaign-lifecycle, ui-heroes, ui-arena, three-d, three-d-desktop, perf, bh8-preview, bh98-procedural, md-ult1, arena-animation, arena-ab]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -1349,6 +1401,30 @@ jobs:
           node tools/ci-artifact.mjs rehearse
           cd ..
           git diff --exit-code -- dev
+
+      - uses: actions/setup-node@v4
+        if: ${{ needs.plan.outputs.scope == 'focused' && needs.plan.outputs.mode != 'reuse' }}
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: dev/package-lock.json
+      - name: Install focused proof parser
+        if: ${{ needs.plan.outputs.scope == 'focused' && needs.plan.outputs.mode != 'reuse' }}
+        run: cd dev && npm ci --ignore-scripts --no-audit --no-fund
+      - name: Download exact current-attempt focused completion receipts
+        if: ${{ needs.plan.outputs.scope == 'focused' && needs.plan.outputs.mode != 'reuse' }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: dune-focused-completion-${{ github.run_attempt }}-*
+          path: dev/ci-focused-downloads
+          merge-multiple: false
+      - name: Independently verify complete focused command coverage
+        if: ${{ needs.plan.outputs.scope == 'focused' && needs.plan.outputs.mode != 'reuse' }}
+        working-directory: dev
+        env:
+          CI_PLAN: ${{ needs.plan.outputs.decision }}
+          CI_SHARD_PLAN: ${{ needs.plan.outputs.focused_shards }}
+        run: node tools/ci-focused-verify.mjs
 
       - name: Certify verified inputs, test coverage and build artifact
         if: ${{ needs.plan.outputs.mode != 'docs' }}

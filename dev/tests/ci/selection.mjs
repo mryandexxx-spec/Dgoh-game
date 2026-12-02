@@ -105,6 +105,7 @@ function needsForScope(plan) {
   return {
     plan: { result: 'success', outputs: { decision: JSON.stringify(plan) } },
     'arch-strict': { result: 'success' },
+    'focused-shards': { result: plan.scope==='focused'&&plan.mode!=='reuse'?'success':'skipped' },
     ...Object.fromEntries(JOBS.map(k => [k, { result: plan.groups.includes(k) ? 'success' : 'skipped' }])),
   };
 }
@@ -124,7 +125,7 @@ assert.equal(classify(['README.md'],{forceFull:true}).mode,'full');
 assert.equal(classify(['dev/tools/split.config.mjs']).mode,'full');
 assert.equal(classify(['dev/tools/split.config.mjs','dev/src/render3d/scenes/campaign-new.js'],{campaignRegistry:true}).mode,'campaign');
 
-function needs(plan){return {plan:{result:'success',outputs:{decision:JSON.stringify(plan)}},'arch-strict':{result:'success'},...Object.fromEntries(JOBS.map(k=>[k,{result:plan.groups.includes(k)?'success':'skipped'}]))};}
+function needs(plan){return {plan:{result:'success',outputs:{decision:JSON.stringify(plan)}},'arch-strict':{result:'success'},'focused-shards':{result:plan.scope==='focused'&&plan.mode!=='reuse'?'success':'skipped'},...Object.fromEntries(JOBS.map(k=>[k,{result:plan.groups.includes(k)?'success':'skipped'}]))};}
 for(const p of [['README.md'],['dev/version.json'],['dev/src/pwa/sw.js'],['dev/src/styles/campaign20.css'],['dev/tests/smoke/dom.mjs'],['unknown']]){
  const plan=classify(p);assert.equal(checkGate(needs(plan)).mode,plan.mode);
  for(const key of JOBS){

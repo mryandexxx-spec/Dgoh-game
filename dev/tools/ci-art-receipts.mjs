@@ -18,6 +18,14 @@ const sha256=s=>crypto.createHash('sha256').update(s).digest('hex');
 const validKey=s=>/^[a-f0-9]{64}$/.test(s||'');
 const slot=(id,artifact)=>JSON.stringify([id,artifact]);
 const nameFor=attempt=>'dune-art-case-receipts-'+attempt;
+// Legacy unsharded receipts remain readable; shard names are attempt-specific.
+export function receiptShard(name,attempt){
+ const base=nameFor(attempt);
+ if(name===base)return null;
+ if(!name.startsWith(base+'-'))return undefined;
+ const suffix=name.slice(base.length+1);
+ return /^(0|[1-9])$/.test(suffix)?Number(suffix):undefined;
+}
 const positiveInt=n=>Number.isSafeInteger(n)&&n>0;
 const casePath=id=>ART_DIR+id+'.mjs';
 
@@ -130,27 +138,43 @@ async function priorEvidence(identity,keys,buildKey,env,cwd){
    if(run.id===identity.run||run.head_repository?.full_name!==identity.repo||run.head_branch!==identity.branch)continue;
    try{
     const {artifacts}=await api('/actions/runs/'+run.id+'/artifacts?per_page=100');
-    const a=artifacts.find(x=>x.name===nameFor(run.run_attempt)&&!x.expired&&x.size_in_bytes<1024*1024);
-    if(!a)continue;
-    const receipt=await readReceipt(identity.repo,a,token);
-    if(!SHA.test(receipt.source_sha||'')||receipt.base_sha!==identity.base||receipt.head_sha!==run.head_sha)continue;
-    ensureCommit(receipt.source_sha,cwd);
-    const parents=parentsOf(receipt.source_sha,cwd);
-    if(JSON.stringify(parents)!==JSON.stringify([identity.base,run.head_sha]))continue;
-    const records=treeAt(receipt.source_sha,cwd), priorKeys=new Map();
-    for(const id of ART_CASES){
-     if(!isolatedModule(git(['show',receipt.source_sha+':'+casePath(id)],cwd)))continue;
-     const tk=caseTreeKey(records,id);
-     for(const artifact of formats)priorKeys.set(slot(id,artifact),artKey(tk,buildKey,env,id,artifact));
+    const candidates=artifacts.filter(x=>receiptShard(x.name,run.run_attempt)!==undefined&&!x.expired&&x.size_in_bytes<1024*1024);
+    if(!candidates.length)continue;
+    if(candidates.length>10||new Set(candidates.map(a=>a.name)).size!==candidates.length||
+       (candidates.length>1&&candidates.some(a=>receiptShard(a.name,run.run_attempt)===null)))
+      throw Error('Ambiguous ART receipt artifacts');
+    const collected=new Map(), slots=new Set();
+    for(const a of candidates){
+     const receipt=await readReceipt(identity.repo,a,token);
+     const shard=receiptShard(a.name,run.run_attempt);
+     if((shard===null?receipt.shard!==undefined:receipt.shard!==shard)||
+        !SHA.test(receipt.source_sha||'')||receipt.base_sha!==identity.base||receipt.head_sha!==run.head_sha)
+       throw Error('ART receipt shard/identity mismatch');
+     ensureCommit(receipt.source_sha,cwd);
+     const parents=parentsOf(receipt.source_sha,cwd);
+     if(JSON.stringify(parents)!==JSON.stringify([identity.base,run.head_sha]))throw Error('ART prior merge identity mismatch');
+     const records=treeAt(receipt.source_sha,cwd), priorKeys=new Map();
+     for(const id of ART_CASES){
+      if(!isolatedModule(git(['show',receipt.source_sha+':'+casePath(id)],cwd)))continue;
+      const tk=caseTreeKey(records,id);
+      for(const artifact of formats)priorKeys.set(slot(id,artifact),artKey(tk,buildKey,env,id,artifact));
+     }
+     const accepted=acceptCaseReceipt(receipt,run,self,identity,keys,priorKeys);
+     for(const entry of receipt.entries){
+      const k=slot(entry.id,entry.artifact);
+      if(slots.has(k))throw Error('Duplicate ART evidence across shards');
+      slots.add(k);
+     }
+     for(const [k,entry] of accepted)collected.set(k,{entry,run:run.id,artifact:a.id,digest:a.digest});
     }
-    const accepted=acceptCaseReceipt(receipt,run,self,identity,keys,priorKeys);
-    for(const [k,entry] of accepted)if(!inherited.has(k))inherited.set(k,{entry,run:run.id,artifact:a.id,digest:a.digest});
+    for(const [k,entry] of collected)if(!inherited.has(k))inherited.set(k,entry);
    }catch(error){console.log('ART evidence rejected, fresh run if required:',error.message);}
   }
  }catch(error){console.log('ART evidence unavailable, fresh run:',error.message);}
  return inherited;
 }
-export async function runWithArtReceipts(commands,{runner,log=console.log}={}){
+export async function runWithArtReceipts(commands,{runner,log=console.log,shard}={}){
+ if(shard!==undefined&&(!Number.isSafeInteger(shard)||shard<0||shard>=10))throw Error('Invalid ART shard');
  const run=runner||((file,args)=>execFileSync(process.execPath,[file,...args],{stdio:'inherit',env:process.env}));
  const expected=[];
  for(const [file,args] of commands)if(file===script){
@@ -187,7 +211,8 @@ export async function runWithArtReceipts(commands,{runner,log=console.log}={}){
  }
  const prior=await priorEvidence(identity,new Map([...keys].filter(([k])=>reusable.has(k))),buildKey,env,cwd);
  const receipt={schema,repository:identity.repo,run_id:identity.run,attempt:identity.attempt,
-  head_sha:identity.head,source_sha:identity.source,base_sha:identity.base,pr_number:identity.pr,entries:[]};
+  head_sha:identity.head,source_sha:identity.source,base_sha:identity.base,pr_number:identity.pr,
+  ...(shard===undefined?{}:{shard}),entries:[]};
  const dir='ci-art-receipts', filename=path.join(dir,'receipt.json');
  fs.mkdirSync(dir,{recursive:true});
  const write=()=>{fs.writeFileSync(filename+'.tmp',JSON.stringify(receipt,null,2)+'\n');fs.renameSync(filename+'.tmp',filename);};
