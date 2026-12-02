@@ -94,6 +94,7 @@ assert.throws(()=>commandsFor(classify(['dev/src/ui/common.js'])));
 function needs(plan){
  return {plan:{result:'success',outputs:{decision:JSON.stringify(plan)}},
  'arch-strict':{result:'success'},
+ 'focused-shards':{result:plan.scope==='focused'&&plan.mode!=='reuse'?'success':'skipped'},
  ...Object.fromEntries(JOBS.map(k=>[k,{result:plan.groups.includes(k)?'success':'skipped'}]))};
 }
 assert.equal(checkGate(needs(storage)).mode,'focused');
@@ -123,13 +124,15 @@ assert.ok(workflow.includes("github.event_name == 'push' && github.actor != 'git
 const build=workflow.split('\n  build:\n')[1].split('\n  golden:\n')[0];
 const legacyHeavy=build.match(/- if: \$\{\{[^\n]*scope != 'focused'[^\n]*\}\}/g)||[];
 assert.ok(legacyHeavy.length>=65,'all legacy heavy build suites must be disabled on focused PRs');
-const goldenJob=workflow.split('\n  golden:\n')[1].split('\n  pwa:\n')[0];
-const scopedStep=goldenJob.split(/\n      - /).find(x=>x.includes('name: CI-OPT-03 scoped compiled smoke + affected subsystem acceptance'));
+const goldenJob=workflow.split('\n  golden:\n')[1].split('\n  focused-shards:\n')[0];
+const focusedJob=workflow.split('\n  focused-shards:\n')[1].split('\n  pwa:\n')[0];
+const scopedStep=focusedJob.split(/\n      - /).find(x=>x.includes('name: CI-OPT-03 scoped compiled smoke + affected subsystem acceptance'));
 assert.ok(!build.includes('node tools/ci-focused.mjs'),'build must not serialize selected browser acceptance');
-assert.ok(goldenJob.indexOf('node tools/ci-artifact.mjs verify')<goldenJob.indexOf('node tools/ci-focused.mjs'),'acceptance must use verified immutable build');
-assert.ok(goldenJob.includes('Upload SHOP runtime visual evidence')&&goldenJob.includes('Upload SQUAD runtime visual evidence'),'preserve visual evidence outside production artifact');
+assert.ok(focusedJob.includes('node tools/ci-artifact.mjs verify')&&focusedJob.indexOf('node tools/ci-artifact.mjs verify')<focusedJob.indexOf('node tools/ci-focused.mjs'),'acceptance must use verified immutable build');
+assert.ok(!goldenJob.includes('node tools/ci-focused.mjs'),'golden saves must not serialize focused shards');
+assert.ok(focusedJob.includes('Upload SHOP runtime visual evidence')&&focusedJob.includes('Upload SQUAD runtime visual evidence'),'preserve visual evidence outside production artifact');
 assert.ok(scopedStep,'focused smoke must exist');
-assert.match(scopedStep,/scope == 'focused' && needs\.plan\.outputs\.mode != 'reuse'/,
+assert.match(focusedJob,/scope == 'focused' && needs\.plan\.outputs\.mode != 'reuse'/,
   'exact validated source reuse must not rerun fresh compiled acceptance before artifact restore');
 
 const ciFlow=workflow.split('\n  ui:\n')[1].split('\n  ui-campaign:\n')[0];
@@ -350,7 +353,7 @@ console.log('PASS independent ART scenario contracts: exact owner, mixed union, 
   assert.throws(()=>acceptCaseReceipt({...receipt,...patch},run,self,identity,keys,keys));
  for(const patch of [{conclusion:'cancelled'},{head_branch:'other'},{id:20},{workflow_id:6},{head_repository:{full_name:'fork/repo'}}])
   assert.throws(()=>acceptCaseReceipt(receipt,{...run,...patch},self,identity,keys,keys));
- assert.ok(goldenJob.includes('Upload independently completed ART receipts')&&goldenJob.includes('dune-art-case-receipts-'));
+ assert.ok(focusedJob.includes('Upload independently completed ART receipts')&&focusedJob.includes('dune-art-case-receipts-'));
  assert.ok(artCasesForPaths(['dev/tools/ci-art-receipts.mjs']).length===ART_CASES.length);
  console.log('PASS independent ART receipt key, both viewport markers, stale/foreign/partial/duplicate and transitive proof rejection');
 }

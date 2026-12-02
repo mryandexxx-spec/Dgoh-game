@@ -5,6 +5,7 @@ import { inputs, changedPaths, campaignRegistryOnly, git } from './ci-inputs.mjs
 import { proveEventSelection } from './ci-event-proof.mjs';
 import { copyCandidate, verifyUiCopy } from './ci-ui-copy.mjs';
 import { findProof, findMainPushProof } from './ci-proof.mjs';
+import { shardPlan } from './ci-focused-shards.mjs';
 export { classify, changedPaths };
 export async function planForEvent(eventName,event,head,cwd=process.cwd(),{lookup=findProof,lookupMain=findMainPushProof,env=process.env}={}) {
   const key=inputs(cwd);
@@ -79,7 +80,8 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const event=JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
   const plan=await planForEvent(process.env.GITHUB_EVENT_NAME,event,process.env.GITHUB_SHA);
   console.log(JSON.stringify(plan,null,2));
-  const out={mode:plan.mode,scope:plan.scope,reuse_run_id:plan.mode==='reuse'?plan.proof.run_id:'',decision:JSON.stringify(plan),...Object.fromEntries(['build','golden','pwa','ui','ui-campaign','campaign-lifecycle','ui-heroes','ui-arena','three-d','three-d-desktop','perf','bh8-preview','bh98-procedural','md-ult1','arena-animation','arena-ab'].map(k=>[k,String(plan.groups.includes(k))]))};
+  const shards=plan.scope==='focused'&&plan.mode!=='reuse'?shardPlan(plan):null;
+  const out={focused_shards:JSON.stringify(shards),focused_matrix:JSON.stringify(shards?shards.shards.map(s=>s.id):[0]),mode:plan.mode,scope:plan.scope,reuse_run_id:plan.mode==='reuse'?plan.proof.run_id:'',decision:JSON.stringify(plan),...Object.fromEntries(['build','golden','pwa','ui','ui-campaign','campaign-lifecycle','ui-heroes','ui-arena','three-d','three-d-desktop','perf','bh8-preview','bh98-procedural','md-ult1','arena-animation','arena-ab'].map(k=>[k,String(plan.groups.includes(k))]))};
   if(process.env.GITHUB_OUTPUT)fs.appendFileSync(process.env.GITHUB_OUTPUT,Object.entries(out).map(([k,v])=>k+'='+v).join('\n')+'\n');
   if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,`### CI plan\n\nMode: **${plan.mode}**, scope: **${plan.scope}**. ${plan.reason}.\n\n| Job | Required |\n|---|---|\n`+Object.entries(out).filter(([k])=>plan.groups.includes(k)||['golden','pwa','ui-campaign','campaign-lifecycle','three-d','three-d-desktop','arena-ab'].includes(k)).map(([k,v])=>`| ${k} | ${v} |`).join('\n')+'\n');
 }

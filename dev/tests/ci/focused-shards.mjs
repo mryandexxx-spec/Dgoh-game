@@ -40,3 +40,107 @@ for(const id of ART_CASES) for(const format of ['dist/pwa/index.html','dist/arti
 assert.ok(shardPlan(broad).shards.length>1);
 assert.throws(()=>shardPlan({...broad,systems:[]}));
 console.log('PASS CI-OPT-G exact atomic command partition and shard coverage contracts');
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { checkGate } from '../../tools/ci-gate.mjs';
+import { JOBS } from '../../tools/ci-policy.mjs';
+import { executeShard, readCompletions, completionName } from '../../tools/ci-focused-execution.mjs';
+import { receiptShard } from '../../tools/ci-art-receipts.mjs';
+
+const proposal=shardPlan(broad);
+const identity={fingerprint:broad.fingerprint,manifest_digest:'c'.repeat(64),source_sha:'d'.repeat(40),run_id:42,attempt:1};
+const called=[];
+const done=await executeShard(broad,proposal,0,identity,async commands=>called.push(...commands));
+assert.deepEqual(called,commandsForShard(broad,proposal,0));
+assert.deepEqual(done,shardCompletion(broad,proposal,0,called,identity));
+await assert.rejects(()=>executeShard(broad,proposal,0,identity,async()=>{throw Error('test failed')}),/test failed/);
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dune-focused-shards-'));
+try{
+  const receipts=proposal.shards.map(s=>shardCompletion(broad,proposal,s.id,commandsForShard(broad,proposal,s.id),identity));
+  for(const receipt of receipts){
+    const folder=path.join(dir,completionName(identity.attempt,receipt.id));
+    fs.mkdirSync(folder);fs.writeFileSync(path.join(folder,'completion.json'),JSON.stringify(receipt));
+  }
+  assert.deepEqual(readCompletions(dir,proposal,identity),receipts);
+  assert.throws(()=>readCompletions(dir,proposal,{...identity,attempt:2}));
+  const first=path.join(dir,completionName(identity.attempt,0),'completion.json');
+  fs.writeFileSync(first,JSON.stringify({...receipts[0],id:99}));
+  assert.throws(()=>readCompletions(dir,proposal,identity),/filename/);
+  fs.rmSync(path.dirname(first),{recursive:true});
+  assert.throws(()=>readCompletions(dir,proposal,identity),/Missing/);
+}finally{fs.rmSync(dir,{recursive:true,force:true});}
+assert.equal(receiptShard('dune-art-case-receipts-2',2),null);
+assert.equal(receiptShard('dune-art-case-receipts-2-0',2),0);
+assert.equal(receiptShard('dune-art-case-receipts-2-9',2),9);
+for(const name of ['dune-art-case-receipts-1-0','dune-art-case-receipts-2-10','dune-art-case-receipts-2-00','other'])
+  assert.equal(receiptShard(name,2),undefined);
+const needs=p=>({plan:{result:'success',outputs:{decision:JSON.stringify(p)}},
+  'arch-strict':{result:'success'},'focused-shards':{result:p.scope==='focused'&&p.mode!=='reuse'?'success':'skipped'},
+  ...Object.fromEntries(JOBS.map(k=>[k,{result:p.groups.includes(k)?'success':'skipped'}]))});
+assert.equal(checkGate(needs(broad)).mode,'focused');
+for(const result of ['skipped','cancelled','failure',undefined]){
+  const n=needs(broad);n['focused-shards'].result=result;assert.throws(()=>checkGate(n),/focused-shards/);
+}
+const docs=classify(['README.md']);
+assert.equal(checkGate(needs(docs)).mode,'docs');
+const rogue=needs(docs);rogue['focused-shards'].result='success';assert.throws(()=>checkGate(rogue),/focused-shards/);
+const missing=needs(broad);delete missing['focused-shards'];assert.throws(()=>checkGate(missing),/dependencies/);
+const workflow=fs.readFileSync(new URL('../../../.github/workflows/validate-pwa.yml',import.meta.url),'utf8');
+const matrix=workflow.split('\n  focused-shards:\n')[1].split('\n  pwa:\n')[0];
+const gate=workflow.split('\n  gate:\n')[1].split('\n  deploy-pages:\n')[0];
+assert.match(matrix,/fail-fast: false/);
+assert.match(matrix,/shard: \$\{\{ fromJSON\(needs.plan.outputs.focused_matrix\) \}\}/);
+assert.match(matrix,/CI_SHARD_PLAN: \$\{\{ needs.plan.outputs.focused_shards \}\}/);
+assert.match(matrix,/if-no-files-found: error/);
+assert.match(gate,/needs: \[[^\n]*focused-shards/);
+assert.match(gate,/pattern: dune-focused-completion-\$\{\{ github.run_attempt \}\}-\*/);
+assert.match(gate,/merge-multiple: false/);
+assert.ok(gate.indexOf('node tools/ci-focused-verify.mjs')<gate.indexOf('node dev/tools/ci-receipt.mjs'));
+console.log('PASS matrix status, exact current-attempt completion files and gate workflow contract');
+
+// Actual successful RAID PR run 46951864019, not a synthetic broad test.
+const raid=focus([
+  "dev/CHANGES_STATUS.md",
+  "dev/assets/ui/raid/storm.webp",
+  "dev/assets/ui/raid/worm-front.webp",
+  "dev/assets/ui/raid/worm-maw.webp",
+  "dev/src/core/save.js",
+  "dev/src/data/boss.js",
+  "dev/src/logic/battle/engine.js",
+  "dev/src/logic/battle/raid.js",
+  "dev/src/logic/battle/turns.js",
+  "dev/src/logic/daily.js",
+  "dev/src/logic/economy.js",
+  "dev/src/logic/gear-sources.js",
+  "dev/src/logic/gear.js",
+  "dev/src/styles/index.css",
+  "dev/src/styles/raid-art.css",
+  "dev/src/ui/battle/battle-ui.js",
+  "dev/src/ui/events.js",
+  "dev/src/ui/overlays/info.js",
+  "dev/src/ui/overlays/squad-select.js",
+  "dev/src/ui/recycler-screen.js",
+  "dev/src/ui/views/raid.js",
+  "dev/src/ui/views/shop.js",
+  "dev/src/ui/wiring.js",
+  "dev/tests/ci/arch02c-b2-transfer-acceptance.mjs",
+  "dev/tests/ci/arch02c-b5a-daily-claims-acceptance.mjs",
+  "dev/tests/ci/arch02c-b6c-feat-raid-acceptance.mjs",
+  "dev/tests/ci/arch02d-b3-regen-clock-acceptance.mjs",
+  "dev/tests/ci/find-mode-sources.mjs",
+  "dev/tests/ci/raid2-acceptance.mjs",
+  "dev/tests/ci/shop-art/expedition.mjs",
+  "dev/tests/smoke/memory-ix-dom.mjs",
+  "dev/tools/ci-art-scenarios.mjs",
+  "dev/tools/ci-focused.mjs",
+  "dev/version.json"
+]);
+assert.deepEqual(raid.systems,['ci','storage','clock','economy','daily','battle','progression','content','ui']);
+assert.deepEqual(raid.groups,['build','golden','pwa','ui']);
+assert.equal(commandsFor(raid).length,72,'original selected command count from actual RAID log');
+assert.equal(atomicCommands(raid).length,84,'only two composite ART invocations expand to fourteen atomic pairs');
+const raidShards=shardPlan(raid);
+assert.equal(raidShards.shards.flatMap(s=>commandsForShard(raid,raidShards,s.id)).length,84);
+console.log('RAID historical replay:',JSON.stringify(raidShards.shards.map(({id,estimate_seconds,indices})=>({id,estimate_seconds,commands:indices.length}))));

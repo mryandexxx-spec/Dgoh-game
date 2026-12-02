@@ -209,7 +209,13 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
     const event=JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
     verifyEventPlan(plan,process.env.GITHUB_EVENT_NAME,event,process.env.GITHUB_SHA);
   }
-  const commands=commandsFor(plan);
-  console.log('Focused systems:',plan.systems.join(', '),'—',commands.length,'compiled checks; mode:',plan.mode,'; no full regression');
-  await runWithArtReceipts(commands);
+  if(process.env.CI_SHARD_ID!==undefined){
+    const { runCurrentShard }=await import('./ci-focused-execution.mjs');
+    await runCurrentShard(plan);
+  }else{
+    if(process.env.GITHUB_ACTIONS==='true')throw Error('Focused CI requires its exact shard contract');
+    const commands=commandsFor(plan);
+    console.log('Focused systems:',plan.systems.join(', '),'—',commands.length,'compiled checks; mode:',plan.mode,'; no full regression');
+    await runWithArtReceipts(commands);
+  }
 }
