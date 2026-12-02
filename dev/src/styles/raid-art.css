@@ -16,3 +16,20 @@ body:has(#view>.raid-art){overflow:hidden;margin:0}body:has(#view>.raid-art)>hea
 
 /* R5 original art, exported from the approved prototype without raster changes. */
 .raid-art{background:linear-gradient(180deg,#16181126,#1b1b16a8 50%,#1a1b18),var(--r2-storm) center 62%/cover no-repeat}.r2-land{opacity:1;background:linear-gradient(90deg,#181a1699 0%,#181a1612 50%,transparent 86%),var(--r2-storm) center 55%/cover no-repeat}.r2-worm{width:64%;height:130%;right:-2%;bottom:-31%;filter:drop-shadow(7px 8px 7px #100f0aaa) contrast(1.09) saturate(.88)}.r2-boss[data-phase="2"] .r2-worm{filter:drop-shadow(4px 7px 6px #100f0a99) saturate(.8) contrast(1.04)}.r2-boss[data-phase="3"] .r2-worm{transform:scale(1.05);filter:drop-shadow(6px 7px 6px #160e0acc) contrast(1.17) saturate(1.05)}.r2-boss[data-phase="4"] .r2-worm{transform:scale(1.09);filter:drop-shadow(7px 9px 7px #170e0acc) contrast(1.2) sepia(.13) saturate(1.18)}.r2-track{background:linear-gradient(180deg,#302b2199,#1c1e19f5),var(--r2-storm) center 90%/cover no-repeat}@media(max-width:720px){.r2-worm{width:69%;height:122%;bottom:-25%;right:-4%}}
+
+/* R5 runtime acceptance: keep compact active mechanics fully inside the boss
+   stage; reserve enough space for tier labels and receipt icon/text rows. */
+.r2-receipt{grid-template-rows:repeat(3,50px)}
+.r2-receipt .r2-item .ico{height:20px;width:28px}
+@media(max-width:720px){
+ .raid-art:not(.active) .r2-main{grid-template-columns:120px minmax(0,1fr) 196px}
+ .raid-art .r2-tiers button{gap:3px;padding:2px 2px}
+ .r2-tiers strong{width:20px;font-size:18px}
+ .r2-tiers span{min-width:0;flex:1;font-size:10px;white-space:normal}
+ .r2-tiers i{flex:none}
+ .raid-art.active .r2-boss-top{max-width:100%;flex:0 0 auto}
+ .raid-art.active .r2-boss-top h2{font-size:20px;line-height:1.05;margin:2px 0}
+ .raid-art.active .r2-damage{margin-top:4px;font-size:25px}
+ .raid-art.active .r2-phases{margin-top:2px}
+ .raid-art.active .r2-boss-foot{flex:0 0 auto;gap:2px;padding:3px 0 2px}
+}

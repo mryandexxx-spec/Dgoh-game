@@ -137,6 +137,13 @@ export default async function expedition({page,width,height,shots,run,click,scro
     assert.equal(await run("loadSave.writer.transact(()=>{S.raid.hp=1472000;S.raid.used=['leto'];S.raid.log=[{squad:['leto'],dmg:1728000}];return {ok:true}}).ok"),true,'seeded expedition progress must be durably committed');
     await run('render()');
     assert.equal(await run('S.raid.hp'),1472000);
+    const activeLayout=await page.evaluate(()=>{
+      const boss=document.querySelector('.r2-boss'),foot=boss.querySelector('.r2-boss-foot'),btn=foot.querySelector('button');
+      const a=boss.getBoundingClientRect(),b=btn.getBoundingClientRect(),top=boss.querySelector('.r2-boss-top').getBoundingClientRect(),bottom=foot.getBoundingClientRect();
+      const hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);
+      return {within:b.bottom<=a.bottom+1&&b.top>=a.top-1&&b.left>=a.left-1&&b.right<=a.right+1,disjoint:top.bottom<=bottom.top+1,hit:btn.contains(hit),boss:a.toJSON(),button:b.toJSON(),top:top.toJSON(),foot:bottom.toJSON()};
+    });
+    assert.ok(activeLayout.within&&activeLayout.disjoint&&activeLayout.hit,'active raid mechanics must be visible and reachable '+JSON.stringify(activeLayout));
     await raidFrame('active','.raid-art.active');
     await click('.r2-bottom [data-raidmodal="finish"]');
     await raidFrame('confirm','.r2-dialog');
