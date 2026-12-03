@@ -1,19 +1,19 @@
 {
   "Idle": {
     "mantle_min_y": 0.04,
-    "mantle_max_y": 1.0098
+    "mantle_max_y": 1.0421
   },
   "Approach": {
     "mantle_min_y": 0.036,
-    "mantle_max_y": 1.0834
+    "mantle_max_y": 1.1013
   },
   "Return": {
     "mantle_min_y": 0.04,
-    "mantle_max_y": 1.1045
+    "mantle_max_y": 1.1227
   },
   "Attack": {
     "mantle_min_y": 0.0397,
-    "mantle_max_y": 0.9894,
+    "mantle_max_y": 1.03,
     "palm_contact_m": [
       -0.044216046090092505,
       1.319685369280567,
@@ -22,26 +22,26 @@
   },
   "Special": {
     "mantle_min_y": 0.0399,
-    "mantle_max_y": 1.0224
+    "mantle_max_y": 1.0607
   },
   "Ultimate": {
     "mantle_min_y": 0.04,
-    "mantle_max_y": 1.0273
+    "mantle_max_y": 1.0672
   },
   "Hit": {
     "mantle_min_y": 0.0379,
-    "mantle_max_y": 1.0239
+    "mantle_max_y": 1.0507
   },
   "Dodge": {
     "mantle_min_y": 0.0383,
-    "mantle_max_y": 0.9915
+    "mantle_max_y": 1.0229
   },
   "Death": {
     "mantle_min_y": 0.0222,
-    "mantle_max_y": 1.1081
+    "mantle_max_y": 1.0653
   },
   "Victory": {
     "mantle_min_y": 0.04,
-    "mantle_max_y": 1.0384
+    "mantle_max_y": 1.0648
   }
 }

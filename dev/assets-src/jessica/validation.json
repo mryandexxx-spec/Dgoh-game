@@ -43,7 +43,7 @@
       ],
       "max": [
         0.3057978138327599,
-        1.07,
+        1.084,
         0.1496436536312103
       ]
     }
@@ -178,7 +178,7 @@
   "joints": 37,
   "dgm_bytes": 1250776,
   "glb_bytes": 4505628,
-  "dgm_sha256": "0b9bb9a10abb09d14f07406ecdb1bc5ada7336225b2099643559fc7db983cba5",
-  "glb_sha256": "e5203130cdceaf3e66dbf988bea325008a3c018b1444a52b45e5e8311c07fa47",
+  "dgm_sha256": "5a03286e2a18f6b224e48d79b4b2bdb2ead9073c5200c4c95151d59ca70e5dd3",
+  "glb_sha256": "bbe8012d1cd35a9c4556414ac346847e0414aba97f561401f3337531d3d4bf4c",
   "glb_finish": "glTF-Transform unweld → MikkTSpace tangents → weld"
 }

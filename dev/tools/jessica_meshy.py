@@ -10,6 +10,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation, Slerp
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 from PIL import Image
 R=Path(sys.argv[1]);ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'assets-src/jessica';OUT.mkdir(parents=True,exist_ok=True)
 CT={5121:'u1',5123:'<u2',5125:'<u4',5126:'<f4'};NC={'SCALAR':1,'VEC2':2,'VEC3':3,'VEC4':4,'MAT4':16}
@@ -151,6 +152,12 @@ for name,src in [('body',base),('hood',GLB(R/'hood.glb')),('mantle',GLB(R/'mantl
   P,N,uv,faces=lower_fabric(P,N,uv,faces,.18)
   width=1.05+.45*np.clip((P[:,1]+.5)/.65,0,1);P[:,0]*=width
   P[:,1]=.80+P[:,1]*1.50;P[:,2]=P[:,2]*.95-.075
+  # Fit the cut waist to the existing torso instead of leaving the source
+  # garment's wider, rear-shifted cross section as a freestanding hoop.
+  waist=np.clip((P[:,1]-.82)/.22,0,1);waist=waist*waist*(3-2*waist)
+  P[:,0]*=1-.20*waist
+  P[:,2]+=waist*(.019+(P[:,2]+.0215)*1.45-P[:,2])
+  P[:,1]+=.014*waist
   N=N@np.diag([1/1.35,1/1.5,1/.95]);J=np.zeros((len(P),4),'u1');W=np.zeros((len(P),4))
   for vi,(x,y,z) in enumerate(P):
    if y>=1.08:
@@ -158,7 +165,23 @@ for name,src in [('body',base),('hood',GLB(R/'hood.glb')),('mantle',GLB(R/'mantl
    else:
     panel='back' if z<-.09 else 'left' if x>=0 else 'right';k=min(1,max(0,int((1.04-y)/.32)));f=np.clip((1.04-y)/.32-k,0,1)
     J[vi,:2]=[28+cloth.index(panel+str(k)),28+cloth.index(panel+str(k+1))];W[vi,:2]=[1-f,f]
+  # The upper seam follows the same skin weights as its adjacent torso.
+  # Ease into the existing cloth below it; no extra bone or runtime solver.
+  bp,bj,bw=body_bind;near=cKDTree(bp).query(P)[1]
+  for vi,y in enumerate(P[:,1]):
+   f=np.clip((y-.94)/.10,0,1);f=f*f*(3-2*f)
+   if f<=0:continue
+   merged={}
+   for ids,weights,amount in [(J[vi],W[vi],1-f),(bj[near[vi]],bw[near[vi]],f)]:
+    for ji,weight in zip(ids,weights):merged[int(ji)]=merged.get(int(ji),0)+weight*amount
+   pairs=sorted(merged.items(),key=lambda x:-x[1])[:4];J[vi]=0;W[vi]=0
+   for k,(ji,weight)in enumerate(pairs):J[vi,k]=ji;W[vi,k]=weight
+  fn=np.cross(P[faces[:,1]]-P[faces[:,0]],P[faces[:,2]]-P[faces[:,0]])
+  smooth=np.zeros_like(P)
+  for corner in range(3):np.add.at(smooth,faces[:,corner],fn)
+  good=np.linalg.norm(smooth,axis=1)>1e-10;N[good]=smooth[good]
  P,N,uv,J,W,faces=compact(P,N,uv,J,W,faces)
+ if name=='body':body_bind=(P.copy(),J.copy(),W.copy())
  N/=np.maximum(np.linalg.norm(N,axis=1,keepdims=True),1e-10);W/=W.sum(1,keepdims=True)
  # Merge a final cloth joint's duplicate influence (no fourth cloth bone).
  for row in range(len(J)):

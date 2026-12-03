@@ -13,7 +13,13 @@ const triangles={};for(const [name,p]of Object.entries(d.parts)){
  for(let k=0;k<p.n;k++){assert.equal(w[k*4]+w[k*4+1]+w[k*4+2]+w[k*4+3],255);for(let z=0;z<4;z++)assert(j[k*4+z]<37);}
  if(name==='mantle'){
   assert(ix.length/3<=1500);assert(Array.from(j).some(x=>x>=28));
-  assert(Math.max(...Array.from(pos).filter((_,i)=>i%3===1))<=10710,'long robe starts at the fitted waist, without a second bodice');
+  assert(Math.max(...Array.from(pos).filter((_,i)=>i%3===1))<=10900,'long robe overlaps the waist belt, without a second bodice');
+  let seam=0,front=-Infinity;
+  for(let k=0;k<p.n;k++)if(pos[k*3+1]>=10700){
+   seam++;assert(Math.abs(pos[k*3])<=1400,'waist seam hugs the torso width');front=Math.max(front,pos[k*3+2]);
+   let torso=0;for(let z=0;z<4;z++)if(j[k*4+z]<28)torso+=w[k*4+z];assert(torso>=250,'waist seam follows the actual torso skin');
+  }
+  assert(seam>20&&front>=1000,'waist reaches the front of the torso, not an open rear-shifted hoop');
  }
  if(name==='hood'){
   assert(ix.length/3<=1700);let shoulders=0;
