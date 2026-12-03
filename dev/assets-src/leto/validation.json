@@ -1,0 +1,187 @@
+{
+  "raw_triangles": {
+    "body": 12327,
+    "blade": 2497,
+    "cape": 167
+  },
+  "parts": {
+    "body": {
+      "vertices": 9380,
+      "triangles": 12327,
+      "min": [
+        -0.8480455438293981,
+        0,
+        -0.1663673371076584
+      ],
+      "max": [
+        0.9036086797714233,
+        1.850000023841858,
+        0.166367307305336
+      ]
+    },
+    "blade": {
+      "vertices": 1853,
+      "triangles": 2497,
+      "min": [
+        -0.8466876642634941,
+        1.01252405667082,
+        -0.13887771427518655
+      ],
+      "max": [
+        -0.723574817010971,
+        1.539150265083705,
+        0.47393346768003675
+      ]
+    },
+    "cape": {
+      "vertices": 183,
+      "triangles": 167,
+      "min": [
+        -0.2861615854501724,
+        0.36553437709808345,
+        -0.36451231966018677
+      ],
+      "max": [
+        0.2848568394780159,
+        1.5000000715255737,
+        -0.21
+      ]
+    }
+  },
+  "clips": {
+    "Idle": {
+      "duration": 4,
+      "tracks": 59
+    },
+    "CombatIdle": {
+      "duration": 1.6666669845581055,
+      "tracks": 59
+    },
+    "Approach": {
+      "duration": 1.7000000476837158,
+      "tracks": 59
+    },
+    "Return": {
+      "duration": 1.7000000476837158,
+      "tracks": 59
+    },
+    "Attack": {
+      "duration": 1.5,
+      "tracks": 59
+    },
+    "Special": {
+      "duration": 6.1666669845581055,
+      "tracks": 59
+    },
+    "Ultimate": {
+      "duration": 9,
+      "tracks": 59
+    },
+    "Parry": {
+      "duration": 1.8333330154418945,
+      "tracks": 59
+    },
+    "Hit": {
+      "duration": 1.6333329677581787,
+      "tracks": 59
+    },
+    "Death": {
+      "duration": 3.5,
+      "tracks": 60
+    },
+    "Victory": {
+      "duration": 8.533333778381348,
+      "tracks": 59
+    }
+  },
+  "source_sha256": {
+    "cape.glb": "b48185377f01cc7e952b0fe58ed59afa957b25bb1f333fceb4370fd8ae741684",
+    "blade.glb": "6b0a7f25218e6c4e26ca844244ad76370bed90b11084f6eb9f7aaa3f411f10e6",
+    "Parry.glb": "dd9ab1c87fb2400755f205b7b4e5597dd6046fd09d98dd430cf927f0576928c6",
+    "Approach.glb": "295275aac8beb24aa11e275ab6d54ceb38806c0358af4281c38e4a3d99b3ebc5",
+    "Attack.glb": "c21941a9930bc54b68a2abb85016b15605602d383465d28c77137ba6aa716b25",
+    "Special.glb": "4145768cf1e7c3fe44fc03ec0fe4595abba865d1880d21a952709457bae12822",
+    "Death.glb": "646a057d6e71ccb92eeb44c95fff00171908dca4ebae164fd3ea755277309475",
+    "Return.glb": "88879efc04bd04f31c635c71504a3ab99ed95d4a612e7674cd1f79eb1bf96188",
+    "Victory.glb": "d29b968706410d7be5ba06ef6d5195236fc2e24cb978e043cca51091302308c0",
+    "source.glb": "b0aadf352b5fb6588568a8a2beed0fd75a65101e89a96baf37854db04faf4da9",
+    "CombatIdle.glb": "1bf8876f46b65e14f00ad42c46c4ce6112e90fd5c9ad4058f9b636f94d7f68e9",
+    "Idle.glb": "109a4fc98184612c22e97a9e4067dfc85f9a6d9ec49bb59fd27c5441083d0587",
+    "Leto-rigged.glb": "866fa4976e203b8901a625d59a2823414be0d08a6c101b8e576e9165de45e58e",
+    "Hit.glb": "e6f68d99bffff5e8287f61d86a9860b10b6379cce3ffe9598d41b7f5fd3c72bd",
+    "Ultimate.glb": "1bc8adf54786140d19a86558fda14f5bc6b445709ef7708631e32c741e14d922"
+  },
+  "blade_length_m": 0.8,
+  "cape_bones": 3,
+  "textures": {
+    "leto-body-alb.jpg": {
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "bytes": 313799
+    },
+    "leto-body-nrm.jpg": {
+      "dimensions": [
+        512,
+        512
+      ],
+      "bytes": 76288
+    },
+    "leto-body-orm.jpg": {
+      "dimensions": [
+        512,
+        512
+      ],
+      "bytes": 129161
+    },
+    "leto-blade-alb.jpg": {
+      "dimensions": [
+        256,
+        256
+      ],
+      "bytes": 24885
+    },
+    "leto-blade-nrm.jpg": {
+      "dimensions": [
+        256,
+        256
+      ],
+      "bytes": 15814
+    },
+    "leto-blade-orm.jpg": {
+      "dimensions": [
+        256,
+        256
+      ],
+      "bytes": 29610
+    },
+    "leto-cape-alb.jpg": {
+      "dimensions": [
+        512,
+        512
+      ],
+      "bytes": 60622
+    },
+    "leto-cape-nrm.jpg": {
+      "dimensions": [
+        256,
+        256
+      ],
+      "bytes": 10432
+    },
+    "leto-cape-orm.jpg": {
+      "dimensions": [
+        256,
+        256
+      ],
+      "bytes": 29323
+    }
+  },
+  "joints": 31,
+  "dgm_bytes": 1768460,
+  "glb_bytes": 5099744,
+  "dgm_sha256": "b081539d0fb7e79e215c67fd123d6ebdd786b34cd3c4e9a3e6d1a5bb7c67d6e8",
+  "glb_sha256": "8bcd895ea4f8ec2a36c0e8c554222a6100d951f085fc05c0c8beb900ddbadcbd",
+  "glb_finish": "glTF-Transform unweld \u2192 MikkTSpace tangents \u2192 weld"
+}

@@ -24,7 +24,7 @@ const BAKE_V = 'b9', BAKED = {};
 set_bakedFullPortrait(id => BAKED[id]?.full || null);
 // Invalidate only the changed model's portraits. Existing installations must
 // never reuse the old procedural Baron, or persist a temporary fallback.
-function bakeKey(id) { return BAKE_V + ':' + id + (id === 'baron' ? ':' + assetUrl('models/young-baron.dgm') : ''); }
+function bakeKey(id) { return BAKE_V + ':' + id + (id === 'leto' ? ':' + assetUrl('models/leto-meshy.dgm') : id === 'baron' ? ':' + assetUrl('models/young-baron.dgm') : ''); }
 const figureSVG2D = figureSVG;
 set_figureSVG(function (def, full) {
   const b = def && BAKED[def.id];

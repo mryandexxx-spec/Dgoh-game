@@ -107,3 +107,6 @@ try{
   await page.close();
  }
 }finally{await browser.close();await srv.close();}
+
+// The same registered animation gate owns the new Leto package.
+await (await import('./arena-animation-leto.mjs')).runLetoAcceptance(html, path.join(out, 'leto'));

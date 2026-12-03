@@ -14,6 +14,27 @@ const unmapK = (c, a) => !a || !a.f1 ? c : c <= .34 ? c / .34 * a.f1 : c <= .6 ?
 const lerpN = (a, b, k) => a + (b - a) * k;
 const STANCE = { guard: [-.35, -.5, -.25, -.45], gun: [-.28, -.55, -.12, -.35], shield: [-.5, -.8, -.95, -1.15], open: [-.25, -.4, -.25, -.4] };
 function poseHuman(A, o, now, t, sp) {
+  if (o.root._clips && o.def?.id === 'leto') {
+    // The source local-TRS rig owns every bone, including three baked cloth
+    // joints. Never layer the legacy procedural body/cape on this skeleton.
+    if (o.act && now >= o.act.t0 + o.act.dur) o.act = null;
+    o.root.position.copyFrom(o.base); o.root.rotation.y = o.face;
+    const a = o.act;
+    if (a && !o.dead && (a.kind === 'melee' || a.kind === 'aoe')) {
+      const k = Math.max(0, Math.min(1, (now - a.t0) / a.dur));
+      const f1 = a.f1 || .34, f2 = a.f2 || .6;
+      const travel = k < f1 ? ease(k / f1) : k > f2 ? 1 - ease((k - f2) / (1 - f2)) : 1;
+      B3.Vector3.LerpToRef(o.base, a.to, travel, o.root.position);
+      o.root.rotation.y = Math.atan2(a.dir.x, a.dir.z);
+      if (!a.fx && k >= unmapK(.52, a)) { a.fx = 1; A.slashFX(a.to.add(a.dir.scale(.8)), o.root.rotation.y, a.kind === 'aoe'); }
+    }
+    if (a && !o.dead && a.kind === 'cast' && !a.fx && now - a.t0 > a.dur * .3) {
+      a.fx = 1; A.castFX(o);
+    }
+    poseModelClip(o, now, t, sp, A);
+    return;
+  }
+
   if (o.root._clips && o.def?.id === 'duncan') {
     // Meshy rig uses its own bind pose: do not overwrite its bone transforms
     // with the old procedural Duncan animator.

@@ -78,3 +78,5 @@ try{
  }finally{g.run('poseHuman=originalCombatPose');g.ctx.console.warn=warn;}
  console.log('PASS full combat x1/x2/x4, transition recovery, pose isolation, frame/HUD continuation and light cleanup');
 }finally{scene.dispose();engine.dispose();}
+
+await import('./leto-asset.mjs');
