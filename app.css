@@ -708,6 +708,60 @@ nav.tabs button[aria-selected="true"] { color: #fbe9c8; }
 }
 
 .battle.pkg9.hud-hidden .field.three .unit .hud { visibility: hidden; }
+
+/* ABIL-01 R3 — context fan, no modal surface. The existing world-label
+   ResizeObserver includes selection markers in its normal packing. */
+.battle.pkg9 .pkg9-summary { display: contents; }
+.battle.pkg9 .atr-loyalty.atr-loyalty-segmented { position:absolute; left:50%; top:max(10px,env(safe-area-inset-top,0px)); transform:translateX(-50%); display:grid; grid-template-columns:1fr auto; gap:4px 10px; min-width:112px; padding:4px 6px; background:rgb(24 20 15 / .82); border:0; border-radius:3px; font:600 11px var(--f-body); }
+.battle.pkg9 .atr-loyalty-pips { display:flex; grid-column:1/-1; gap:3px; }
+.battle.pkg9 .atr-loyalty-pips i { height:4px; flex:1; background:#655b4b; transform:skewX(-18deg); }
+.battle.pkg9 .atr-loyalty-pips i.on { background:#e8c98e; }
+.battle.pkg9 .bgauges.pkg9-enemy { flex-wrap:nowrap; justify-content:flex-start; }
+.battle.pkg9 .pkg9-enemy-info .hb { max-width:100%; }
+.battle.pkg9 .pkg9-dtoggle { border-radius:5px; }
+.battle.pkg9 .pkg9-drawer { left:max(10px,env(safe-area-inset-left,0px)); width:min(255px,42vw); overflow:hidden; display:flex; flex-direction:column; gap:6px; box-sizing:border-box; }
+.battle.pkg9 .pkg9-dhead { margin:0; flex:none; }
+.battle.pkg9 .pkg9-dhead button { width:44px; height:44px; flex:none; border:0; background:transparent; }
+.battle.pkg9 .pkg9-dlabel { margin:3px 0 0; flex:none; }
+.battle.pkg9 .pkg9-order,.battle.pkg9 .pkg9-meters { flex:none; }
+.battle.pkg9 .pkg9-log { min-height:0; flex:1; overflow:auto; overscroll-behavior:contain; align-content:start; }
+.battle.pkg9 .atr-fan { position:absolute; right:max(12px,env(safe-area-inset-right,0px)); bottom:calc(max(9px,env(safe-area-inset-bottom,0px)) + 68px); z-index:2; width:max-content; max-width:calc(100% - 24px); isolation:isolate; pointer-events:none; }
+.battle.pkg9 .atr-fan::before { content:''; position:absolute; inset:-18px -8px -12px -18px; z-index:-1; background:radial-gradient(ellipse at 74% 77%,#171710e8 0%,#171710b0 38%,#17171048 66%,transparent 78%); pointer-events:none; }
+.battle.pkg9 .atr-fan-head { display:flex; align-items:center; justify-content:flex-end; gap:7px; color:#f0ede4; text-shadow:0 2px 6px #000; font:650 13px var(--f-body); }
+.battle.pkg9 .atr-fan-head button { width:44px;height:44px; background:none;border:0;color:#e3ddcf;font:22px var(--f-body); text-shadow:0 1px 5px #000; }
+.battle.pkg9 .atr-fan-actions { display:flex; justify-content:flex-end; gap:3px; }
+.battle.pkg9 .atr-fan-choice { appearance:none; border:0; background:none; color:#f0ede4; width:93px; min-height:98px; display:flex; flex-direction:column; align-items:center; gap:4px; padding:0 1px 3px; text-align:center; font:inherit; }
+.battle.pkg9 .atr-fan-seal { position:relative; width:58px;height:58px; flex:none; display:grid; place-items:center; border:1px solid #afa58b; border-radius:50%; background:radial-gradient(circle at 44% 34%,#39403a,#181f1b 65%,#101511); box-shadow:0 3px 8px #0009,inset 0 0 0 3px #1c211d,inset 0 0 0 4px #78776a; color:#e6e4d7; transition:transform .15s,filter .15s; }
+.battle.pkg9 .atr-fan-seal svg { width:31px;height:31px; }
+.battle.pkg9 .atr-fan-choice.enhanced .atr-fan-seal { border-color:#e7bc70; background:radial-gradient(circle at 44% 34%,#62502e,#322719 65%,#21190d); box-shadow:0 3px 9px #000a,inset 0 0 0 3px #2c2518,inset 0 0 0 4px #b58b4b,0 0 12px #f4b65d33;color:#f6d692; }
+.battle.pkg9 .atr-fan-choice strong { font:650 11px/1.13 var(--f-body); text-shadow:0 1px 4px #000,0 1px 7px #000; }
+.battle.pkg9 .atr-fan-choice small { font:500 10px/1.12 var(--f-body);color:#d4d0c3;text-shadow:0 1px 4px #000; }
+.battle.pkg9 .atr-fan-choice.enhanced small { color:#f2d394; }
+.battle.pkg9 .atr-fan-price { position:absolute; right:-5px;bottom:-2px; min-width:25px;padding:2px 5px;border:1px solid #e8c98e;border-radius:10px;background:#282016;color:#ffe1a3;font:700 10px/1.2 var(--f-body); }
+.battle.pkg9 .atr-fan-choice:disabled { opacity:.64; }
+.battle.pkg9 .atr-fan-choice:disabled .atr-fan-seal { filter:saturate(.1); }
+.battle.pkg9 .atr-fan-choice:active:not(:disabled) .atr-fan-seal { transform:scale(.94); filter:brightness(1.3); }
+.battle.pkg9 .atr-fan button:focus-visible,.battle.pkg9 .atr-pick-marker:focus-visible,.battle.pkg9 .atr-pick-prompt button:focus-visible { outline:2px solid #e8c98e;outline-offset:2px; }
+.battle.pkg9 .atr-pick-prompt { position:fixed; left:calc(max(10px,env(safe-area-inset-left,0px)) + 52px);bottom:max(12px,env(safe-area-inset-bottom,0px)); display:flex;align-items:center;gap:8px;max-width:min(290px,38vw);color:#e4fffc;text-shadow:0 2px 4px #000,0 0 7px #000;pointer-events:none; }
+.battle.pkg9 .atr-pick-prompt b { display:block;font:650 13px var(--f-body); }
+.battle.pkg9 .atr-pick-prompt small { display:block;font:11px var(--f-body);color:#e0eae5; }
+.battle.pkg9 .atr-pick-prompt button { flex:none; min-width:58px;height:44px;border:1px solid #65918a;background:#182c2be8;border-radius:22px;color:#e4fffc; }
+/* Selection shares the existing measured health label: a horizontal
+   44px target avoids increasing every eligible label by a full extra row.
+   Keep the marker and health together in the ResizeObserver packing box. */
+.battle.pkg9 .atr-selectable .world-label { display:grid; grid-template-columns:auto 44px; column-gap:5px; align-items:center; justify-items:center; z-index:9; }
+.battle.pkg9 .atr-selectable .world-label > .hud { grid-column:1; grid-row:1; }
+.battle.pkg9 .atr-selectable .world-label > .intent { grid-column:1/-1; grid-row:2; }
+.battle.pkg9 .atr-pick-marker { grid-column:2;grid-row:1;position:relative;z-index:1;display:grid;place-items:center;box-sizing:border-box;width:44px;height:44px;min-width:44px;min-height:44px;margin:0;padding:0;border:0;background:none;pointer-events:auto; }
+.battle.pkg9 .atr-pick-marker i { width:22px;height:22px; transform:rotate(45deg);background:#183c3bd9;border:1.5px solid #baf7e7;box-shadow:0 0 0 3px #092926aa,0 0 10px #83e0d86b,inset 0 0 0 4px #1d4c48;pointer-events:none; }
+.battle.pkg9 .atr-selectable .fig { cursor:pointer; }
+@media (orientation:landscape) and (max-width:700px) {
+ .battle.pkg9 .atr-loyalty.atr-loyalty-segmented { min-width:96px; gap:3px 6px; }
+ .battle.pkg9 .pkg9-drawer { width:min(232px,42vw); }
+ .battle.pkg9 .atr-fan-choice { width:84px; }
+ .battle.pkg9 .atr-pick-prompt { max-width:min(230px,34vw); }
+}
+@media (prefers-reduced-motion:reduce) { .battle.pkg9 .atr-fan-seal { transition:none; } }
 /* ===== info popups ===== */
 .info-layer { z-index: 56; }
 .toast { z-index: 70; }
@@ -5177,7 +5231,7 @@ body:has(#overlay #battle) > .toast:not([data-combat-origin="battle"]) {visibili
 body:has(#overlay :is(.sqsel,#battle)) > .toast {pointer-events:none}
 body:has(#overlay .sqsel) > .toast[data-combat-origin="squad"] {bottom:auto;top:max(54px,env(safe-area-inset-top,0px));max-width:70vw}
 body:has(#overlay #battle) > .toast[data-combat-origin="battle"] {bottom:auto;top:max(62px,env(safe-area-inset-top,0px));max-width:70vw}
-.battle.pkg9 .pkg9-drawer {top:calc(max(8px,env(safe-area-inset-top,0px)) + 49px);bottom:calc(max(12px,env(safe-area-inset-bottom,0px)) + 49px);padding:8px 10px;border:1px solid #ae9267;border-left:0;border-radius:0 4px 4px 0;background:linear-gradient(155deg,#39342bf9,#211f1bf9)}
+.battle.pkg9 .pkg9-drawer {top:calc(max(8px,env(safe-area-inset-top,0px)) + 49px);bottom:calc(max(12px,env(safe-area-inset-bottom,0px)) + 49px);padding:8px 10px;border:1px solid #ae9267;border-radius:5px;background:#242620f5}
 .battle.pkg9 .pkg9-dhead {gap:5px;margin-bottom:6px;line-height:1.15}
 .battle.pkg9 .pkg9-dhead button {flex:none}
 .result:is(.won,.lost) .acts {position:static;margin-top:3px;background:none;padding:6px 0 0;border-top:1px solid #806a4755}
