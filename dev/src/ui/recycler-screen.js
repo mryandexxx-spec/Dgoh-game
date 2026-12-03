@@ -15,6 +15,9 @@ const kinds = Object.keys(SCRAP);
 let kind = 'ix_plate', basket = [], selected = null;
 let ixGoal = 1, ixFilter = false, ixSort = 'safe', ixParts = false, ixPriority = [], ixBack = null;
 let ixDraft = null, ixConfirmation = null, ixScroll = 0, ixBasketScroll = 0;
+// Cache only the presentation of a currently mounted page. Detached pages
+// can be collected; no inventory or quote is cached by this guard.
+const ixRenderedMarkup = new WeakMap();
 const ixEsc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const keyOf = x => x.partId || x.id;
 const qtyName = k => MEM_MATS[k]?.n || k;
@@ -141,12 +144,23 @@ function renderRecycler(){
     return '<div class="ixr-line">'+(it?ixItemArt(it):'')+'<span>'+ixEsc(it?.label||ITEMS[x.id]?.n||x.id)+' <b>×'+fmt(x.count)+'</b></span>'+ixButton('data-ixselect="'+ixEsc(keyOf(x))+'" aria-label="Изменить количество"','±')+ixButton('data-ixremove="'+ixEsc(keyOf(x))+'" aria-label="Убрать из корзины"','×')+'</div>';
   }).join('');
   const carry=S.scrapCarry?.[kind]||0,status=q.ok||q.reason==='points'?'Цель '+fmt(Math.min(output,ixGoal))+'/'+fmt(ixGoal)+' · остаток '+fmt(q.remainder??carry)+'/'+threshold+' оч.':'Состав корзины изменился · проверьте выбор';
-  root.innerHTML=ixStyle+'<section class="ixpage ixr" style="'+ixVars()+'"><header class="ixr-head">'+ixButton('data-ixback="1" aria-label="Назад"','‹')+'<h1>Утилизатор Икса</h1><small>Производственная мастерская</small></header><nav class="ixr-nav" aria-label="Артефакты наследия">'+nav+'</nav><div class="ixr-body"><section class="ixr-left"><div class="ixr-toolbar"><b>Сырьё</b>'+ixButton('data-ixfilter="1" aria-pressed="'+ixFilter+'"','Излишки')+'<select id="ixr-sort" aria-label="Сортировка"><option value="safe" '+(ixSort==='safe'?'selected':'')+'>По излишкам</option><option value="pts" '+(ixSort==='pts'?'selected':'')+'>По ценности</option><option value="tier" '+(ixSort==='tier'?'selected':'')+'>По тиру</option></select></div><div class="ixr-tiles">'+(shown.map(ixTile).join('')||'<div class="ixr-empty">Нет подходящего сырья. '+(ixFilter?'Покажите весь запас.':'Добывайте снаряжение в кампании и рейде.')+'</div>')+'</div><div class="ixr-foot"><small>Свободно / на складе · удерживайте для поиска</small>'+ixButton('data-ixclear="1"','Очистить',false,!basket.length)+ixButton('data-ixrules="1"','Защита')+'</div></section><section class="ixr-right"><div class="ixr-out">'+ixOutputArt(kind)+'<div><small>Результат переработки</small><h2>'+qtyName(kind)+'</h2></div><strong class="ixr-output" aria-live="polite">+'+fmt(output)+'</strong></div><div class="ixr-target"><b>Цель, шт.</b>'+ixButton('data-ixdelta="-1" aria-label="Уменьшить цель"','−')+'<input id="ixr-goal" type="number" inputmode="numeric" min="1" aria-label="Целевое количество" value="'+ixGoal+'">'+ixButton('data-ixdelta="1" aria-label="Увеличить цель"','+')+ixButton('data-ixmax="1"','Макс.')+'</div>'+ixBar(output/ixGoal*100)+'<div class="ixr-status">'+status+'</div><div class="ixr-basket">'+(lines||'<div class="ixr-empty">Нет выбранных материалов</div>')+'</div><div class="ixr-actions">'+ixButton('data-ixauto="1"','Подобрать сырьё')+ixButton('data-ixconfirm="1"','Переработать '+fmt(output),true,!q.ok)+'</div></section></div></section>';
+  const markup=ixStyle+'<section class="ixpage ixr" style="'+ixVars()+'"><header class="ixr-head">'+ixButton('data-ixback="1" aria-label="Назад"','‹')+'<h1>Утилизатор Икса</h1><small>Производственная мастерская</small></header><nav class="ixr-nav" aria-label="Артефакты наследия">'+nav+'</nav><div class="ixr-body"><section class="ixr-left"><div class="ixr-toolbar"><b>Сырьё</b>'+ixButton('data-ixfilter="1" aria-pressed="'+ixFilter+'"','Излишки')+'<select id="ixr-sort" aria-label="Сортировка"><option value="safe" '+(ixSort==='safe'?'selected':'')+'>По излишкам</option><option value="pts" '+(ixSort==='pts'?'selected':'')+'>По ценности</option><option value="tier" '+(ixSort==='tier'?'selected':'')+'>По тиру</option></select></div><div class="ixr-tiles">'+(shown.map(ixTile).join('')||'<div class="ixr-empty">Нет подходящего сырья. '+(ixFilter?'Покажите весь запас.':'Добывайте снаряжение в кампании и рейде.')+'</div>')+'</div><div class="ixr-foot"><small>Свободно / на складе · удерживайте для поиска</small>'+ixButton('data-ixclear="1"','Очистить',false,!basket.length)+ixButton('data-ixrules="1"','Защита')+'</div></section><section class="ixr-right"><div class="ixr-out">'+ixOutputArt(kind)+'<div><small>Результат переработки</small><h2>'+qtyName(kind)+'</h2></div><strong class="ixr-output" aria-live="polite">+'+fmt(output)+'</strong></div><div class="ixr-target"><b>Цель, шт.</b>'+ixButton('data-ixdelta="-1" aria-label="Уменьшить цель"','−')+'<input id="ixr-goal" type="number" inputmode="numeric" min="1" aria-label="Целевое количество" value="'+ixGoal+'">'+ixButton('data-ixdelta="1" aria-label="Увеличить цель"','+')+ixButton('data-ixmax="1"','Макс.')+'</div>'+ixBar(output/ixGoal*100)+'<div class="ixr-status">'+status+'</div><div class="ixr-basket">'+(lines||'<div class="ixr-empty">Нет выбранных материалов</div>')+'</div><div class="ixr-actions">'+ixButton('data-ixauto="1"','Подобрать сырьё')+ixButton('data-ixconfirm="1"','Переработать '+fmt(output),true,!q.ok)+'</div></section></div></section>';
+  // A refresh with identical visible data must not replace the live CTA,
+  // focus, scroll, or grid-owned touch lifecycle during a user's gesture.
+  const mounted=$('#view>.ixr');
+  const inert=!!(mounted?.hasAttribute?.('inert')&&$('#overlay2')?.innerHTML);
+  if(mounted&&ixRenderedMarkup.get(mounted)===markup){
+    if(!inert)mounted.removeAttribute?.('inert');
+    return;
+  }
+  root.innerHTML=markup;
+  const page=$('#view>.ixr');
+  if(page){ixRenderedMarkup.set(page,markup);if(inert)page.setAttribute?.('inert','');}
   const grid=$('#view .ixr-tiles'),list=$('#view .ixr-basket');
   if(grid){grid.scrollTop=ixScroll;ixBindGesture(grid);}if(list)list.scrollTop=ixBasketScroll;
   const sort=$('#ixr-sort'),goal=$('#ixr-goal');
   if(sort)sort.onchange=()=>{ixSort=sort.value;renderRecycler();};
-  if(goal)goal.onchange=()=>{ixSetGoal(goal.value);renderRecycler();};
+  if(goal)goal.onchange=()=>{ixSetGoal(goal.value);goal.value=String(ixGoal);renderRecycler();};
 }
 function ixSetGoal(value){const n=Math.floor(Number(value));ixGoal=Number.isSafeInteger(n)?Math.max(1,Math.min(n,Math.floor(Number.MAX_SAFE_INTEGER/SCRAP[kind].threshold))):1;}
 function ixUpdateQuantity(){
@@ -182,7 +196,7 @@ function ixOpenFinder(key,fromEdit){
   $('#view>.ixr')?.setAttribute?.('inert','');
   recyclerClick.openSearch(ref,()=>{
     const host=$('#overlay2');if(host)host.innerHTML='';
-    ixDraft=null;renderRecycler();
+    ixDraft=null;$('#view>.ixr')?.removeAttribute?.('inert');renderRecycler();
     if(draft)ixEdit(draft.key,draft);
   });
 }
@@ -258,6 +272,7 @@ function recyclerClick(d){
   return false;
 }
 recyclerClick.start=(k=null,goal=1,priority=[],back=null)=>{
+  const old=$('#view>.ixr');if(old)ixRenderedMarkup.delete(old);
   kind=Object.hasOwn(SCRAP,k)?k:'ix_plate';basket=[];ixFilter=false;ixSort='safe';ixParts=false;
   ixPriority=priority;ixBack=back;ixScroll=0;ixBasketScroll=0;ixDraft=null;ixConfirmation=null;selected=null;
   ixSetGoal(goal);set_view('recycler');

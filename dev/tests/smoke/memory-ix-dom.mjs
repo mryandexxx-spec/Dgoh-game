@@ -51,6 +51,27 @@ try {
     const box=await page.$eval('.ixpage',el=>{const b=el.getBoundingClientRect();return {x:b.x,y:b.y,right:b.right,bottom:b.bottom};});
     assert.ok(box.x>=-2 && box.right<=width+2 && box.y>=-2 && box.bottom<=height+2,width+': recycler viewport '+JSON.stringify(box));
     assert.ok(await page.$('[data-ixkind="ix_plate"]'),width+': categories');
+    // Real runtime contract: unchanged refresh preserves interactive nodes;
+    // a stock change must still invalidate the presentation immediately.
+    const refresh=await page.evaluate(()=>{
+      const selector='.ixr-tile[data-ixselect="mask2"]';
+      const before=document.querySelector(selector);
+      const old=before.getAttribute('aria-label');
+      const refresh=()=> (0,eval)('renderRecycler()');
+      refresh();
+      const stable=before===document.querySelector(selector)&&before.isConnected;
+      let changed=false,restored=false;
+      try{
+        (0,eval)('S.inv.mask2=101');refresh();
+        const current=document.querySelector(selector);
+        changed=current!==before&&current.getAttribute('aria-label').includes('на складе 101');
+      }finally{
+        (0,eval)('S.inv.mask2=100');refresh();
+        restored=document.querySelector(selector).getAttribute('aria-label')===old;
+      }
+      return {stable,changed,restored};
+    });
+    assert.deepEqual(refresh,{stable:true,changed:true,restored:true},width+': recycler refresh identity and stock invalidation');
     const initialPlate = await page.evaluate(() => (0,eval)('S.ix_plate'));
     await page.screenshot({path:'dist/e3-ix-' + width + '.png'});
     // Touch-driven iPhone viewport: make the intended target visible and
@@ -104,24 +125,38 @@ try {
     await page.touchscreen.tap(rulesHit.x,rulesHit.y);
     await page.waitForSelector('#ixr-parts',{visible:true,timeout:5000});
     await page.click('[data-ixcancel]');
-    const longTarget=await page.$eval('.ixr-tile[data-ixselect="mask2"]',async el=>{
-      el.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
+    // Do not measure a retained ElementHandle after yielding to layout.
+    // Re-query the live node, and still require an actual reachable touch.
+    const longTarget=await page.evaluate(async ()=>{
+      const selector='.ixr-tile[data-ixselect="mask2"]';
+      document.querySelector(selector)?.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const el=document.querySelector(selector);
+      if(!el)return {reachable:false,reason:'tile missing after layout'};
       const r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,hit=document.elementFromPoint(x,y);
-      return {x,y,reachable:el.contains(hit),hit:hit?.outerHTML?.slice(0,180)};
+      return {x,y,reachable:el.isConnected&&r.width>0&&r.height>0&&el.contains(hit),hit:hit?.outerHTML?.slice(0,180)};
     });
     assert.ok(longTarget.reachable,width+': long-press target must be reachable '+JSON.stringify(longTarget));
     // Capture real event order for diagnosis if the gesture is lost.
     await page.evaluate(()=>{
       window.__ixGestureTrace=[];
       const grid=document.querySelector('.ixr-tiles');
+      window.__ixHeldGrid=grid;
+      window.__ixHeldTile=grid.querySelector('[data-ixselect="mask2"]');
       for(const type of ['touchstart','touchmove','touchend','touchcancel','pointerdown','pointerup','pointercancel','contextmenu','click','scroll']){
         grid.addEventListener(type,e=>window.__ixGestureTrace.push({type,time:performance.now(),pointerType:e.pointerType,key:e.target.closest?.('[data-ixselect]')?.dataset.ixselect,scroll:grid.scrollTop,x:e.changedTouches?.[0]?.clientX??e.clientX,y:e.changedTouches?.[0]?.clientY??e.clientY}),{capture:true,passive:true});
       }
     });
     const client=await page.createCDPSession();
     await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:longTarget.x,y:longTarget.y}]});
-    await new Promise(resolve=>setTimeout(resolve,650));
+    await new Promise(resolve=>setTimeout(resolve,150));
+    const held=await page.evaluate(()=>{
+      (0,eval)('renderRecycler()');
+      const grid=document.querySelector('.ixr-tiles');
+      return grid===window.__ixHeldGrid&&window.__ixHeldTile===grid.querySelector('[data-ixselect="mask2"]')&&window.__ixHeldTile.isConnected;
+    });
+    assert.ok(held,width+': unchanged refresh must preserve an in-flight long touch');
+    await new Promise(resolve=>setTimeout(resolve,500));
     await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     try{await page.waitForSelector('.find-r6',{visible:true,timeout:5000});}catch(e){throw new Error(width+': stationary long tap did not open FIND '+JSON.stringify(await page.evaluate(()=>window.__ixGestureTrace)),{cause:e});}
     assert.equal(await page.evaluate(()=>(0,eval)('infoKey')),'gefrag:mask2');
