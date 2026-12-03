@@ -1,0 +1,182 @@
+{
+  "raw_triangles": {
+    "body": 12591,
+    "hood": 1688,
+    "mantle": 1345
+  },
+  "parts": {
+    "body": {
+      "vertices": 8976,
+      "triangles": 12117,
+      "min": [
+        -0.8102855086326599,
+        0,
+        -0.12987899780273438
+      ],
+      "max": [
+        0.8102853894233704,
+        1.7499998807907104,
+        0.129878968000412
+      ]
+    },
+    "hood": {
+      "vertices": 901,
+      "triangles": 1083,
+      "min": [
+        -0.2088888955116272,
+        1.3310975056886674,
+        -0.24787535905838015
+      ],
+      "max": [
+        0.20830960541963578,
+        1.8197459948062897,
+        0.13306880176067354
+      ]
+    },
+    "mantle": {
+      "vertices": 659,
+      "triangles": 785,
+      "min": [
+        -0.30570540726184847,
+        0.050000000000000044,
+        -0.30117125287652013
+      ],
+      "max": [
+        0.3057978138327599,
+        1.3775644928216935,
+        0.15039699897170067
+      ]
+    }
+  },
+  "clips": {
+    "Idle": {
+      "duration": 2,
+      "tracks": 74
+    },
+    "Approach": {
+      "duration": 0.6333330273628235,
+      "tracks": 74
+    },
+    "Return": {
+      "duration": 1.0333329439163208,
+      "tracks": 74
+    },
+    "Attack": {
+      "duration": 1.9666670560836792,
+      "tracks": 74
+    },
+    "Special": {
+      "duration": 3.733333110809326,
+      "tracks": 74
+    },
+    "Ultimate": {
+      "duration": 3.9666669368743896,
+      "tracks": 74
+    },
+    "Hit": {
+      "duration": 1.6333329677581787,
+      "tracks": 74
+    },
+    "Dodge": {
+      "duration": 1.399999976158142,
+      "tracks": 74
+    },
+    "Death": {
+      "duration": 2.200000047683716,
+      "tracks": 74
+    },
+    "Victory": {
+      "duration": 2.4,
+      "tracks": 74
+    }
+  },
+  "source_sha256": {
+    "Approach.glb": "b5a3cf47ef0ede50c64b0acd6855d722cd7c3b705b85c97ec12531fd4594073f",
+    "Attack.glb": "2f3d440f980520be9ee0da88b16edb23977f0892ed7f145cb58d8c795268351b",
+    "Death.glb": "c8d45b8ede788305cf7070c09d5d9e43679ec60fa1b7f384ba5b72f834021bc6",
+    "Dodge.glb": "7c7e14ee571849bbc3b3464b565e1436c5ed2aec89a8a8f82ac8e4632d260314",
+    "Hit.glb": "43ecc30bf95246cb08a148c50d6875130e954e01e423da10675e1077a6aba6f4",
+    "Idle.glb": "7cdefb848ce03511a3456330aafe3d9454306e5c4e9b59ce491fe752c6c73e85",
+    "Jessica-rigged.glb": "396fe752c4d82143a95479d1f6719151a933fe4c1bc6f9084ab87f2fa2cdc7a5",
+    "Return.glb": "bf3c9d7ea55ac54a071745e3d124776e024f5acab16b3b7c3adc4fec9ce28977",
+    "Special.glb": "641d8e5397cae6bd6242f8bc8d1d59344ba6d551e8b88a58cdb7e5164ce1fe98",
+    "Ultimate.glb": "3ae6898c38daa94ac4c065c0dd3d751eff9009e0b9e76cd4fdba3706f1eed93d",
+    "Victory.glb": "7bfdb124f6f3cafb4810ef3d4769ba3ed63139b87473f22bb75568a6940eb7fe",
+    "hood.glb": "3bc5bb999c38439181abc0bdf601d1bcc5f92ce44a2cc96a7f984da2146686c9",
+    "mantle.glb": "596dcf73846c4498e565460b4186ff158dcb18a830f9b27d5bd1283af94a471c",
+    "source.glb": "6d856a9d18b9c25f451989c37aedab061e310f2806a21b93c308b8c0af5dac7d"
+  },
+  "rig_height_m": 1.75,
+  "cloth_bones": 9,
+  "textures": {
+    "jessica-body-alb.jpg": {
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "bytes": 322481
+    },
+    "jessica-body-nrm.jpg": {
+      "dimensions": [
+        512,
+        512
+      ],
+      "bytes": 67990
+    },
+    "jessica-body-orm.jpg": {
+      "dimensions": [
+        512,
+        512
+      ],
+      "bytes": 107393
+    },
+    "jessica-hood-alb.jpg": {
+      "dimensions": [
+        512,
+        512
+      ],
+      "bytes": 43738
+    },
+    "jessica-hood-nrm.jpg": {
+      "dimensions": [
+        256,
+        256
+      ],
+      "bytes": 7448
+    },
+    "jessica-hood-orm.jpg": {
+      "dimensions": [
+        256,
+        256
+      ],
+      "bytes": 20496
+    },
+    "jessica-mantle-alb.jpg": {
+      "dimensions": [
+        512,
+        512
+      ],
+      "bytes": 36282
+    },
+    "jessica-mantle-nrm.jpg": {
+      "dimensions": [
+        256,
+        256
+      ],
+      "bytes": 6955
+    },
+    "jessica-mantle-orm.jpg": {
+      "dimensions": [
+        256,
+        256
+      ],
+      "bytes": 12039
+    }
+  },
+  "joints": 37,
+  "dgm_bytes": 1284892,
+  "glb_bytes": 4587000,
+  "dgm_sha256": "3a2157581c546237ca1faf5d46383a8df72c6eb4217c5d57cc8921aad9f63a6c",
+  "glb_sha256": "f0dfe82b4ae67128c1bfc3f8fc4ae709213ba5a86f74fd925b9ba45ed00ad611",
+  "glb_finish": "glTF-Transform unweld → MikkTSpace tangents → weld"
+}

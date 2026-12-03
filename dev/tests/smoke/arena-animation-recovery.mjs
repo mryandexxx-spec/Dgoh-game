@@ -110,3 +110,6 @@ try{
 
 // The same registered animation gate owns the new Leto package.
 await (await import('./arena-animation-leto.mjs')).runLetoAcceptance(html, path.join(out, 'leto'));
+
+// Jessica uses this existing animation gate, without a new CI job.
+await (await import('./arena-animation-jessica.mjs')).runJessicaAcceptance(html,path.join(out,'jessica'));

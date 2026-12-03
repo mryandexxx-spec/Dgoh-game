@@ -175,7 +175,7 @@ class Arena3D extends GameScene {
         const ab = B.lastKey && B.lastKey !== 'gl' && o.def ? o.def[B.lastKey] : null;
         o.act = { key: B.lastKey, kind, t0: now, dur, dir: nd, to, tg, dt, ab, f1, f2 };
         if (['special', 'ult'].includes(B.lastKey) && !this.raid && !(typeof CINE_OFF === 'function' && CINE_OFF())) { const pts = [kind === 'melee' || kind === 'aoe' ? to : o.base, ...tg.map(t => t.base)], c = V3(); for (const q of pts) c.addInPlace(q); c.scaleInPlace(1 / pts.length); this.cine = { t0: now, dur: dur + 700 / sp, p: c, side: o.side, ult: B.lastKey === 'ult' }; }
-        if (ab && (ab.fx || ab.heal || ab.tm || ab.shieldSelf || ab.cleanse)) this.at(now + (kind === 'cast' ? .3 : .55) * dur, () => this.buffFX(B, o, ab));
+        if (ab && (ab.fx || ab.heal || ab.tm || ab.shieldSelf || ab.cleanse)) this.at(now + (o.def?.id === 'jessica' ? (o.anim?.hit?.(B.lastKey) || (kind === 'cast' ? .3 : .55)) : kind === 'cast' ? .3 : .55) * dur, () => this.buffFX(B, o, ab));
         const hitAt = unmapK((o.anim && o.anim.hit && o.anim.hit(B.lastKey)) || { melee: .52, aoe: .56, shoot: .4, voice: .5, cast: .3 }[kind], o.act) * dur;
         for (const t of tg) { this.hitDelay[t.uid] = hitAt; t.hitDir = nd.clone(); }
       }
@@ -186,13 +186,14 @@ class Arena3D extends GameScene {
       if (u.revivedNow) { u.revivedNow = false; o.dead = true; o.deathT = now + dl; o.rise = now + dl + 1500; }
       if (!u.alive && !o.dead) { o.dead = true; o.deathT = now + dl; }
       for (const e of B.events) if (e.uid === u.uid) {
+        if (o.def?.id === 'jessica' && e.kind === 'miss' && ['Уклон', 'Предвидение'].includes(e.text)) o.dodgeT = now + dl;
         if (/dmg|crit|raw|shield|poison/.test(e.kind)) { o.hitT = now + dl; o.hitCrit = e.kind === 'crit'; if (!o.boss) this.at(now + dl, () => this.sparkFX(o, e.kind === 'crit' ? 2 : e.kind === 'shield' ? 0 : 1)); }
         if (e.kind === 'shield' && !o.boss) { if (o.def?.id === 'leto') o.parryT = now + dl; this.at(now + dl, () => shieldImpactFX(this, o)); }
         if (e.kind === 'heal') { o.healT = now + dl; this.at(now + dl, () => this.healFX(o)); }
         if (e.kind === 'crit') this.at(now + dl, () => { this.shakeT = performance.now(); });
       }
       o.active = B.active === u; o.tgt = targets.has(u.uid); o.charm = !!u.charmed;
-      if (o.def?.id === 'leto' && B.over === o.side && u.alive && !o.victoryT) o.victoryT = now;
+      if (['leto', 'jessica'].includes(o.def?.id) && B.over === o.side && u.alive && !o.victoryT) o.victoryT = now;
       o.shieldK = u.alive && u.maxShield > 0 && u.shield > 0 ? u.shield / u.maxShield : 0;
       if (o.bubble) syncShieldBubble(o, now / 1000);
       o.stealth = !!u.fx.stealth; o.phaseN = u.phase || 1;

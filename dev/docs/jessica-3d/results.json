@@ -1,0 +1,242 @@
+[
+  {
+    "width": 844,
+    "height": 390,
+    "quality": "med",
+    "authored": true,
+    "clip": "Showcase",
+    "joints": 37,
+    "parts": [
+      {
+        "name": "jessica_body",
+        "vertices": 8976,
+        "tris": 12117
+      },
+      {
+        "name": "jessica_hood",
+        "vertices": 901,
+        "tris": 1083
+      },
+      {
+        "name": "jessica_mantle",
+        "vertices": 659,
+        "tris": 785
+      }
+    ],
+    "meshes": 70,
+    "materials": 47,
+    "skeletons": 1,
+    "textures": 18,
+    "draws": 1868,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "actions": [
+      {
+        "speed": 1,
+        "key": "basic",
+        "recovered": true,
+        "voices": 0,
+        "slashes": 0
+      },
+      {
+        "speed": 1,
+        "key": "special",
+        "recovered": true,
+        "voices": 1,
+        "slashes": 0
+      },
+      {
+        "speed": 1,
+        "key": "ult",
+        "recovered": true,
+        "voices": 1,
+        "slashes": 0
+      },
+      {
+        "speed": 2,
+        "key": "basic",
+        "recovered": true,
+        "voices": 0,
+        "slashes": 0
+      },
+      {
+        "speed": 2,
+        "key": "special",
+        "recovered": true,
+        "voices": 1,
+        "slashes": 0
+      },
+      {
+        "speed": 2,
+        "key": "ult",
+        "recovered": true,
+        "voices": 1,
+        "slashes": 0
+      },
+      {
+        "speed": 4,
+        "key": "basic",
+        "recovered": true,
+        "voices": 0,
+        "slashes": 0
+      },
+      {
+        "speed": 4,
+        "key": "special",
+        "recovered": true,
+        "voices": 1,
+        "slashes": 0
+      },
+      {
+        "speed": 4,
+        "key": "ult",
+        "recovered": true,
+        "voices": 1,
+        "slashes": 0
+      },
+      {
+        "state": "Hit",
+        "clip": "Hit"
+      },
+      {
+        "state": "Dodge",
+        "clip": "Dodge"
+      },
+      {
+        "state": "Death",
+        "clip": "Death"
+      },
+      {
+        "state": "Victory",
+        "clip": "Victory"
+      }
+    ],
+    "perf": {
+      "median": 0.6999999999534339,
+      "p95": 1.3000000000465661,
+      "drawsPerFrame": 28,
+      "meshes": 70,
+      "textures": 18
+    },
+    "errors": []
+  },
+  {
+    "width": 667,
+    "height": 375,
+    "quality": "low",
+    "authored": true,
+    "clip": "Showcase",
+    "joints": 37,
+    "parts": [
+      {
+        "name": "jessica_body",
+        "vertices": 8976,
+        "tris": 12117
+      },
+      {
+        "name": "jessica_hood",
+        "vertices": 901,
+        "tris": 1083
+      },
+      {
+        "name": "jessica_mantle",
+        "vertices": 659,
+        "tris": 785
+      }
+    ],
+    "meshes": 70,
+    "materials": 47,
+    "skeletons": 1,
+    "textures": 17,
+    "draws": 1106,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "actions": [
+      {
+        "speed": 1,
+        "key": "basic",
+        "recovered": true,
+        "voices": 0,
+        "slashes": 0
+      },
+      {
+        "speed": 1,
+        "key": "special",
+        "recovered": true,
+        "voices": 1,
+        "slashes": 0
+      },
+      {
+        "speed": 1,
+        "key": "ult",
+        "recovered": true,
+        "voices": 1,
+        "slashes": 0
+      },
+      {
+        "speed": 2,
+        "key": "basic",
+        "recovered": true,
+        "voices": 0,
+        "slashes": 0
+      },
+      {
+        "speed": 2,
+        "key": "special",
+        "recovered": true,
+        "voices": 1,
+        "slashes": 0
+      },
+      {
+        "speed": 2,
+        "key": "ult",
+        "recovered": true,
+        "voices": 1,
+        "slashes": 0
+      },
+      {
+        "speed": 4,
+        "key": "basic",
+        "recovered": true,
+        "voices": 0,
+        "slashes": 0
+      },
+      {
+        "speed": 4,
+        "key": "special",
+        "recovered": true,
+        "voices": 1,
+        "slashes": 0
+      },
+      {
+        "speed": 4,
+        "key": "ult",
+        "recovered": true,
+        "voices": 1,
+        "slashes": 0
+      },
+      {
+        "state": "Hit",
+        "clip": "Hit"
+      },
+      {
+        "state": "Dodge",
+        "clip": "Dodge"
+      },
+      {
+        "state": "Death",
+        "clip": "Death"
+      },
+      {
+        "state": "Victory",
+        "clip": "Victory"
+      }
+    ],
+    "perf": {
+      "median": 0.6999999999534339,
+      "p95": 2.199999999953434,
+      "drawsPerFrame": 17,
+      "meshes": 70,
+      "textures": 17
+    },
+    "errors": []
+  }
+]
