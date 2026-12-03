@@ -200,7 +200,13 @@
 .battle.pkg9 .atr-pick-prompt b { display:block;font:650 13px var(--f-body); }
 .battle.pkg9 .atr-pick-prompt small { display:block;font:11px var(--f-body);color:#e0eae5; }
 .battle.pkg9 .atr-pick-prompt button { flex:none; min-width:58px;height:44px;border:1px solid #65918a;background:#182c2be8;border-radius:22px;color:#e4fffc; }
-.battle.pkg9 .atr-pick-marker { display:grid; place-items:center; flex:none; width:44px;height:44px;margin:-4px 0 0;padding:0;border:0;background:none;pointer-events:auto; }
+/* Selection shares the existing measured health label: a horizontal
+   44px target avoids increasing every eligible label by a full extra row.
+   Keep the marker and health together in the ResizeObserver packing box. */
+.battle.pkg9 .atr-selectable .world-label { display:grid; grid-template-columns:auto 44px; column-gap:5px; align-items:center; justify-items:center; z-index:9; }
+.battle.pkg9 .atr-selectable .world-label > .hud { grid-column:1; grid-row:1; }
+.battle.pkg9 .atr-selectable .world-label > .intent { grid-column:1/-1; grid-row:2; }
+.battle.pkg9 .atr-pick-marker { grid-column:2;grid-row:1;position:relative;z-index:1;display:grid;place-items:center;box-sizing:border-box;width:44px;height:44px;min-width:44px;min-height:44px;margin:0;padding:0;border:0;background:none;pointer-events:auto; }
 .battle.pkg9 .atr-pick-marker i { width:22px;height:22px; transform:rotate(45deg);background:#183c3bd9;border:1.5px solid #baf7e7;box-shadow:0 0 0 3px #092926aa,0 0 10px #83e0d86b,inset 0 0 0 4px #1d4c48;pointer-events:none; }
 .battle.pkg9 .atr-selectable .fig { cursor:pointer; }
 @media (orientation:landscape) and (max-width:700px) {

@@ -90,8 +90,26 @@ try {
     check(groups.length===3&&enhanced&&!enhanced.disabled,'Duncan choices');
     await page.screenshot({path:path.join(out,'r3-fan-'+width+'-'+gfx+'.png')});
     await page.click('[data-atr-group="'+enhanced.idx+'"]');
-    await page.waitForSelector('.atr-pick-marker');
-    await page.waitForFunction(()=>[...document.querySelectorAll('.atr-pick-marker')].every(e=>{const r=e.getBoundingClientRect();return r.width>=44&&r.height>=44&&e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),{timeout:10000});
+    // Inspect the real hit target, not a DOM-only click. DOMRect translation
+    // can round a 44px CSS box by a fraction of a device-independent pixel.
+    const markerMetrics=()=>[...document.querySelectorAll('.atr-pick-marker')].map(e=>{
+      const r=e.getBoundingClientRect(), c=getComputedStyle(e), hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2), label=e.closest('.world-label'), box=label.getBoundingClientRect();
+      return {uid:e.dataset.atrTarget,x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom,cssW:parseFloat(c.width),cssH:parseFloat(c.height),hit:e.contains(hit),occluder:hit?.outerHTML.slice(0,180),label:{x:box.x,y:box.y,w:box.width,h:box.height}};
+    });
+    const waitMarkers=async tag=>{
+      await page.waitForSelector('.atr-pick-marker');
+      try{
+        await page.waitForFunction(()=>{const a=[...document.querySelectorAll('.atr-pick-marker')];return a.length===4&&a.every(e=>{
+          const r=e.getBoundingClientRect(),c=getComputedStyle(e);
+          return parseFloat(c.width)>=44&&parseFloat(c.height)>=44&&r.width>=43.9&&r.height>=43.9&&r.left>=0&&r.top>=0&&r.right<=innerWidth+.1&&r.bottom<=innerHeight+.1&&e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        });},{timeout:10000,polling:'raf'});
+      }catch(error){
+        console.error('R3 marker geometry '+tag+' '+width+' '+JSON.stringify(await page.evaluate(markerMetrics)));
+        await page.screenshot({path:path.join(out,'r3-marker-failure-'+tag+'-'+width+'-'+gfx+'.png')});
+        throw error;
+      }
+    };
+    await waitMarkers('first');
     check(await page.$$eval('.atr-pick-marker',a=>a.length)===4,'eligible allies');
     check(await run('BT.B.atreides.sides.A.points')===3,'spent before target');
     await page.screenshot({path:path.join(out,'r3-target-'+width+'-'+gfx+'.png')});
@@ -101,6 +119,7 @@ try {
     await page.click('[data-ab="special"]');
     await page.click('[data-atr-group="'+enhanced.idx+'"]');
     const paul=await run("BT.B.units.find(x=>x.def.id==='paul').uid");
+    await waitMarkers('stale');
     // Revalidate at commit: a stale unaffordable selection must not act.
     await run('BT.B.atreides.sides.A.points=0;');
     await page.click('[data-atr-target="'+paul+'"]');
@@ -109,7 +128,7 @@ try {
     await run('BT.B.atreides.sides.A.points=3;renderBattle();');
     await page.click('[data-ab="special"]');
     await page.click('[data-atr-group="'+enhanced.idx+'"]');
-    await page.waitForFunction(uid=>{const e=document.querySelector('[data-atr-target="'+uid+'"]');if(!e)return false;const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));},{timeout:10000},paul);
+    await waitMarkers('commit');
     await page.click('[data-atr-target="'+paul+'"]');
     check(await run('BT.B.atreides.sides.A.points')===1,'wrong spend');
     check(await run('BT.B.atreides.sides.A.cover.target')===paul,'wrong cover target');
