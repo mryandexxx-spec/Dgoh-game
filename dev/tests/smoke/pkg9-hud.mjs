@@ -32,7 +32,7 @@ try {
     await page.goto(srv.url(path.basename(html)), {waitUntil:'load'});
     await page.evaluate(async () => {
       if (!await loadB3()) throw Error('3D unavailable');
-      const ids=Object.keys(CH).filter(id=>CH[id]&&!CH[id].boss&&prog(id).stars).slice(0,5);
+      const ids=['leto','duncan','paul','jessica','gurney'];
       const enemies=Object.keys(CH).filter(id=>CH[id]&&!CH[id].boss).slice(5,10);
       launch({mode:'camp',dlg:false,scene:'court',i:0,title:'Проверка A3+A4',desert:false,
         squad:ids,enemy:enemies.map(id=>enemyProg(id,65,false))});
@@ -64,6 +64,35 @@ try {
     const good = pass && open && closed && hidden && compact === a.compact && errors.length===0;
     console.log((good?'PASS':'FAIL')+' package9 HUD '+width+'x'+height+' / '+gfx+' actions='+a.abilities.length+' drawer='+open+'/'+closed+' errors='+errors.length);
     if (!good) {console.log(JSON.stringify({a,open,closed,hidden,compact,errors}));errorsCount++;}
+    // R3: real native arena, no modal; explicit ally target and exact spend.
+    const run=c=>page.evaluate(c=>(0,eval)(c),c);
+    const check=(ok,message)=>{if(!ok)throw Error('R3 '+width+' '+message);};
+    await run("clearTimeout(BT.timer);BT.auto=false;BT.hudVisible=true;BT.waiting=BT.B.units.find(x=>x.def.id==='duncan');startTurn(BT.B,BT.waiting);BT.waiting.cd.special=0;BT.B.atreides.sides.A.points=3;BT.B.atreides.sides.A.stats.initial=3;renderBattle();");
+    await page.waitForSelector('.atr-loyalty-segmented');
+    check(await page.evaluate(()=>{const a=document.querySelector('.atr-loyalty').getBoundingClientRect(),b=document.querySelector('.pkg9-enemy').getBoundingClientRect(),c=document.querySelector('.pkg9-controls').getBoundingClientRect();return a.left>=c.right&&a.right<=b.left;}),'Loyalty overlaps controls or target');
+    await page.click('[data-ab="special"]');
+    check(await page.$('#bpop')===null,'modal appeared');
+    const groups=await page.$eval('.atr-fan-choice',a=>a.map(x=>({text:x.textContent,disabled:x.disabled,idx:x.dataset.atrGroup})));
+    const enhanced=groups.find(x=>x.text.includes('Усиленное прикрытие'));
+    check(groups.length===3&&enhanced&&!enhanced.disabled,'Duncan choices');
+    await page.screenshot({path:path.join(out,'r3-fan-'+width+'-'+gfx+'.png')});
+    await page.click('[data-atr-group="'+enhanced.idx+'"]');
+    await page.waitForSelector('.atr-pick-marker');
+    check(await page.$eval('.atr-pick-marker',a=>a.length)===4,'eligible allies');
+    check(await run('BT.B.atreides.sides.A.points')===3,'spent before target');
+    await page.screenshot({path:path.join(out,'r3-target-'+width+'-'+gfx+'.png')});
+    await page.click('[data-atr-back]');
+    await page.click('[data-atr-cancel]');
+    check(await run('BT.B.atreides.sides.A.points')===3,'cancel spent');
+    await page.click('[data-ab="special"]');
+    await page.click('[data-atr-group="'+enhanced.idx+'"]');
+    const paul=await run("BT.B.units.find(x=>x.def.id==='paul').uid");
+    await page.click('[data-atr-target="'+paul+'"]');
+    check(await run('BT.B.atreides.sides.A.points')===1,'wrong spend');
+    check(await run('BT.B.atreides.sides.A.cover.target')===paul,'wrong cover target');
+    check(await page.$('.atr-pick-marker')===null,'stale markers');
+    await run('clearTimeout(BT.timer)');
+    if(errors.length)throw Error(errors.join('; '));
     await page.close();
   }
 } finally {await browser.close();await srv.close();}
