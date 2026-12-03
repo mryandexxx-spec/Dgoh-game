@@ -140,7 +140,7 @@ for (let c = 0; c < CYCLES; c++) {
   // UI-10: real WebGL theme, art and DOM must switch together; verify
   // all six factions and multi-faction/legend overrides once per run.
   if (c === 0) {
-    const examples = [['stilgar','frem'],['baron','hark'],['duncan','atr'],['shaddam','cor'],['mohiam','bg'],['erasmus','mach'],['muaddib','frem'],['jessica','atr'],['feyd','hark'],['duncan','atr'],['paul','atr']];
+    const examples = [['stilgar','frem'],['baron','hark'],['duncan','atr'],['shaddam','cor'],['mohiam','bg'],['erasmus','mach'],['muaddib','frem'],['jessica','atr'],['leto','atr'],['feyd','hark'],['duncan','atr'],['paul','atr']];
     const worlds = {frem:[0,.90,'sand',false],hark:[.55,.48,'tile',true],atr:[0,.78,'tile',true],cor:[0,.42,'tile',true],bg:[0,.82,'rock',false],mach:[.60,.55,'tile',true]};
     const legendTheme = await page.evaluate(() => (0,eval)("heroThemeKey({id:'baron_legend',f:['cor']})"));
     if (legendTheme !== 'hark') errors.push('GFX-03: staged legendary Baron override');
@@ -168,6 +168,7 @@ for (let c = 0; c < CYCLES; c++) {
             canvases:hc.querySelectorAll('.hcfig canvas').length,
             dpr:1/h.engine.getHardwareScalingLevel(),
             expectedDpr:Math.min(window.devicePixelRatio||1,gfx(h.small).dpr.hero)*(h.pilot?(['duncan','baron'].includes(h.def.id)?gfx(h.small).heroPilotScale:gfx(h.small).heroShowcaseScale):1),
+            lighting:{exposure:h.pipe.imageProcessing.exposure,contrast:h.pipe.imageProcessing.contrast,vig:h.pipe.imageProcessing.vignetteWeight,hemi:h.hemi.intensity,fillZ:h.rim2.position.z,fill:h.rim2.intensity},
             dof:h.pipe.depthOfFieldEnabled,
             expectedDof:!!(gfx(h.small).dof === true || gfx(h.small).dof === 'hero') && !(h.pilot && h.small && gfx(h.small).level === 'med') };
         })()`));
@@ -180,9 +181,23 @@ for (let c = 0; c < CYCLES; c++) {
             Math.abs(p.dpr-p.expectedDpr)>.015 || p.dof !== p.expectedDof || p.skills !== p.expectedSkills || p.signature !== p.expectedSignature ||
             (id !== 'duncan' && id !== 'muaddib' && p.motion !== null))
           errors.push('GFX-03: world/layout switch '+id+' '+JSON.stringify(p));
+        const light = p.lighting;
+        if (Math.abs(light.exposure-1.18)>.001 || Math.abs(light.contrast-1.06)>.001 ||
+            Math.abs(light.vig-.75)>.001 || Math.abs(light.hemi-.55)>.001 ||
+            (key==='hark' ? light.fillZ>=0 || light.fill!==.85 :
+              light.fillZ<=0 || light.fill<1.65))
+          errors.push('ROSTER-LIGHT-01: light profile '+id+' '+JSON.stringify(light));
         if (owned && JSON.stringify(owned)!==JSON.stringify(p.ownership)) errors.push('GFX-03: floor resources replaced '+id);
         if (previous?.key===key && previous.plate!==p.plate) errors.push('GFX-03: same-world plate replaced '+id);
         owned = p.ownership; previous = {key,plate:p.plate};
+      }
+      // Keep real candidate frames in the existing diagnostics upload, not a new job.
+      if (ok >= 0 && OUT && ['leto','jessica','muaddib'].includes(id)) {
+        const ready = await until("HERO_STAGE.o.root._authored && HERO_STAGE.o.root._clipRest && HERO_STAGE.scene.isReady() && HERO_STAGE.pfIdle()", 20000);
+        if (ready < 0) errors.push('ROSTER-LIGHT-01: authored frame not ready '+id);
+        else {
+          await page.screenshot({path:path.join(path.dirname(OUT),'smoke-card-'+id+(PHONE?'-phone':'-desktop')+'.png')});
+        }
       }
       if (ok >= 0 && SHOTS && !['muaddib','jessica','feyd','paul'].includes(id)) await page.screenshot({path:path.join(SHOTS,`gfx03-${key}${PHONE ? '-phone' : ''}.png`)});
     }
