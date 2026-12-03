@@ -13,7 +13,12 @@
   },
   "Attack": {
     "mantle_min_y": 0.0397,
-    "mantle_max_y": 1.2997
+    "mantle_max_y": 1.2997,
+    "palm_contact_m": [
+      -0.044216046090092505,
+      1.319685369280567,
+      0.5840582534102166
+    ]
   },
   "Special": {
     "mantle_min_y": 0.0399,

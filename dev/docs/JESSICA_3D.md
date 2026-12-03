@@ -13,7 +13,7 @@ One 37-joint skin, three meshes/materials, ten clips, one copy of each map. Sour
 | Actual event | Clip and visual timing |
 |---|---|
 | Card, roster, squad, battle idle | Quiet closed source Idle excerpt |
-| Palm Strike basic | Approach → Attack → backward Return, original impact spark at palm extension |
+| Palm Strike basic | Approach → Attack → backward Return, actual palm aligned to target at0.8m actor separation, original impact spark at extension |
 | Voice special | Special, existing voice rings at53% |
 | Power of the Order ultimate | Ultimate, existing voice rings at35%, no mage cast pose |
 | Damage / actual evasion or foresight | Hit / Dodge; resistance and immunity do not trigger Dodge |
@@ -41,3 +41,5 @@ Comparable hero CPU submission, 60warmup+180frames, same Work browser/viewports.
 Scene meshes97→70. Six new small albedo/normal maps; source ORM never loaded at runtime. Existing common lifecycle/animation/PWA gates retained; no new CI job, full regression or PRIVATE CI.
 
 Local common lifecycle MEDphone/HIGHdesktop3cycles: one context, zero meshes/textures growth afterwarmup, zero compiles afterwake, no consoleerrors. Existing first-roster-compile and400ms camp↔battle diagnostics remain failed as documented in LETO-3D baseline; no full PASS is claimed for those thresholds. PWA173→174 upgrade, oldtab, no duplicateassets, offline and freshinstall passed; one warm-message timeout during simultaneous WebGL tests was absent in isolated rerun.
+
+Final palm-contact audit: source strike yaw−1.02rad, actor separation0.8m; actual game hand projection at contact0.605m forward/0.018m lateral in both profiles. Explicit native assertions preserve this alignment and reject sword slashes/duplicate voice pulses. The common animation harness now waits for owned save boot and captures HUD readiness/projection atomically; drift tolerances and assertions remain unchanged.

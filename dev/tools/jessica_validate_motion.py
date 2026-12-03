@@ -17,6 +17,7 @@ for name,clip in d['clips'].items():
  for t in clip['tracks']:
   ts=a(t['times'],'<f4');vs=a(t['values'],'<f4').reshape(-1,t['componentCount']);tracks[(t['joint'],t['path'])]=(ts,vs)
  minimum=100;maximum=-100
+ contact=None
  for time in np.linspace(0,clip['duration'],31):
   world={}
   for nm in order:
@@ -26,10 +27,13 @@ for name,clip in d['clips'].items():
      ts,vs=tracks[nm,path];t=np.clip(time,ts[0],ts[-1]);vals[path]=Slerp(ts,Rotation.from_quat(vs))([t]).as_quat()[0]if path=='rotation'else np.array([np.interp(t,ts,vs[:,i])for i in range(3)])
    if nm=='hips':vals['translation'][[0,2]]=np.array(p)[[0,2]]
    world[nm]=(world[parent]if parent else np.eye(4))@matrix(vals['translation'],vals['rotation'],vals['scale'])
+  if name=='Attack' and abs(time/clip['duration']-16/30)<1e-5:contact=world['handR'][:3,3].tolist()
   mats=np.array([world[nm]@np.linalg.inv(rest[nm])for nm in order]);v=np.zeros((len(pos),4))
   for k in range(4):v+=np.einsum('nij,nj->ni',mats[J[:,k]],pos)*W[:,k,None]
   minimum=min(minimum,float(v[:,1].min()));maximum=max(maximum,float(v[:,1].max()))
  report[name]={'mantle_min_y':round(minimum,4),'mantle_max_y':round(maximum,4)}
+ if contact is not None:
+  report[name]['palm_contact_m']=contact;assert abs(contact[0])<.08 and contact[2]>.55,'Palm must extend along actor forward at impact'
 print(json.dumps(report,indent=2));(r/'assets-src/jessica/motion-validation.json').write_text(json.dumps(report,indent=2)+'\n')
 
 

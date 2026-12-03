@@ -108,6 +108,8 @@
   },
   "rig_height_m": 1.75,
   "cloth_bones": 9,
+  "palm_contact_u": 0.52,
+  "palm_yaw_offset_radians": -1.02,
   "textures": {
     "jessica-body-alb.jpg": {
       "dimensions": [
@@ -176,7 +178,7 @@
   "joints": 37,
   "dgm_bytes": 1284892,
   "glb_bytes": 4587000,
-  "dgm_sha256": "3a2157581c546237ca1faf5d46383a8df72c6eb4217c5d57cc8921aad9f63a6c",
-  "glb_sha256": "f0dfe82b4ae67128c1bfc3f8fc4ae709213ba5a86f74fd925b9ba45ed00ad611",
+  "dgm_sha256": "3421d049f7bc55d16cad2fc34561329a84d3e5db138beab09016afeeedcb0239",
+  "glb_sha256": "1621523f9e573aa62ebfb16e69bf7d3419011c4e6487cb868f661a3b9e7289cb",
   "glb_finish": "glTF-Transform unweld → MikkTSpace tangents → weld"
 }

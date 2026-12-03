@@ -162,7 +162,7 @@ class Arena3D extends GameScene {
         const base = o.def?.id === 'baron_legend' && B.lastKey === 'gl' ? animBase : animBase * ANIM_SLOW;
         const center = tg.length ? tg.reduce((acc, t) => acc.add(t.base), V3()).scale(1 / tg.length) : null;
         const dir = center ? center.subtract(o.base) : V3(o.side === 'A' ? 1 : -1, 0, 0); dir.y = 0; const dl = dir.length(), nd = dl > .001 ? dir.scale(1 / dl) : V3(1, 0, 0);
-        const reach = MOCAP_OK && o.anim && (o.anim.slash || o.anim.pose) ? 1.55 : .95;     // motion-captured cuts lunge forward on their own
+        const reach = o.def?.id === 'jessica' && o.root._clipRest ? .8 : MOCAP_OK && o.anim && (o.anim.slash || o.anim.pose) ? 1.55 : .95;     // authored palm contact; motion-captured cuts lunge forward on their own
         const to = kind === 'melee' ? tg[0].base.subtract(nd.scale(reach)) : kind === 'aoe' ? center.subtract(nd.scale(1.4)) : o.base.clone();
         to.y = this.heightAt(to.x, to.z);
         let total = base, f1 = 0, f2 = 0;

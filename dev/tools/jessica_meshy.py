@@ -62,7 +62,7 @@ for nm,p,par,q,s in joints:
 JW={}
 for nm,p,par,q,s in joints:JW[nm]=(JW[par] if par else np.eye(4))@mat({'translation':p,'rotation':q,'scale':s})
 gout['skins']=[{'joints':list(nodeids.values()),'inverseBindMatrices':ga(np.array([np.linalg.inv(JW[n]).T.reshape(16) for n in nodeids],dtype='<f4'),'MAT4')}]
-parts={};report={'raw_triangles':{},'parts':{},'clips':{},'source_sha256':{},'rig_height_m':1.75,'cloth_bones':9}
+parts={};report={'raw_triangles':{},'parts':{},'clips':{},'source_sha256':{},'rig_height_m':1.75,'cloth_bones':9,'palm_contact_u':.52,'palm_yaw_offset_radians':-1.02}
 for path in sorted(R.glob('*.glb')):report['source_sha256'][path.name]=hashlib.sha256(path.read_bytes()).hexdigest()
 def geometry(src):
  p=src.g['meshes'][0]['primitives'][0];a=p['attributes'];return p,{k:src.acc(v) for k,v in a.items()},src.acc(p['indices']).reshape(-1,3)
@@ -145,7 +145,11 @@ for cname in ['Idle','Approach','Return','Attack','Special','Ultimate','Hit','Do
   duration=max(duration,float(ts[-1]))
   if tgt['path']=='rotation':
    if nm=='hips':
-    forward=Rotation.from_quat(vs[0]).apply([0,0,1]);yaw=np.arctan2(forward[0],forward[2]);vs=(Rotation.from_rotvec([0,-yaw,0])*Rotation.from_quat(vs)).as_quat()
+    forward=Rotation.from_quat(vs[0]).apply([0,0,1]);yaw=np.arctan2(forward[0],forward[2])
+    # The supplied palm strike extends to source +X/+Z. Align the actual
+    # right palm at clip52% with actor +Z, rather than its initial hips yaw.
+    if cname=='Attack':yaw+=1.02
+    vs=(Rotation.from_rotvec([0,-yaw,0])*Rotation.from_quat(vs)).as_quat()
    sourceRot[lookup[sn]]=Slerp(ts,Rotation.from_quat(vs))
   if tgt['path']=='translation':sourcePos[lookup[sn]]=(ts,vs)
   track(nm,tgt['path'],ts,vs)
