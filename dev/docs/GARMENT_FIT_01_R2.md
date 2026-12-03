@@ -1,6 +1,6 @@
 # GARMENT-FIT-01 R2 — Jessica preview
 
-Owner accepted Leto on physical iPhone and rejected Jessica v176: an oversized crown, bulky second collar and overlapping costume fragments. Leto is frozen. R2 is staged for owner review before a release PR; live v176 is unchanged.
+Owner accepted Leto on physical iPhone and rejected Jessica v176: an oversized crown, bulky second collar and overlapping costume fragments. Leto is frozen. The owner accepted the R2 hood; the R3 waist correction was also accepted. Both ship together in v177.
 
 Reused the approved source hood shell and its trim/UVs. Recentered source cross-sections and fitted the upper shell around the original head, with a lowered side/back drape. Removed the rolled collar, underlying short tabard fragments and the mantle's second bodice/central outer flap; retained its original green lining and long trimmed panels. Waist clipping interpolates source attributes rather than leaving large triangle scraps.
 
@@ -13,4 +13,4 @@ Local packed asset checks and Khronos GLB validation pass (0 errors, 0 warnings)
 - [MED source clip poses](garment-fit-01-r2/motion-844.jpg)
 - [LOW source clip poses](garment-fit-01-r2/motion-667.jpg)
 
-Artistic verdict: improved head fit and continuous costume; owner acceptance pending. Baked fabric retains the existing limited collision handling. If accepted, prepare the final version/release journal, recheck current main and overlap, then run one policy-selected final PR gate and the normal verified publication.
+Artistic verdict: the hood is accepted by the owner; final waist acceptance is recorded in GARMENT_FIT_01_R3.md. Baked fabric retains the existing limited collision handling. If accepted, prepare the final version/release journal, recheck current main and overlap, then run one policy-selected final PR gate and the normal verified publication.
