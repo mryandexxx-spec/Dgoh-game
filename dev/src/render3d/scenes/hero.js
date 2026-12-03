@@ -49,6 +49,9 @@ function heroThemeUrl(key) { return assetUrl('img/hero-factions/' + key + '.webp
 class HeroStage extends Stage3D {
   look(options = {}) {
     super.look(options);
+    // Showcase only: keep ACES highlights but lift dark clothing and backdrop.
+    // Reapply after light-sleep recreates the pipeline; no new render passes.
+    this.pipe.imageProcessing.contrast = 1.06;
     this.applyPilotLook();
     // The background sphere and radial backdrop are already self-lit/soft.
     // Rendering them into GlowLayer adds
@@ -80,7 +83,7 @@ class HeroStage extends Stage3D {
     // engine, render target, light or post-processing pass on any gfx level.
     const plate = this.backdrop = mk(bPlane(1, 1), basic3('#000000', { fog:false, double:true }), 0, 1.4, -4, false);
     plate.billboardMode = B3.Mesh.BILLBOARDMODE_ALL; plate.receiveShadows = false; plate.setEnabled(false);
-    const hemi = this.hemi = new B3.HemisphericLight('h', V3(0, 1, 0), S); hemi.intensity = .35; hemi.diffuse = col3('#c8b090'); hemi.groundColor = col3('#2a1a10'); hemi.specular = B3.Color3.Black();
+    const hemi = this.hemi = new B3.HemisphericLight('h', V3(0, 1, 0), S); hemi.intensity = .55; hemi.diffuse = col3('#c8b090'); hemi.groundColor = col3('#2a1a10'); hemi.specular = B3.Color3.Black();
     const key = this.key = new B3.DirectionalLight('key', V3(-.5, -.8, -.6), S); key.position = V3(4, 7, 6); key.intensity = 1.7; key.diffuse = col3('#ffe2b8');
     key.autoUpdateExtends = false; key.orthoLeft = -2; key.orthoRight = 2; key.orthoTop = 3; key.orthoBottom = -1; key.shadowMinZ = .5; key.shadowMaxZ = 20;
     const rim = this.rim = new B3.SpotLight('rim', V3(-2.5, 3.2, -2.5), V3(.6, -.5, .6), Math.PI / 3, 2, S); rim.intensity = 1.6; rim.diffuse = col3('#8fc0ff');
@@ -121,7 +124,10 @@ class HeroStage extends Stage3D {
     const rp = new B3.ReflectionProbe('rp', gfx(this.small).probe.hero, S); rp.renderList.push(bg); rp.refreshRate = B3.RenderTargetTexture.REFRESHRATE_RENDER_ONCE; S.environmentTexture = rp.cubeTexture;
     if (ENV_HDR) try { const env = new B3.CubeTexture(ENV_HDR, S, null, false, null, () => { S.environmentTexture = env; S.environmentIntensity = .85; }, () => {}, undefined, true, '.env'); } catch (e) {}   // фаза 5, шаг 6: prefiltered .env (мипы + SH готовы, без префильтрации на устройстве); при ошибке — пробник rp, как раньше
     });
-    this.look({ dof: { f: 85, stop: 2, d: 4200 }, exposure: 1.05, ssao: .35, bloomW: .35, bloomT: .85 });
+    // The matte artwork already contains depth and shadow. DoF/SSAO on HIGH
+    // unnecessarily obscure this self-lit plate; use the same legible display
+    // on all profiles without changing the arena/camp pipeline or adding passes.
+    this.look({ exposure: 1.18, vig: .75, ssao: 0, bloomW: .35, bloomT: .85 });
     this.yaw = 0; this.yawV = 0; this.drag = null; this.auto = true; this.showcase = true;
     this.motionPreference = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
     this.motionElapsed = 0; this.motionLast = null;
@@ -133,9 +139,9 @@ class HeroStage extends Stage3D {
     cv.addEventListener('pointermove', e => { if (!this.drag || !this.isCur()) return; const nx = this.yaw; this.yaw = this.drag.y0 + (e.clientX - this.drag.x) * .012; this.yawV = (this.yaw - nx) * 60; });
     const up = () => { if (this.drag) { this.drag = null; this.resumeT = performance.now() + 3000; } }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   }
-  // The distant matte plate already provides atmospheric depth. Avoid
-  // the extra depth/blur passes for this pilot on mobile MED, without
-  // changing the shared pipeline or the legacy/HIGH presentation.
+  // The distant matte plate already provides atmospheric depth. The current
+  // showcase look omits DoF entirely; retain safe handling of explicit look
+  // options and pipeline recreation without changing other scenes.
   applyPilotLook() {
     if (!this.pipe) return;
     const Q = gfx(this.small);
@@ -160,7 +166,7 @@ class HeroStage extends Stage3D {
     this.themeKey = k;
     this.bg.material.emissiveColor.copyFrom(col3(t.sky));
     this.halo.material.emissiveColor.copyFrom(col3(t.halo));
-    this.hemi.diffuse.copyFrom(col3(t.hemi)); this.hemi.groundColor.copyFrom(col3(t.ground));
+    this.hemi.diffuse.copyFrom(col3(t.hemi)); this.hemi.groundColor.copyFrom(B3.Color3.Lerp(col3(t.ground), col3(t.hemi), .18));
     this.key.diffuse.copyFrom(col3(t.key)); this.rim.diffuse.copyFrom(col3(t.rim));
     for (const [m, c] of [[this.podiumStone,t.podium],[this.podiumTop,t.top]]) {
       if (m.albedoColor) m.albedoColor.copyFrom(col3(c).toLinearSpace());
@@ -277,19 +283,14 @@ class HeroStage extends Stage3D {
       this.rim2.direction.set(-.6, -.4, .6);
       this.rim2.diffuse.copyFrom(col3('#c48079'));
       this.rim2.intensity = .85;
-    } else if (def.id === 'muaddib') {
-      // Preserve the accepted authored motion reference lighting.
-      this.rim2.position.set(2.6, 2.6, -2.2);
-      this.rim2.direction.set(-.6, -.4, .6);
-      this.rim2.diffuse.copyFrom(col3(HERO_THEMES[this.themeKey].fill));
-      this.rim2.intensity = 1.1;
     } else {
-      // Reuse the fourth light as a soft front fill: retain the faction rim
-      // and key hue without obscuring eyes or dark cloth on procedural models.
+      // Reuse the fourth light as front fill for all non-Harkonnen heroes,
+      // including Muad'Dib: the previous rear-only fill hid the dark stillsuit.
+      // Keep the remaining rim, faction tint and Duncan's dedicated profile.
       this.rim2.position.set(2.5, 3.0, 3.0);
       this.rim2.direction.set(-.55, -.46, -.70);
       this.rim2.diffuse.copyFrom(col3(HERO_THEMES[this.themeKey].fill));
-      this.rim2.intensity = this.themeKey === 'bg' ? 1.25 : 1.5;
+      this.rim2.intensity = this.themeKey === 'bg' ? 1.65 : 2.0;
     }
   }
   quiet(now) { return !(this.drag || Math.abs(this.yawV) > .02 || now - (this.intro || 0) < (this.pilot ? 300 : 1400) || (this.flashT && now - this.flashT < 1900) || this.cinematic); }
