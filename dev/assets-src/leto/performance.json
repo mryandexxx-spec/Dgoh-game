@@ -1,0 +1,131 @@
+{
+  "baseline_sha": "3e00d4709db85f40f371f09bbf2d3ff21f86c734",
+  "renderer": "Chromium 158 headless / ANGLE SwiftShader",
+  "measurement": "60 warm-up + 180 sampled tick/render calls; CPU submission, not iPhone GPU FPS",
+  "baseline": [
+    {
+      "width": 844,
+      "height": 390,
+      "quality": "med",
+      "authored": false,
+      "joints": 0,
+      "parts": [],
+      "meshes": 50,
+      "materials": 39,
+      "skeletons": 1,
+      "textures": 12,
+      "draws": 1745,
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "perf": {
+        "median": 1.1999999999534339,
+        "p95": 2,
+        "drawsPerFrame": 115,
+        "meshes": 80,
+        "textures": 12
+      },
+      "errors": []
+    },
+    {
+      "width": 667,
+      "height": 375,
+      "quality": "low",
+      "authored": false,
+      "joints": 0,
+      "parts": [],
+      "meshes": 80,
+      "materials": 58,
+      "skeletons": 1,
+      "textures": 11,
+      "draws": 1936,
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "perf": {
+        "median": 1.3999999999068677,
+        "p95": 1.900000000372529,
+        "drawsPerFrame": 76,
+        "meshes": 80,
+        "textures": 11
+      },
+      "errors": []
+    }
+  ],
+  "candidate": [
+    {
+      "width": 844,
+      "height": 390,
+      "quality": "med",
+      "authored": true,
+      "clip": "Showcase",
+      "joints": 31,
+      "parts": [
+        {
+          "name": "leto_body",
+          "vertices": 9380,
+          "tris": 12327
+        },
+        {
+          "name": "leto_blade",
+          "vertices": 1853,
+          "tris": 2497
+        },
+        {
+          "name": "leto_cape",
+          "vertices": 183,
+          "tris": 167
+        }
+      ],
+      "meshes": 52,
+      "materials": 41,
+      "skeletons": 2,
+      "textures": 19,
+      "draws": 2470,
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "perf": {
+        "median": 0.6000000000931323,
+        "p95": 1.3000000002793968,
+        "drawsPerFrame": 28,
+        "meshes": 52,
+        "textures": 19
+      },
+      "errors": []
+    },
+    {
+      "width": 667,
+      "height": 375,
+      "quality": "low",
+      "authored": true,
+      "clip": "Showcase",
+      "joints": 31,
+      "parts": [
+        {
+          "name": "leto_body",
+          "vertices": 9380,
+          "tris": 12327
+        },
+        {
+          "name": "leto_blade",
+          "vertices": 1853,
+          "tris": 2497
+        },
+        {
+          "name": "leto_cape",
+          "vertices": 183,
+          "tris": 167
+        }
+      ],
+      "meshes": 52,
+      "materials": 41,
+      "skeletons": 2,
+      "textures": 18,
+      "draws": 1260,
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "perf": {
+        "median": 0.7000000001862645,
+        "p95": 1.2000000001862645,
+        "drawsPerFrame": 17,
+        "meshes": 52,
+        "textures": 18
+      },
+      "errors": []
+    }
+  ]
+}

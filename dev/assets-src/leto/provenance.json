@@ -1,0 +1,28 @@
+{
+  "date": "2026-12-03",
+  "provider": "Meshy",
+  "credit_spend": 0,
+  "new_generations": 0,
+  "tasks": {
+    "source": "01a23b9a-4c75-77b4-b2f3-6afedfbd7282",
+    "blade": "01a23b8e-8e15-744c-9a5a-84e1735de48d",
+    "cape": "01a23bd4-a2b9-74da-bbe9-b81f50be54df",
+    "Attack": "01a23ba4-6685-75cf-905d-c356a0f72d70",
+    "Special": "01a23ba4-6d11-70fe-88a6-10e10bc90a45",
+    "Ultimate": "01a23ba4-726d-7451-800d-e0210926d2ef",
+    "Parry": "01a23ba4-77b3-75c9-9bd3-e2147badf78d",
+    "CombatIdle": "01a23ba4-7ced-765a-a3f3-b3643bcc06b2",
+    "Idle": "01a23ba4-84f2-74a0-ab18-9a64c9b5c814",
+    "Approach": "01a23ba4-8a52-72ce-a5dd-efe628466fa2",
+    "Return": "01a23ba4-908a-7710-885e-26b512a2272e",
+    "Hit": "01a23ba4-9653-7381-9261-37686e9d0ffc",
+    "Death": "01a23ba4-9ce0-76be-bdaa-91a2fc593b6c",
+    "Victory": "01a23ba4-a207-700e-8116-b849bc288953",
+    "rig": "01a23ba3-ca30-7152-8015-9137b9588489"
+  },
+  "source_archive": "LETO-3D-Meshy-originals.tar.zst",
+  "approval": "Owner-provided approved tasks; no film or game asset extraction. Downloaded through connected Meshy account. License entitlement remains with owner; no claim of CC0.",
+  "runtime": "GLB source \u2192 existing DGM1 v5 local-trs \u2192 KTX2/JPEG fallback.",
+  "source_archive_sha256": "b792ef20a098c53780033d035c2fb06952eb87b95d943110bbaa00669f292a4f",
+  "source_archive_location": "Owner source backup; persistent identity in task checkpoint"
+}

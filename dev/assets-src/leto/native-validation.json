@@ -1,0 +1,206 @@
+[
+  {
+    "width": 844,
+    "height": 390,
+    "quality": "med",
+    "authored": true,
+    "clip": "Showcase",
+    "joints": 31,
+    "parts": [
+      {
+        "name": "leto_body",
+        "vertices": 9380,
+        "tris": 12327
+      },
+      {
+        "name": "leto_blade",
+        "vertices": 1853,
+        "tris": 2497
+      },
+      {
+        "name": "leto_cape",
+        "vertices": 183,
+        "tris": 167
+      }
+    ],
+    "meshes": 52,
+    "materials": 41,
+    "skeletons": 2,
+    "textures": 19,
+    "draws": 2147,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "actions": [
+      {
+        "speed": 1,
+        "key": "basic",
+        "recovered": true
+      },
+      {
+        "speed": 1,
+        "key": "special",
+        "recovered": true
+      },
+      {
+        "speed": 1,
+        "key": "ult",
+        "recovered": true
+      },
+      {
+        "speed": 2,
+        "key": "basic",
+        "recovered": true
+      },
+      {
+        "speed": 2,
+        "key": "special",
+        "recovered": true
+      },
+      {
+        "speed": 2,
+        "key": "ult",
+        "recovered": true
+      },
+      {
+        "speed": 4,
+        "key": "basic",
+        "recovered": true
+      },
+      {
+        "speed": 4,
+        "key": "special",
+        "recovered": true
+      },
+      {
+        "speed": 4,
+        "key": "ult",
+        "recovered": true
+      },
+      {
+        "state": "Hit",
+        "clip": "Hit"
+      },
+      {
+        "state": "Parry",
+        "clip": "Parry"
+      },
+      {
+        "state": "Death",
+        "clip": "Death"
+      },
+      {
+        "state": "Victory",
+        "clip": "Victory"
+      }
+    ],
+    "perf": {
+      "median": 0.6999999999534339,
+      "p95": 1.3000000000465661,
+      "drawsPerFrame": 28,
+      "meshes": 52,
+      "textures": 19
+    },
+    "errors": []
+  },
+  {
+    "width": 667,
+    "height": 375,
+    "quality": "low",
+    "authored": true,
+    "clip": "Showcase",
+    "joints": 31,
+    "parts": [
+      {
+        "name": "leto_body",
+        "vertices": 9380,
+        "tris": 12327
+      },
+      {
+        "name": "leto_blade",
+        "vertices": 1853,
+        "tris": 2497
+      },
+      {
+        "name": "leto_cape",
+        "vertices": 183,
+        "tris": 167
+      }
+    ],
+    "meshes": 52,
+    "materials": 41,
+    "skeletons": 2,
+    "textures": 18,
+    "draws": 1638,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "actions": [
+      {
+        "speed": 1,
+        "key": "basic",
+        "recovered": true
+      },
+      {
+        "speed": 1,
+        "key": "special",
+        "recovered": true
+      },
+      {
+        "speed": 1,
+        "key": "ult",
+        "recovered": true
+      },
+      {
+        "speed": 2,
+        "key": "basic",
+        "recovered": true
+      },
+      {
+        "speed": 2,
+        "key": "special",
+        "recovered": true
+      },
+      {
+        "speed": 2,
+        "key": "ult",
+        "recovered": true
+      },
+      {
+        "speed": 4,
+        "key": "basic",
+        "recovered": true
+      },
+      {
+        "speed": 4,
+        "key": "special",
+        "recovered": true
+      },
+      {
+        "speed": 4,
+        "key": "ult",
+        "recovered": true
+      },
+      {
+        "state": "Hit",
+        "clip": "Hit"
+      },
+      {
+        "state": "Parry",
+        "clip": "Parry"
+      },
+      {
+        "state": "Death",
+        "clip": "Death"
+      },
+      {
+        "state": "Victory",
+        "clip": "Victory"
+      }
+    ],
+    "perf": {
+      "median": 0.6999999999534339,
+      "p95": 1.2999999998137355,
+      "drawsPerFrame": 17,
+      "meshes": 52,
+      "textures": 18
+    },
+    "errors": []
+  }
+]

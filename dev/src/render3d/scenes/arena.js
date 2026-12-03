@@ -187,11 +187,12 @@ class Arena3D extends GameScene {
       if (!u.alive && !o.dead) { o.dead = true; o.deathT = now + dl; }
       for (const e of B.events) if (e.uid === u.uid) {
         if (/dmg|crit|raw|shield|poison/.test(e.kind)) { o.hitT = now + dl; o.hitCrit = e.kind === 'crit'; if (!o.boss) this.at(now + dl, () => this.sparkFX(o, e.kind === 'crit' ? 2 : e.kind === 'shield' ? 0 : 1)); }
-        if (e.kind === 'shield' && !o.boss) this.at(now + dl, () => shieldImpactFX(this, o));
+        if (e.kind === 'shield' && !o.boss) { if (o.def?.id === 'leto') o.parryT = now + dl; this.at(now + dl, () => shieldImpactFX(this, o)); }
         if (e.kind === 'heal') { o.healT = now + dl; this.at(now + dl, () => this.healFX(o)); }
         if (e.kind === 'crit') this.at(now + dl, () => { this.shakeT = performance.now(); });
       }
       o.active = B.active === u; o.tgt = targets.has(u.uid); o.charm = !!u.charmed;
+      if (o.def?.id === 'leto' && B.over === o.side && u.alive && !o.victoryT) o.victoryT = now;
       o.shieldK = u.alive && u.maxShield > 0 && u.shield > 0 ? u.shield / u.maxShield : 0;
       if (o.bubble) syncShieldBubble(o, now / 1000);
       o.stealth = !!u.fx.stealth; o.phaseN = u.phase || 1;

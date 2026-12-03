@@ -78,3 +78,28 @@ try{
  }finally{g.run('poseHuman=originalCombatPose');g.ctx.console.warn=warn;}
  console.log('PASS full combat x1/x2/x4, transition recovery, pose isolation, frame/HUD continuation and light cleanup');
 }finally{scene.dispose();engine.dispose();}
+
+await import('./leto-asset.mjs');
+
+// A transient authored-asset failure must not persist a placeholder portrait.
+// Exercise the real asynchronous Baker queue; stub only GPU/IDB boundaries.
+g.ctx.URL={createObjectURL:()=> 'blob:leto-portrait-test'};
+g.ctx.indexedDB={};
+g.run(`
+ CHARS.splice(0,CHARS.length,CH.leto);
+ loadB3=async()=>true;bakeDB=async()=>({});idbGet=async()=>null;
+ bakeSleep=async()=>{};bakeRefresh=()=>{};
+ let letoBakeBuilds=0,letoBakeWrites=0,letoBakeKeys=[];
+ idbPut=async(db,key)=>{letoBakeWrites++;letoBakeKeys.push(key);};
+ Baker=class {constructor(){this.alive=true;letoBakeBuilds++;}async bake(){return {full:true,face:true};}dispose(){this.alive=false;}};
+ MODEL_DATA.leto=null;
+`);
+await g.run('bakePortraits()');
+assert.equal(g.run('letoBakeBuilds'),0,'missing Leto model must not be baked');
+assert.equal(g.run('letoBakeWrites'),0,'placeholder must not enter persistent portrait cache');
+g.run('MODEL_DATA.leto={};');
+await g.run('bakePortraits()');
+assert.equal(g.run('letoBakeBuilds'),1,'available Leto model must regenerate portrait');
+assert.equal(g.run('letoBakeWrites'),1);
+assert.equal(g.run("letoBakeKeys[0].includes(assetUrl('models/leto-meshy.dgm'))"),true);
+console.log('PASS Leto transient model failure does not persist fallback, successful retry regenerates portrait');

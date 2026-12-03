@@ -24,7 +24,7 @@ const BAKE_V = 'b9', BAKED = {};
 set_bakedFullPortrait(id => BAKED[id]?.full || null);
 // Invalidate only the changed model's portraits. Existing installations must
 // never reuse the old procedural Baron, or persist a temporary fallback.
-function bakeKey(id) { return BAKE_V + ':' + id + (id === 'baron' ? ':' + assetUrl('models/young-baron.dgm') : ''); }
+function bakeKey(id) { return BAKE_V + ':' + id + (id === 'leto' ? ':' + assetUrl('models/leto-meshy.dgm') : id === 'baron' ? ':' + assetUrl('models/young-baron.dgm') : ''); }
 const figureSVG2D = figureSVG;
 set_figureSVG(function (def, full) {
   const b = def && BAKED[def.id];
@@ -102,6 +102,9 @@ async function bakePortraits() {
   try {
     for (const id of todo) {
       if (id === 'baron' && assetUrl('models/young-baron.dgm') && !MODEL_DATA.baron) continue;
+      // A failed download may use the procedural runtime fallback, but must
+      // not permanently cache that placeholder under the new Leto asset key.
+      if (id === 'leto' && assetUrl('models/leto-meshy.dgm') && !MODEL_DATA.leto) continue;
       while (BT && BT.B) { if (bk) { bk.dispose(); bk = null; } await bakeSleep(1500); }
       if (!bk || !bk.alive) bk = new Baker();
       const r = await bk.bake(CH[id]); if (!r.full || !r.face) continue;
