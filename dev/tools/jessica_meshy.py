@@ -83,11 +83,18 @@ for name,src in [('body',base),('hood',GLB(R/'hood.glb')),('mantle',GLB(R/'mantl
   # and single shoulder drape, cutting out the mannequin collar inside it.
   C=P[faces].mean(1)
   inner=(C[:,1]<.04)&(abs(C[:,0])<.17)&(C[:,2]>.055)
-  faces=faces[(~inner)&((C[:,1]>-.14)|((C[:,1]>-.32)&(C[:,2]<-.11)))]
-  T=np.diag([.53,.50,.68]);P=P@T.T+[0,1.57,-.035];N=N@np.linalg.inv(T)
+  # Keep the outer shoulder wrap. Cutting it at the jaw left a detached
+  # lampshade; only the separate inner mannequin collar is redundant.
+  faces=faces[~inner]
+  T=np.diag([.55,.50,.60]);P=P@T.T+[0,1.57,-.015];N=N@np.linalg.inv(T)
+  # The source hood's crown leans forward. Fit its rear shell over the
+  # existing hair volume instead of shrinking/removing the approved hair.
+  crown=np.clip((P[:,1]-1.55)/.15,0,1)
+  P[:,2]-=.12*crown*crown*(3-2*crown)
+  N[:,1]+=4.8*crown*(1-crown)*N[:,2]
   J=np.zeros((len(P),4),'u1');W=np.zeros((len(P),4))
   for vi,y in enumerate(P[:,1]):
-   f=np.clip((y-1.42)/.10,0,1);J[vi,:2]=[index[lookup['mixamorig:Head']],index[lookup['mixamorig:Spine2']]];W[vi,:2]=[f,1-f]
+   f=np.clip((y-1.39)/.13,0,1);f=f*f*(3-2*f);J[vi,:2]=[index[lookup['mixamorig:Head']],index[lookup['mixamorig:Spine2']]];W[vi,:2]=[f,1-f]
  else:
   # Remove the second bodice/shoulders. Keep the actual long source fabric,
   # including its own green inner layer; the upper back seam hides under hood.

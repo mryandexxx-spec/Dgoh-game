@@ -1,7 +1,8 @@
 {
+  "uri": "dev/assets-src/leto/leto-mobile.glb",
   "mimeType": "model/gltf-binary",
   "validatorVersion": "2.0.0-dev.3.10",
-  "validatedAt": "2026-12-03T12:55:45.476Z",
+  "validatedAt": "2026-12-03T20:29:36.095Z",
   "issues": {
     "numErrors": 0,
     "numWarnings": 0,
@@ -18,7 +19,7 @@
         "pointer": "/buffers/0",
         "mimeType": "application/gltf-buffer",
         "storage": "glb",
-        "byteLength": 4887480
+        "byteLength": 4908240
       },
       {
         "pointer": "/images/0",
@@ -145,8 +146,8 @@
     "hasTextures": true,
     "hasDefaultScene": true,
     "drawCallCount": 3,
-    "totalVertexCount": 11416,
-    "totalTriangleCount": 14991,
+    "totalVertexCount": 11692,
+    "totalTriangleCount": 15324,
     "maxUVs": 1,
     "maxInfluences": 4,
     "maxAttributes": 6

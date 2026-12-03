@@ -12,7 +12,17 @@ const triangles={};for(const [name,p]of Object.entries(d.parts)){
  assert.equal(pos.length,p.n*3);assert.equal(normal.length,p.n*3);assert.equal(uv.length,p.n*2);assert.equal(w.length,p.n*4);assert.equal(j.length,w.length);assert.equal(ix.length%3,0);assert(Math.max(...ix)<p.n);
  for(let k=0;k<p.n;k++){assert.equal(w[k*4]+w[k*4+1]+w[k*4+2]+w[k*4+3],255);for(let z=0;z<4;z++)assert(j[k*4+z]<31);}
  if(name==='blade'){const hand=d.joints.findIndex(x=>x[0]==='handR');for(let k=0;k<p.n;k++){assert.equal(j[k*4],hand);assert.equal(w[k*4],255);}assert(ix.length/3<=2500);}
- if(name==='cape'){assert(ix.length/3<=1500);assert(Array.from(j).some(x=>x>=28));assert(Math.max(...Array.from(pos).filter((_,i)=>i%3===2))<=-2000,'cloth sits behind torso');}
+ if(name==='cape'){
+  assert(ix.length/3<=1500);assert(Array.from(j).some(x=>x>=28));
+  assert(Math.max(...Array.from(pos).filter((_,i)=>i%3===2))<=-1000,'cloth sits behind torso');
+  // GARMENT-FIT-01: an empty seam used to pass the all-behind-body check.
+  const spine=d.joints.findIndex(x=>x[0]==='spine');let seam=0;
+  for(let k=0;k<p.n;k++)if(pos[k*3+1]>14500&&pos[k*3+2]>-1800){
+   seam++;let pinned=0;for(let z=0;z<4;z++)if(j[k*4+z]===spine)pinned+=w[k*4+z];
+   assert(pinned>=230,'upper cloak seam must follow the torso when leaning');
+  }
+  assert(seam>30,'retain the fitted upper drape, not a detached rear strip');
+ }
  triangles[name]=ix.length/3;
 }
 assert(triangles.body<=12500,'approved ~12k source budget');

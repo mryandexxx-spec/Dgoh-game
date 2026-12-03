@@ -1,46 +1,46 @@
 {
   "Idle": {
-    "cape_min_y": 0.3681,
-    "cape_max_y": 1.5148
+    "cape_min_y": 0.2801,
+    "cape_max_y": 1.5454
   },
   "CombatIdle": {
-    "cape_min_y": 0.2693,
-    "cape_max_y": 1.4169
+    "cape_min_y": 0.1751,
+    "cape_max_y": 1.446
   },
   "Approach": {
-    "cape_min_y": 0.4072,
-    "cape_max_y": 1.5551
+    "cape_min_y": 0.3264,
+    "cape_max_y": 1.6065
   },
   "Return": {
-    "cape_min_y": 0.2671,
-    "cape_max_y": 1.4423
+    "cape_min_y": 0.2066,
+    "cape_max_y": 1.5173
   },
   "Attack": {
-    "cape_min_y": 0.1515,
-    "cape_max_y": 1.4223
+    "cape_min_y": 0.0852,
+    "cape_max_y": 1.4782
   },
   "Special": {
-    "cape_min_y": 0.2645,
-    "cape_max_y": 1.524
+    "cape_min_y": 0.2136,
+    "cape_max_y": 1.5613
   },
   "Ultimate": {
-    "cape_min_y": 0.299,
-    "cape_max_y": 1.5316
+    "cape_min_y": 0.2589,
+    "cape_max_y": 1.5702
   },
   "Parry": {
-    "cape_min_y": 0.3113,
-    "cape_max_y": 1.4605
+    "cape_min_y": 0.2245,
+    "cape_max_y": 1.5032
   },
   "Hit": {
-    "cape_min_y": 0.2931,
-    "cape_max_y": 1.49
+    "cape_min_y": 0.2129,
+    "cape_max_y": 1.5303
   },
   "Death": {
-    "cape_min_y": 0.022,
-    "cape_max_y": 1.7803
+    "cape_min_y": -0.0127,
+    "cape_max_y": 1.7577
   },
   "Victory": {
-    "cape_min_y": 0.3137,
-    "cape_max_y": 1.4565
+    "cape_min_y": 0.2571,
+    "cape_max_y": 1.5175
   }
 }

@@ -20,17 +20,17 @@
       ]
     },
     "hood": {
-      "vertices": 901,
-      "triangles": 1083,
+      "vertices": 1179,
+      "triangles": 1466,
       "min": [
-        -0.2088888955116272,
+        -0.21799744814634325,
         1.3310975056886674,
-        -0.24787535905838015
+        -0.21544038344490743
       ],
       "max": [
-        0.20830960541963578,
+        0.2180227562785149,
         1.8197459948062897,
-        0.13306880176067354
+        0.14873999118804931
       ]
     },
     "mantle": {
@@ -176,9 +176,10 @@
     }
   },
   "joints": 37,
-  "dgm_bytes": 1284892,
-  "glb_bytes": 4587000,
-  "dgm_sha256": "3421d049f7bc55d16cad2fc34561329a84d3e5db138beab09016afeeedcb0239",
-  "glb_sha256": "1621523f9e573aa62ebfb16e69bf7d3419011c4e6487cb868f661a3b9e7289cb",
-  "glb_finish": "glTF-Transform unweld → MikkTSpace tangents → weld"
+  "dgm_bytes": 1293888,
+  "glb_bytes": 4607464,
+  "dgm_sha256": "c67ca39dfcc117c752a10d705ff3a26ebf56d071bd67eea835737322be508085",
+  "glb_sha256": "436d2fa4556301c281882835f495c7811f94b6f4438d29deffff13516d052762",
+  "glb_finish": "glTF-Transform unweld → MikkTSpace tangents → weld",
+  "degenerate_uv_tangent_repairs": 1
 }
