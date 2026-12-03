@@ -30,7 +30,7 @@
 ## Проверки и доставка
 
 - Структура DGM, матрицы bind, нормализованные веса, индексные/UV границы, 11 клипов, три cloth tracks и rigid hand weights; Khronos GLB validator: 0 errors / 0 warnings.
-- CPU skinning 31 отсчёт каждого клипа; край плаща в Death остаётся над полом. Native Chromium/SwiftShader: настоящие basic/special/ult через doAct, ×1/×2/×4, Hit/Parry/Death/Victory, возврат к idle; Baker и обновляемый bakeKey, новый Лето в ростере/отряде.
+- CPU skinning 31 отсчёт каждого клипа; край плаща в Death остаётся над полом. Native Chromium/SwiftShader: настоящие basic/special/ult через doAct, ×1/×2/×4, Hit/Parry/Death/Victory, возврат к idle; Baker и обновляемый bakeKey, новый Лето в ростере/отряде. При временной ошибке скачивания процедурный fallback не записывается под ключом новой модели; проверены отсутствие такой записи и последующая успешная генерация портрета.
 - Strict deps/imports/bundle; оба saves golden совпадают. Общие lifecycle MED phone/HIGH desktop: один контекст, нет роста meshes/textures после прогрева и компиляций после wake. Диагностики первого листания и перехода лагерь↔бой >400 мс наблюдаются также на исходной базе; полного PASS по этим диагностическим порогам не заявлено.
 - PWA v172→v173: новая оболочка, только новые ассеты, работа старой вкладки, офлайн. Полный регресс и PRIVATE CI не запускались.
 - CI выбирает `focused`: build, golden, PWA, three-d, three-d-desktop, arena-animation и независимый arch-strict. В прежний animation gate добавлена адресная приёмка Лето, новые jobs/обходы/изменения CI policy отсутствуют. Итоговые head/base/receipts/merge/Pages фиксируются в task checkpoint после фактического завершения.

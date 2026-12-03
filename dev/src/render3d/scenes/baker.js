@@ -102,6 +102,9 @@ async function bakePortraits() {
   try {
     for (const id of todo) {
       if (id === 'baron' && assetUrl('models/young-baron.dgm') && !MODEL_DATA.baron) continue;
+      // A failed download may use the procedural runtime fallback, but must
+      // not permanently cache that placeholder under the new Leto asset key.
+      if (id === 'leto' && assetUrl('models/leto-meshy.dgm') && !MODEL_DATA.leto) continue;
       while (BT && BT.B) { if (bk) { bk.dispose(); bk = null; } await bakeSleep(1500); }
       if (!bk || !bk.alive) bk = new Baker();
       const r = await bk.bake(CH[id]); if (!r.full || !r.face) continue;
