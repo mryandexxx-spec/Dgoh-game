@@ -77,8 +77,21 @@ try {
     await page.waitForSelector('#ixr-qty');
     assert.equal(await page.$eval('#ixr-qty',el=>el.value),'10');
     await page.click('[data-ixapply]');
-    assert.ok(await page.$('[data-ixconfirm]'),width+': quote');
-    await page.click('[data-ixconfirm]');
+    // The recycler may replace #view during a resource refresh. Do not retain
+    // an ElementHandle across the scroll/click awaits on this redrawable CTA.
+    // Read the live enabled target and hit-test in one browser task, then use
+    // a real single touchscreen gesture (no synthetic DOM click or retry).
+    await page.waitForSelector('[data-ixconfirm]',{visible:true});
+    const confirmHit=await page.evaluate(()=>{
+      const el=document.querySelector('[data-ixconfirm]');
+      if(!el||el.disabled)return {reachable:false,reason:'missing or disabled quote'};
+      const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+      const hit=document.elementFromPoint(x,y);
+      return {x,y,reachable:el.contains(hit),hit:hit?.outerHTML?.slice(0,160)};
+    });
+    assert.ok(confirmHit.reachable,width+': quote hit-test '+JSON.stringify(confirmHit));
+    await page.touchscreen.tap(confirmHit.x,confirmHit.y);
+    await page.waitForSelector('[data-ixdo]',{visible:true,timeout:5000});
     assert.ok(await page.$('[data-ixdo]'),width+': confirmation');
     await page.screenshot({path:'dist/e3-ix-confirm-' + width + '.png'});
     await page.click('[data-ixdo]');
