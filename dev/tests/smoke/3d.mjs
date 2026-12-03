@@ -169,8 +169,8 @@ for (let c = 0; c < CYCLES; c++) {
             dpr:1/h.engine.getHardwareScalingLevel(),
             expectedDpr:Math.min(window.devicePixelRatio||1,gfx(h.small).dpr.hero)*(h.pilot?(['duncan','baron'].includes(h.def.id)?gfx(h.small).heroPilotScale:gfx(h.small).heroShowcaseScale):1),
             lighting:{exposure:h.pipe.imageProcessing.exposure,contrast:h.pipe.imageProcessing.contrast,vig:h.pipe.imageProcessing.vignetteWeight,hemi:h.hemi.intensity,fillZ:h.rim2.position.z,fill:h.rim2.intensity},
-            dof:h.pipe.depthOfFieldEnabled,
-            expectedDof:!!(gfx(h.small).dof === true || gfx(h.small).dof === 'hero') && !(h.pilot && h.small && gfx(h.small).level === 'med') };
+            dof:h.pipe.depthOfFieldEnabled, ssao:!!h.ssao,
+            expectedDof:false };
         })()`));
         const expected = true;
         const [metal,rough,atlas,edge] = worlds[key];
@@ -178,7 +178,7 @@ for (let c = 0; c < CYCLES; c++) {
             !p.floor || p.edge !== edge || p.podium || p.world !== key || !p.shadow || p.motes !== 0 ||
             Math.abs(p.metallic-metal)>.001 || Math.abs(p.roughness-rough)>.001 || p.atlas !== atlas ||
             !p.ownsAtlas || p.cpuCanvases > 3 || p.canvases !== 1 ||
-            Math.abs(p.dpr-p.expectedDpr)>.015 || p.dof !== p.expectedDof || p.skills !== p.expectedSkills || p.signature !== p.expectedSignature ||
+            Math.abs(p.dpr-p.expectedDpr)>.015 || p.dof !== p.expectedDof || p.ssao || p.skills !== p.expectedSkills || p.signature !== p.expectedSignature ||
             (id !== 'duncan' && id !== 'muaddib' && p.motion !== null))
           errors.push('GFX-03: world/layout switch '+id+' '+JSON.stringify(p));
         const light = p.lighting;
@@ -293,6 +293,95 @@ for (let c = 0; c < CYCLES; c++) {
   await sleep(600); C.after = await probe(); C.exitLinks = C.after.link - C.battle.link; if (C.exitLinks) C.exitEffects = await effKeys(fxX);
   cycles.push(C);
   process.stdout.write(`цикл ${C.n}: листание ${C.heroNavN} героев — компиляций при смене ${C.heroNavCompiles}, прогрев в покое ${C.heroWarm}; контекстов ${C.after.contexts} [${C.after.canv}] (в бою ${C.battle.contexts} [${C.battle.canv}]), meshes ${C.after.meshes}, tex ${C.after.textures} (gpu ${C.after.gpuTex}, в бою ${C.battle.gpuTex}), mat ${C.after.materials}, вход ${C.enterMs} мс, выход ${C.exitMs} мс (синхронно ${C.exitSyncMs}), компиляций после wake ${C.compilesAfterWake}, при выходе ${C.exitLinks} (журнал боя ${C.log})\n`);
+}
+// ROSTER-LIGHT-01: bounded one-release A/B in the already selected 3D jobs.
+// The published root is the actual baseline, not a reconstruction of its lighting.
+// Future releases keep the light/lifecycle assertions above; manual A/B remains
+// available with --hero-light-ab. No extra CI job or global performance gate.
+async function heroLightEvidence() {
+  const baseline = await serve(path.resolve(HERE,'../../..'));
+  const rows = [];
+  const profiles = PHONE ? [['med',844,390],['low',667,375]] : [['high',960,600]];
+  const median = a => a.slice().sort((x,y)=>x-y)[Math.floor(a.length/2)];
+  try {
+    for (const [quality,width,height] of profiles) {
+      for (const [label,url] of [['baseline',baseline.url('index.html')],['candidate',SRV.url(path.basename(html))]]) {
+        const ctx = await browser.createBrowserContext(), p = await ctx.newPage(), pageErrors=[];
+        try {
+          await p.setViewport({width,height,deviceScaleFactor:1,isMobile:PHONE,hasTouch:PHONE,isLandscape:true});
+          await p.emulateTimezone('Europe/Moscow');
+          await p.setRequestInterception(true);
+          p.on('request',r=>/^(file|data|blob):|^http:\/\/127\.0\.0\.1:/.test(r.url())?r.continue():r.abort());
+          p.on('pageerror',e=>pageErrors.push(e.message));
+          await p.evaluateOnNewDocument((save,quality)=>{
+            let a=12345; Math.random=()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};
+            localStorage.clear();localStorage.setItem('dune-goh-v1',save);
+            localStorage.setItem('dune-gfx',JSON.stringify({p:quality,auto:0}));
+            localStorage.setItem('dune-cine-off','true');window.__DGOH_PERF_NO_BAKE__=true;
+            try{Object.defineProperty(navigator,'serviceWorker',{value:undefined});}catch(e){}
+            window.__lightStats={draws:0,passes:0,pixels:0,seg:false};
+            for(const C of [window.WebGLRenderingContext,window.WebGL2RenderingContext])if(C){
+              const pr=C.prototype,vp=pr.viewport,bf=pr.bindFramebuffer;
+              pr.viewport=function(x,y,w,h){this.__lightArea=w*h;window.__lightStats.seg=false;return vp.call(this,x,y,w,h);};
+              pr.bindFramebuffer=function(t,f){if(t!==0x8CA8)window.__lightStats.seg=false;return bf.call(this,t,f);};
+              for(const n of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced']){
+                const f=pr[n];if(!f)continue;
+                pr[n]=function(...args){const s=window.__lightStats;s.draws++;if(!s.seg){s.seg=true;s.passes++;s.pixels+=this.__lightArea||0;}return f.apply(this,args);};
+              }
+            }
+          },LATE,quality);
+          await p.goto(url,{waitUntil:'load',timeout:60000});
+          await p.waitForFunction(()=>{try{const s=start.writerLifecycle();return s.armed&&!s.blocked&&s.writer.status==='owned';}catch{return false;}},{timeout:30000});
+          await p.waitForFunction(()=>!document.getElementById('splash'),{timeout:30000});
+          if(!await p.evaluate(async()=>await loadB3()))throw Error('WebGL unavailable');
+          await p.evaluate(()=>{closeInfo(true);closeOverlay();view='lobby';render();});
+          for(const id of ['leto','jessica','muaddib']){
+            await p.evaluate(id=>{heroHold(false);openDetail(id);},id);
+            await p.waitForFunction(id=>HERO_STAGE?.o?.def?.id===id&&HERO_STAGE.o.root._authored&&HERO_STAGE.o.root._clipRest&&HERO_STAGE.backdropTexture?.isReady()&&HERO_STAGE.pfIdle(),{timeout:45000},id);
+            const frame=await p.evaluate(async()=>{
+              const h=HERO_STAGE,gl=h.engine._gl;await h.scene.whenReadyAsync();
+              heroHold(true);h.auto=false;h.intro=0;h.yaw=0;h.yawV=0;h.drag=null;h.motionLast=null;h.motionElapsed=0;
+              h.tick(10000,1.3);h.scene.render();gl.finish();
+              const samples=[];
+              for(let i=0;i<5;i++){
+                window.__lightStats={draws:0,passes:0,pixels:0,seg:false};
+                const t=performance.now();h.scene.render();gl.finish();
+                samples.push({...window.__lightStats,ms:performance.now()-t});
+              }
+              return {profile:gfxLevel(h.small),lights:h.scene.lights.length,
+                renderer:gl.getParameter(gl.RENDERER),meshes:h.scene.meshes.length,
+                textures:h.scene.textures.length,dof:!!h.pipe.depthOfFieldEnabled,ssao:!!h.ssao,
+                samples};
+            });
+            if(frame.profile!==quality)throw Error('Wrong profile '+frame.profile+' / '+quality);
+            if(label==='candidate'&&(frame.dof||frame.ssao))throw Error('Showcase post-processing not isolated');
+            const row={label,id,quality,width,height,...frame};
+            for(const k of ['draws','passes','pixels','ms'])row[k]=median(frame.samples.map(s=>s[k]));
+            if(!row.draws||!row.passes||!row.pixels)throw Error('Empty frame metrics');
+            rows.push(row);
+            await p.screenshot({path:path.join(path.dirname(OUT),'smoke-hero-light-'+label+'-'+quality+'-'+id+'.png')});
+            await p.evaluate(()=>heroHold(false));
+          }
+          if(pageErrors.length)throw Error('Browser errors '+pageErrors.join('; '));
+        } finally {await ctx.close();}
+      }
+    }
+    for(const row of rows.filter(r=>r.label==='candidate')){
+      const old=rows.find(r=>r.label==='baseline'&&r.quality===row.quality&&r.id===row.id);
+      if(!old)throw Error('Missing matching baseline '+row.id+'/'+row.quality);
+      for(const k of ['draws','passes','pixels','lights'])if(row[k]>old[k]*1.10)
+        throw Error('Showcase budget >10% '+row.id+'/'+row.quality+'/'+k+': '+old[k]+' -> '+row[k]);
+    }
+  } finally {
+    fs.writeFileSync(path.join(path.dirname(OUT),'smoke-hero-light-ab-'+(PHONE?'phone':'desktop')+'.json'),JSON.stringify(rows,null,2));
+    await baseline.close();
+  }
+}
+const lightRelease = JSON.parse(fs.readFileSync(path.resolve(HERE,'../../version.json'),'utf8')).v===175;
+if(OUT&&(has('--hero-light-ab')||(lightRelease&&process.env.GITHUB_EVENT_NAME==='pull_request'&&has('--resource-strict')))){
+  // Isolate this evidence from the lifecycle samples and release their page first.
+  await page.close();
+  try{await heroLightEvidence();}catch(e){errors.push('ROSTER-LIGHT-01 A/B: '+String(e.message));}
 }
 await browser.close();
 

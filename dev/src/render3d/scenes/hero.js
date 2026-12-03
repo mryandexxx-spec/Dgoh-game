@@ -124,7 +124,10 @@ class HeroStage extends Stage3D {
     const rp = new B3.ReflectionProbe('rp', gfx(this.small).probe.hero, S); rp.renderList.push(bg); rp.refreshRate = B3.RenderTargetTexture.REFRESHRATE_RENDER_ONCE; S.environmentTexture = rp.cubeTexture;
     if (ENV_HDR) try { const env = new B3.CubeTexture(ENV_HDR, S, null, false, null, () => { S.environmentTexture = env; S.environmentIntensity = .85; }, () => {}, undefined, true, '.env'); } catch (e) {}   // фаза 5, шаг 6: prefiltered .env (мипы + SH готовы, без префильтрации на устройстве); при ошибке — пробник rp, как раньше
     });
-    this.look({ dof: { f: 85, stop: 2, d: 4200 }, exposure: 1.18, vig: .75, ssao: .35, bloomW: .35, bloomT: .85 });
+    // The matte artwork already contains depth and shadow. DoF/SSAO on HIGH
+    // unnecessarily obscure this self-lit plate; use the same legible display
+    // on all profiles without changing the arena/camp pipeline or adding passes.
+    this.look({ exposure: 1.18, vig: .75, ssao: 0, bloomW: .35, bloomT: .85 });
     this.yaw = 0; this.yawV = 0; this.drag = null; this.auto = true; this.showcase = true;
     this.motionPreference = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
     this.motionElapsed = 0; this.motionLast = null;
@@ -136,9 +139,9 @@ class HeroStage extends Stage3D {
     cv.addEventListener('pointermove', e => { if (!this.drag || !this.isCur()) return; const nx = this.yaw; this.yaw = this.drag.y0 + (e.clientX - this.drag.x) * .012; this.yawV = (this.yaw - nx) * 60; });
     const up = () => { if (this.drag) { this.drag = null; this.resumeT = performance.now() + 3000; } }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   }
-  // The distant matte plate already provides atmospheric depth. Avoid
-  // the extra depth/blur passes for this pilot on mobile MED, without
-  // changing the shared pipeline or the legacy/HIGH presentation.
+  // The distant matte plate already provides atmospheric depth. The current
+  // showcase look omits DoF entirely; retain safe handling of explicit look
+  // options and pipeline recreation without changing other scenes.
   applyPilotLook() {
     if (!this.pipe) return;
     const Q = gfx(this.small);
