@@ -316,7 +316,7 @@ function chooseAtreidesTarget(uid){
  if(!chooseAtreidesCommand(i)){cancelAtreidesFan();return false;}return true;
 }
 const ATR_FAN_SHIELD=(enhanced)=>'<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3 27 7v9c0 6-5 10-11 13C10 26 5 22 5 16V7z"/>'+(enhanced?'<path d="M16 9v14m-7-7h14"/>':'<path d="M10 16l4 4 8-8"/>')+'</svg>';
-const ATR_FAN_HINTS={cover:'Выбрать союзника',coverPlus:'−25% урона при перехвате',protocol:'Сократить перезарядку',enemy:'Выбрать противника'};
+const ATR_FAN_HINTS={cover:'Без расхода',coverPlus:'−25% урона при перехвате',protocol:'Сократить перезарядку',enemy:'Выбрать противника'};
 function atrFanHint(g,u,p){
  if(ATR_FAN_HINTS[g.type])return ATR_FAN_HINTS[g.type];
  const row=p.rows[g.indices[0]];
@@ -348,7 +348,7 @@ function useAbil(u, k) {
   const B = BT.B, ab = B.atreides?atreidesResolved(B,u,k,abFor(u,k)):u.def[k];
   if(BT.atrCommand?.fan){const same=BT.atrCommand.key===k;BT.atrCommand=null;if(same){renderBattle();return;}}
   if(B.atreides&&k!=='gl'&&openAtreidesCommand(u,k,ab))return;
-  if (ab.tgt === 'enemy') { const vt = validTargets(B, u, ab); if (!vt.length) return; const t = vt.find(x => x.uid === BT.cur) || vt[0]; return doAct(u, k, t.uid); }
+  if (ab.tgt === 'enemy') { const vt = validTargets(B, u, ab); if (!vt.length) {renderBattle();return;} const t = vt.find(x => x.uid === BT.cur) || vt[0]; return doAct(u, k, t.uid); }
   const grp = ab.tgt === 'allies' ? living(B, u.side) : ab.tgt === 'self' ? [u] : ab.tgt === 'enemies' ? living(B, foe(u.side)) : [];
   if (grp.length) BT.curFlash = { uids: grp.map(x => x.uid), until: performance.now() + 1100 };
   return doAct(u, k, null);

@@ -73,7 +73,7 @@ try {
     await run("clearTimeout(BT.timer);BT.auto=false;BT.hudVisible=true;finishAtreidesRoot(BT.B);BT.waiting=BT.B.units.find(x=>x.def.id==='duncan');startTurn(BT.B,BT.waiting);BT.waiting.cd.special=0;BT.B.atreides.sides.A.points=3;BT.B.atreides.sides.A.stats.initial=3;renderBattle();");
     await page.waitForSelector('.atr-loyalty-segmented');
     check(await page.$$eval('.atr-loyalty-pips i',a=>a.length===6&&a.filter(x=>x.classList.contains('on')).length===3),'Loyalty segments');
-    const target=await run("BT.B.units.filter(x=>x.side==='B'&&x.alive).at(-1).uid");
+    const target=await run("curTargets(BT.B,BT.waiting).at(-1).uid");
     await run('BT.cur='+JSON.stringify(target)+';renderBattle();');
     check(await page.$eval('.pkg9-enemy-info b',e=>e.textContent)===await run('BT.B.units.find(x=>x.uid==='+JSON.stringify(target)+').def.sn'),'actual selected enemy');
     check(await page.evaluate(()=>{const a=document.querySelector('.atr-loyalty').getBoundingClientRect(),b=document.querySelector('.pkg9-enemy').getBoundingClientRect(),c=document.querySelector('.pkg9-controls').getBoundingClientRect();return a.left>=c.right&&a.right<=b.left;}),'Loyalty overlaps controls or target');
@@ -101,6 +101,15 @@ try {
     await page.click('[data-ab="special"]');
     await page.click('[data-atr-group="'+enhanced.idx+'"]');
     const paul=await run("BT.B.units.find(x=>x.def.id==='paul').uid");
+    // Revalidate at commit: a stale unaffordable selection must not act.
+    await run('BT.B.atreides.sides.A.points=0;');
+    await page.click('[data-atr-target="'+paul+'"]');
+    check(await run("BT.waiting?.def.id==='duncan'&&BT.B.atreides.sides.A.points===0"),'stale command consumed a turn');
+    check(await page.$('.atr-pick-marker')===null,'stale selection not cleared');
+    await run('BT.B.atreides.sides.A.points=3;renderBattle();');
+    await page.click('[data-ab="special"]');
+    await page.click('[data-atr-group="'+enhanced.idx+'"]');
+    await page.waitForFunction(uid=>{const e=document.querySelector('[data-atr-target="'+uid+'"]');if(!e)return false;const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));},{timeout:10000},paul);
     await page.click('[data-atr-target="'+paul+'"]');
     check(await run('BT.B.atreides.sides.A.points')===1,'wrong spend');
     check(await run('BT.B.atreides.sides.A.cover.target')===paul,'wrong cover target');

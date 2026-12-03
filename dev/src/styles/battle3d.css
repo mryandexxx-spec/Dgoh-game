@@ -196,7 +196,7 @@
 .battle.pkg9 .atr-fan-choice:disabled .atr-fan-seal { filter:saturate(.1); }
 .battle.pkg9 .atr-fan-choice:active:not(:disabled) .atr-fan-seal { transform:scale(.94); filter:brightness(1.3); }
 .battle.pkg9 .atr-fan button:focus-visible,.battle.pkg9 .atr-pick-marker:focus-visible,.battle.pkg9 .atr-pick-prompt button:focus-visible { outline:2px solid #e8c98e;outline-offset:2px; }
-.battle.pkg9 .atr-pick-prompt { position:fixed; left:max(14px,env(safe-area-inset-left,0px));top:calc(max(8px,env(safe-area-inset-top,0px)) + 49px); display:flex;align-items:center;gap:8px;max-width:290px;color:#e4fffc;text-shadow:0 2px 4px #000,0 0 7px #000;pointer-events:none; }
+.battle.pkg9 .atr-pick-prompt { position:fixed; left:calc(max(10px,env(safe-area-inset-left,0px)) + 52px);bottom:max(12px,env(safe-area-inset-bottom,0px)); display:flex;align-items:center;gap:8px;max-width:min(290px,38vw);color:#e4fffc;text-shadow:0 2px 4px #000,0 0 7px #000;pointer-events:none; }
 .battle.pkg9 .atr-pick-prompt b { display:block;font:650 13px var(--f-body); }
 .battle.pkg9 .atr-pick-prompt small { display:block;font:11px var(--f-body);color:#e0eae5; }
 .battle.pkg9 .atr-pick-prompt button { flex:none; min-width:58px;height:44px;border:1px solid #65918a;background:#182c2be8;border-radius:22px;color:#e4fffc; }
@@ -207,6 +207,6 @@
  .battle.pkg9 .atr-loyalty.atr-loyalty-segmented { min-width:96px; gap:3px 6px; }
  .battle.pkg9 .pkg9-drawer { width:min(232px,42vw); }
  .battle.pkg9 .atr-fan-choice { width:84px; }
- .battle.pkg9 .atr-pick-prompt { max-width:260px; }
+ .battle.pkg9 .atr-pick-prompt { max-width:min(230px,34vw); }
 }
 @media (prefers-reduced-motion:reduce) { .battle.pkg9 .atr-fan-seal { transition:none; } }
