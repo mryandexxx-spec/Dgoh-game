@@ -76,6 +76,15 @@ try{
   clock+=50;g.run('guardArena._loop();combatMuad.act=null;');clock+=50;g.run('guardArena._loop();');
   assert.equal(g.run('combatMuad._poseFault'),null,'next action and idle must recover');
  }finally{g.run('poseHuman=originalCombatPose');g.ctx.console.warn=warn;}
+
+ // A procedural Jessica has no authored timing profile. Its real arena
+ // ability dispatch must remain usable when the optional model download fails.
+ g.run(`const fallbackJessica=makeHuman3(CH.jessica,{scene:__scene,shadows:null,pbr:false});
+ Object.assign(fallbackJessica,{uid:'jessica',def:CH.jessica,side:'A',base:V3(),face:0});
+ guardArena.units={jessica:fallbackJessica,peer:guardPeer};guardArena.heightAt=()=>0;
+ const fallbackUnits=[{uid:'jessica',def:CH.jessica,side:'A',alive:true,maxShield:0,fx:{}},{uid:'peer',def:CH.leto,side:'B',alive:true,maxShield:0,fx:{}}];`);
+ for(const key of ['basic','special','ult'])assert.doesNotThrow(()=>g.run(`guardArena._actKey=null;guardArena.sync({actor:'jessica',lastKey:'${key}',log:['${key}'],round:1,shots:[{a:'jessica',t:'peer',dt:CH.jessica['${key}'].dt}],units:fallbackUnits,events:[]},new Set());`),'procedural Jessica '+key);
+ console.log('PASS procedural Jessica fallback ability dispatch');
  console.log('PASS full combat x1/x2/x4, transition recovery, pose isolation, frame/HUD continuation and light cleanup');
 }finally{scene.dispose();engine.dispose();}
 
@@ -103,3 +112,10 @@ assert.equal(g.run('letoBakeBuilds'),1,'available Leto model must regenerate por
 assert.equal(g.run('letoBakeWrites'),1);
 assert.equal(g.run("letoBakeKeys[0].includes(assetUrl('models/leto-meshy.dgm'))"),true);
 console.log('PASS Leto transient model failure does not persist fallback, successful retry regenerates portrait');
+
+await import('./jessica-asset.mjs');
+g.run(`CHARS.splice(0,CHARS.length,CH.jessica);letoBakeBuilds=0;letoBakeWrites=0;letoBakeKeys=[];MODEL_DATA.jessica=null;`);
+await g.run('bakePortraits()');assert.equal(g.run('letoBakeBuilds'),0);assert.equal(g.run('letoBakeWrites'),0);
+g.run('MODEL_DATA.jessica={};');await g.run('bakePortraits()');assert.equal(g.run('letoBakeBuilds'),1);assert.equal(g.run('letoBakeWrites'),1);
+assert.equal(g.run("letoBakeKeys[0].includes(assetUrl('models/jessica-meshy.dgm'))"),true);
+console.log('PASS Jessica transient model failure and successful portrait retry');

@@ -249,8 +249,8 @@ class HeroStage extends Stage3D {
       this.warmEnd(o); o.root.setEnabled(true); this.o = o; this.def = def;
       this.motionHero = o.root._clipRest && (def.id === 'duncan' && o.root._clips?.Long_Breathe_and_Look_Around || def.id === 'muaddib' && o.root._clips?.Idle_11) ? def.id : null;
       this.motionElapsed = 0; this.motionLast = null; this.motionSettled = null; this.settledCameraActor = null;
-      this.yaw = def.id === 'leto' && o.root._clipRest ? 0 : this.motionHero === 'muaddib' ? .22 : def.id === 'duncan' && o.root._clipRest ? 0 : -.35;
-      this.auto = !this.motionHero && !(def.id === 'leto' && o.root._clipRest); this.intro = performance.now();
+      this.yaw = ['leto', 'jessica'].includes(def.id) && o.root._clipRest ? 0 : this.motionHero === 'muaddib' ? .22 : def.id === 'duncan' && o.root._clipRest ? 0 : -.35;
+      this.auto = !this.motionHero && !(['leto', 'jessica'].includes(def.id) && o.root._clipRest); this.intro = performance.now();
       this.drag = null; this.yawV = 0; this.resumeT = 0; this.flashT = 0;
     }
     const keep = new Set([def.id, ...this.want.map(d => d.id)]);

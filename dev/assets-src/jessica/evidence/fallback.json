@@ -1,0 +1,9 @@
+{
+  "procedural": true,
+  "retry": true,
+  "jpeg": [
+    "assets/tex/jessica-body-alb.77903546.jpg",
+    "assets/tex/jessica-hood-alb.aff3cb68.jpg",
+    "assets/tex/jessica-mantle-alb.e4326b0c.jpg"
+  ]
+}

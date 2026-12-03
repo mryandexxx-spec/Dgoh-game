@@ -1,0 +1,92 @@
+{
+  "origin": "Approved original Meshy tasks, supplied by owner 2026-12-03. No generations.",
+  "rig_height_m": 1.75,
+  "tasks": [
+    {
+      "name": "source",
+      "task_id": "01a23c33-3f53-7174-acfe-1d14a007a404",
+      "sha256": "6d856a9d18b9c25f451989c37aedab061e310f2806a21b93c308b8c0af5dac7d",
+      "bytes": 8774684
+    },
+    {
+      "name": "Jessica-rigged",
+      "task_id": "01a23c39-e24b-71e4-9617-31e45cca3e5f",
+      "sha256": "396fe752c4d82143a95479d1f6719151a933fe4c1bc6f9084ab87f2fa2cdc7a5",
+      "bytes": 9045284
+    },
+    {
+      "name": "hood",
+      "task_id": "01a23c33-733e-7071-991a-c02ba45cb7fc",
+      "sha256": "3bc5bb999c38439181abc0bdf601d1bcc5f92ce44a2cc96a7f984da2146686c9",
+      "bytes": 6679092
+    },
+    {
+      "name": "mantle",
+      "task_id": "01a23c33-8666-7606-bba0-4976f4e767fc",
+      "sha256": "596dcf73846c4498e565460b4186ff158dcb18a830f9b27d5bd1283af94a471c",
+      "bytes": 5401396
+    },
+    {
+      "name": "Idle",
+      "task_id": "01a23c4d-646f-737a-8592-906d1e8a929d",
+      "sha256": "7cdefb848ce03511a3456330aafe3d9454306e5c4e9b59ce491fe752c6c73e85",
+      "bytes": 9287616
+    },
+    {
+      "name": "Attack",
+      "task_id": "01a23c4e-4d82-766b-ba72-98d3cfbcd8b8",
+      "sha256": "2f3d440f980520be9ee0da88b16edb23977f0892ed7f145cb58d8c795268351b",
+      "bytes": 9184604
+    },
+    {
+      "name": "Special",
+      "task_id": "01a23c4d-6a68-779c-b4a1-434cc873e0ed",
+      "sha256": "641d8e5397cae6bd6242f8bc8d1d59344ba6d551e8b88a58cdb7e5164ce1fe98",
+      "bytes": 9274256
+    },
+    {
+      "name": "Ultimate",
+      "task_id": "01a23c4d-7185-7748-a23d-9c9774ed057f",
+      "sha256": "3ae6898c38daa94ac4c065c0dd3d751eff9009e0b9e76cd4fdba3706f1eed93d",
+      "bytes": 9286024
+    },
+    {
+      "name": "Hit",
+      "task_id": "01a23c4d-7813-7616-93bc-10ff083e1bf5",
+      "sha256": "43ecc30bf95246cb08a148c50d6875130e954e01e423da10675e1077a6aba6f4",
+      "bytes": 9167780
+    },
+    {
+      "name": "Dodge",
+      "task_id": "01a23c4d-8fa3-7044-9f7b-113c49af7a07",
+      "sha256": "7c7e14ee571849bbc3b3464b565e1436c5ed2aec89a8a8f82ac8e4632d260314",
+      "bytes": 9155968
+    },
+    {
+      "name": "Death",
+      "task_id": "01a23c4d-965d-7031-aa23-af70c7a00bf1",
+      "sha256": "c8d45b8ede788305cf7070c09d5d9e43679ec60fa1b7f384ba5b72f834021bc6",
+      "bytes": 9196476
+    },
+    {
+      "name": "Victory",
+      "task_id": "01a23c4d-9da2-71be-9a8d-474aaea8e6bf",
+      "sha256": "7bfdb124f6f3cafb4810ef3d4769ba3ed63139b87473f22bb75568a6940eb7fe",
+      "bytes": 9516924
+    },
+    {
+      "name": "Approach",
+      "task_id": "01a23c39-e24b-71e4-9617-31e45cca3e5f",
+      "animation": "running",
+      "sha256": "b5a3cf47ef0ede50c64b0acd6855d722cd7c3b705b85c97ec12531fd4594073f",
+      "bytes": 9082600
+    },
+    {
+      "name": "Return",
+      "task_id": "01a23c39-e24b-71e4-9617-31e45cca3e5f",
+      "animation": "walking",
+      "sha256": "bf3c9d7ea55ac54a071745e3d124776e024f5acab16b3b7c3adc4fec9ce28977",
+      "bytes": 9092212
+    }
+  ]
+}

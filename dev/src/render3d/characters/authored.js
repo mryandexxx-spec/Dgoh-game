@@ -165,7 +165,7 @@ function makeModel3(def, D) { return withCtx(D.materialMode === 'standard' ? { p
   const R = { sh: N.shR, el: N.elR, hand: N.handR }, Lf = { sh: N.shL, el: N.elL, hand: N.handL }, LL = { hip: N.hipL, knee: N.kneeL, ank: N.ankL }, LR = { hip: N.hipR, knee: N.kneeR, ank: N.ankR };
   // Meshy Duncan already contains a skinned sword in the imported mesh.\n  // Do not add the old procedural weapon on top of the exported blade.
   const gp = D.grip ? D.grip.p : [0, -.04, .01], w = grp(R.hand, gp[0], gp[1], gp[2]), steel = mat3('#eef2f6', { metalness: .6, roughness: .18, emissive: '#1a1e24' }), gold = mat3('#b08a3a', { metalness: .6, roughness: .3 });
-  if (def.basic.dt === 'blade' && !(['duncan', 'leto'].includes(def.id) && localTrs)) {
+  if (def.basic.dt === 'blade' && !(['duncan', 'leto', 'jessica'].includes(def.id) && localTrs)) {
     if (def.id === 'muaddib') {
       // Muad'Dib carries a compact curved crysknife, not the shared 0.9m sword.
       // Keep the existing bone/grip and shadow behavior, with no new textures.
@@ -218,11 +218,16 @@ function makeModel3(def, D) { return withCtx(D.materialMode === 'standard' ? { p
       ult: 'Ultimate', Hit: 'Hit', Death: 'Death', Parry: 'Parry',
       Approach: 'Approach', Return: 'Return', Victory: 'Victory'
     };
+    if (def.id === 'jessica') root._clipNames = {
+      Idle: 'Idle', Showcase: 'Idle', Attack: 'Attack', special: 'Special',
+      ult: 'Ultimate', Hit: 'Hit', Dodge: 'Dodge', Death: 'Death',
+      Approach: 'Approach', Return: 'Return', Victory: 'Victory'
+    };
     root._clipRest = Object.fromEntries(D.joints.map(([nm, p, , q, scale]) =>
       [nm, { node: N[nm], p: p.slice(), q: (q || [0, 0, 0, 1]).slice(), s: (scale || [1, 1, 1]).slice() }]));
   }
   if (N.capeA) root._capeB = [N.capeA, N.capeB, N.capeC];
-  return { root, body, hips: N.hips, spine: N.spine, head: N.head, R, Lf, LL, LR, skirt: null, wpn: w, mats, h: 1.95 * sc * tl, melee: def.basic.dt === 'blade', hipY0: N.hips.position.y, anim: def.id === 'leto' && localTrs ? { dur: key => ({ basic: 1600, special: 1600, ult: 2000 }[key] || 1600) } : ANIM3[def.id] || null, capeB: root._capeB || null, stance: def.role === 'tank' && !X.noShield ? 'shield' : def.basic.dt === 'blade' ? 'guard' : 'open', float: 0 };
+  return { root, body, hips: N.hips, spine: N.spine, head: N.head, R, Lf, LL, LR, skirt: null, wpn: w, mats, h: (def.id === 'jessica' && localTrs ? 1.82 : 1.95) * sc * tl, melee: def.basic.dt === 'blade', hipY0: N.hips.position.y, anim: def.id === 'jessica' && localTrs ? { dur: key => ({ basic: 2800, special: 2200, ult: 2500 }[key] || 1600), hit: key => ({ basic: .475, special: .53, ult: .35 }[key] || .5) } : def.id === 'leto' && localTrs ? { dur: key => ({ basic: 1600, special: 1600, ult: 2000 }[key] || 1600) } : ANIM3[def.id] || null, capeB: root._capeB || null, stance: def.role === 'tank' && !X.noShield ? 'shield' : def.basic.dt === 'blade' ? 'guard' : 'open', float: 0 };
 }); }
 
 function poseModelClip(o, now, t, sp, stage) {
@@ -230,12 +235,14 @@ function poseModelClip(o, now, t, sp, stage) {
   const names = o.root._clipNames || {};
   const idle = clips[names.Idle || 'Idle']; if (!idle) return;
   let name = 'Idle', u = ((t + (o.phase || 0)) % idle.duration) / idle.duration;
-  if (o.dead && now >= o.deathT) { name = 'Death'; u = Math.min(1, (now - o.deathT) / 950); }
+  if (o.dead && now >= o.deathT) { name = 'Death'; u = Math.min(1, (now - o.deathT) / (o.def?.id === 'jessica' ? 1600 / Math.min(sp, 2) : 950)); }
   else if (names.Revive && o.rise && now >= o.rise && now - o.rise < 1300) {
     name = 'Revive'; u = Math.min(1, (now - o.rise) / 1300);
   }
   else if (o.hitT && now >= o.hitT && now - o.hitT < 340 / Math.min(sp, 2)) {
     name = 'Hit'; u = (now - o.hitT) / (340 / Math.min(sp, 2));
+  } else if (names.Dodge && o.dodgeT && now >= o.dodgeT && now - o.dodgeT < 500 / Math.min(sp, 2)) {
+    name = 'Dodge'; u = (now - o.dodgeT) / (500 / Math.min(sp, 2));
   } else if (o.act) {
     const action = o.act;
     // The ability object (ab) is the authoritative battle action descriptor.
@@ -260,10 +267,10 @@ function poseModelClip(o, now, t, sp, stage) {
     clipName = part.clip;
     u = (u - part.start) / (part.end - part.start);
   }
-  if (o.def?.id === 'leto') {
+  if (['leto', 'jessica'].includes(o.def?.id)) {
     // Keep the approved source idle's calm opening. A smooth 300ms
     // excerpt breathes without turning the face away from the hero card.
-    if (name === 'Showcase' && clipName === 'Idle') u = .075 * (.5 - .5 * Math.cos(t * Math.PI / 2));
+    if (o.def.id === 'leto' && name === 'Showcase' && clipName === 'Idle') u = .075 * (.5 - .5 * Math.cos(t * Math.PI / 2));
     const action = o.act;
     if (name === 'Attack' && action && (action.kind === 'melee' || action.kind === 'aoe')) {
       const k = Math.max(0, Math.min(1, (now - action.t0) / action.dur));
@@ -289,7 +296,7 @@ function poseModelClip(o, now, t, sp, stage) {
   // Reset source bind transforms at transitions: some clips omit channels.
   // Otherwise a previous action can leave an arm / pelvis in the wrong pose.
   const rest = o.root._clipRest;
-  if (rest && o.def?.id === 'leto' && o.root._lastClip && o.root._lastClip !== clipName) {
+  if (rest && ['leto', 'jessica'].includes(o.def?.id) && o.root._lastClip && o.root._lastClip !== clipName) {
     o.root._clipBlend = { start: now, from: Object.values(rest).map(({node}) => ({
       node, p: node.position.clone(), s: node.scaling.clone(), q: node.rotationQuaternion?.clone() || B3.Quaternion.Identity()
     })) };
@@ -357,7 +364,7 @@ function poseModelClip(o, now, t, sp, stage) {
     if (!rest) o.hips.position.y = o.hipY0;
     o.body.rotation.x *= .6;
     const k = Math.max(0, Math.min(1, (u - .7) / .3));
-    o.body.position.y = o.def?.id === 'leto' ? 0 : -.1 * k * k * (3 - 2 * k);
+    o.body.position.y = ['leto', 'jessica'].includes(o.def?.id) ? 0 : -.1 * k * k * (3 - 2 * k);
   }
   o.root._clip = name;
   if (o.anim && o.anim.clipPose) o.anim.clipPose(o, now, t, sp, name, u, stage);

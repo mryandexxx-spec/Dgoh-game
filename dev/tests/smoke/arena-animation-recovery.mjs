@@ -25,6 +25,9 @@ try{
    try{Object.defineProperty(navigator,'serviceWorker',{value:undefined});}catch{}
   },save,p);
   await page.goto(srv.url(path.basename(html)),{waitUntil:'load'});
+  // Document load and GPU readiness do not imply the async save writer owns
+  // its lease. Do not read prog()/S until the mandatory boot gate completes.
+  await page.waitForFunction(()=>{try{const p=start.writerLifecycle();return p.armed&&!p.blocked&&p.writer.status==='owned'&&!!S?.roster;}catch{return false;}},{timeout:30000});
   await page.evaluate(async()=>{
    await loadB3();
    for(let i=0;i<300&&!MODEL_DATA.muaddib;i++)await new Promise(r=>setTimeout(r,50));
@@ -41,18 +44,19 @@ try{
   const samples=[];
   const check=async label=>{
    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-   await page.waitForFunction(()=>[...BT.arena.worldHud.rows.values()].every(r=>{
-    const b=r.label.getBoundingClientRect();return Math.abs(Math.ceil(b.width)-r.w)<=1&&Math.abs(Math.ceil(b.height)-r.h)<=1;
-   }),{timeout:15000,polling:'raf'});
-   const d=await page.evaluate(()=>{
+   // Capture readiness and projection in one browser task. Auto combat can
+   // change the label's line count between two separate protocol calls.
+   const sample=await page.waitForFunction(()=>{
     const A=BT.arena;
+    if(![...A.worldHud.rows.values()].every(r=>{const b=r.label.getBoundingClientRect();return Math.abs(Math.ceil(b.width)-r.w)<=1&&Math.abs(Math.ceil(b.height)-r.h)<=1;}))return false;
     const faults=[...ERR_T.keys()].filter(x=>x.startsWith('arena-loop|')||x.startsWith('arena-pose:'));
     const rects=[...document.querySelectorAll('.unit:not(.dead) .world-label')].map(el=>{const b=el.getBoundingClientRect();return{id:el.parentElement.dataset.uid,x:b.x,y:b.y,w:b.width,h:b.height};});
     const rows=[...A.worldHud.rows.values()].filter(r=>!r.dead).map(r=>({id:r.id,x:r.x,y:r.y,w:r.w,h:r.h}));
     return {frames:A.scene.getFrameId(),faults,rects,rows,flash:A.glLight?.intensity||0,
      authored:Object.values(A.units).find(o=>o.def.id==='muaddib').root._clip,
      sun:A.sun.intensity,ambient:A.scene.lights.find(l=>l.name==='hemi')?.intensity};
-   });
+   },{timeout:15000,polling:'raf'});
+   const d=await sample.jsonValue();await sample.dispose();
    assert.deepEqual(d.faults,[],label+' swallowed arena exception');
    for(const a of d.rects){
     const r=d.rows.find(r=>r.id===a.id);if(!r)continue;
@@ -110,3 +114,6 @@ try{
 
 // The same registered animation gate owns the new Leto package.
 await (await import('./arena-animation-leto.mjs')).runLetoAcceptance(html, path.join(out, 'leto'));
+
+// Jessica uses this existing animation gate, without a new CI job.
+await (await import('./arena-animation-jessica.mjs')).runJessicaAcceptance(html,path.join(out,'jessica'));
