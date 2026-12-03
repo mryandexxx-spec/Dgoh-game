@@ -11,15 +11,20 @@ const triangles={};for(const [name,p]of Object.entries(d.parts)){
  const pos=values(p.p,Int16Array),normal=values(p.nr,Int8Array),uv=values(p.uv,Uint16Array),j=values(p.j,Uint8Array),w=values(p.w,Uint8Array),ix=values(p.i,Uint16Array);
  assert.equal(pos.length,p.n*3);assert.equal(normal.length,p.n*3);assert.equal(uv.length,p.n*2);assert.equal(w.length,p.n*4);assert.equal(j.length,w.length);assert.equal(ix.length%3,0);assert(Math.max(...ix)<p.n);
  for(let k=0;k<p.n;k++){assert.equal(w[k*4]+w[k*4+1]+w[k*4+2]+w[k*4+3],255);for(let z=0;z<4;z++)assert(j[k*4+z]<37);}
- if(name==='mantle'){assert(ix.length/3<=1500);assert(Array.from(j).some(x=>x>=28));}
+ if(name==='mantle'){
+  assert(ix.length/3<=1500);assert(Array.from(j).some(x=>x>=28));
+  assert(Math.max(...Array.from(pos).filter((_,i)=>i%3===1))<=10710,'long robe starts at the fitted waist, without a second bodice');
+ }
  if(name==='hood'){
   assert(ix.length/3<=1700);let shoulders=0;
+  assert(Math.max(...Array.from(pos).filter((_,i)=>i%3===1))<=17900,'hood crown must fit close above the original hair');
+  assert(Math.max(...Array.from(pos).filter((_,i)=>i%3===0).map(Math.abs))<=1850,'hood has a narrow drape, without the bulky rolled collar');
   const spine=d.joints.findIndex(x=>x[0]==='spine');
   for(let k=0;k<p.n;k++)if(pos[k*3+1]<14600&&Math.abs(pos[k*3])>900&&pos[k*3+2]>-600){
    shoulders++;let pinned=0;for(let z=0;z<4;z++)if(j[k*4+z]===spine)pinned+=w[k*4+z];
-   assert(pinned>=100,'hood shoulder wrap must follow the upper torso');
+   assert(pinned>=100,'hood side drape must follow the upper torso');
   }
-  assert(shoulders>30,'keep the outer shoulder wrap when removing the inner collar');
+  assert(shoulders>30,'keep the lowered side drape when removing the second collar');
  }
  triangles[name]=ix.length/3;
 }

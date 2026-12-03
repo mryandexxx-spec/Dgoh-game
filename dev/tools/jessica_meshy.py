@@ -8,6 +8,8 @@ import sys,json,struct,io,hashlib,copy
 from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation, Slerp
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from PIL import Image
 R=Path(sys.argv[1]);ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'assets-src/jessica';OUT.mkdir(parents=True,exist_ok=True)
 CT={5121:'u1',5123:'<u2',5125:'<u4',5126:'<f4'};NC={'SCALAR':1,'VEC2':2,'VEC3':3,'VEC4':4,'MAT4':16}
@@ -69,36 +71,84 @@ def geometry(src):
 def compact(P,N,uv,J,W,F):
  used,ix=np.unique(F.reshape(-1),return_inverse=True)
  return P[used],N[used],uv[used],J[used],W[used],ix.reshape(-1,3)
+def lower_fabric(P,N,uv,F,height):
+ # Clip large source triangles at the actual waist seam, interpolating their
+ # original normals and UVs. Centroid deletion leaves pointed bodice scraps.
+ V=np.c_[P,N,uv];out=[];tri=[]
+ for face in F:
+  poly=[]
+  for k in range(3):
+   a,b=V[face[k-1]],V[face[k]];ina,inb=a[1]<=height,b[1]<=height
+   if ina!=inb:poly.append(a+(b-a)*((height-a[1])/(b[1]-a[1])))
+   if inb:poly.append(b)
+  if len(poly)<3:continue
+  start=len(out);out.extend(poly)
+  for k in range(1,len(poly)-1):tri.append([start,start+k,start+k+1])
+ V=np.array(out);_,used,ix=np.unique(np.rint(V*1e7),axis=0,return_index=True,return_inverse=True)
+ V=V[used];return V[:,:3],V[:,3:6],V[:,6:8],ix[np.array(tri)]
 for name,src in [('body',base),('hood',GLB(R/'hood.glb')),('mantle',GLB(R/'mantle.glb'))]:
  prim,a,faces=geometry(src);P=a['POSITION'].astype(float);N=a['NORMAL'].astype(float);uv=a['TEXCOORD_0'];report['raw_triangles'][name]=len(faces)
  if name=='body':
   J=np.vectorize(lambda k:index[jn[k]])(a['JOINTS_0']).astype('u1');W=a['WEIGHTS_0'].astype(float)
   # Delete the duplicate tabard panels (not the boots/legs) under the outer robe.
-  C=P[faces].mean(1);cw=W[faces].mean(1);cj=J[faces[:,0]]
-  hipsWeight=np.sum(W*(J==index[lookup['mixamorig:Hips']]),1)[faces].mean(1)
-  drop=(C[:,1]>.32)&(C[:,1]<1.02)&((hipsWeight>.6)|((abs(C[:,0])<.055)&(C[:,2]>.065)))
+  C=P[faces].mean(1)
+  # Auto-rigging gave the short tabard leg weights as well as pelvis/spine
+  # weights. Retain the original leg surfaces close to the source leg axes;
+  # remove the redundant outer flaps covered by the long robe.
+  distance=np.full(len(C),np.inf)
+  for side in ['Left','Right']:
+   line=np.array([wm(lookup['mixamorig:'+side+bone])[:3,3] for bone in ['Foot','Leg','UpLeg']])
+   cx=np.interp(C[:,1],line[:,1],line[:,0]);cz=np.interp(C[:,1],line[:,1],line[:,2])
+   distance=np.minimum(distance,np.hypot(C[:,0]-cx,C[:,2]-cz))
+  radius=np.interp(C[:,1],[.32,.5,.75,1.02],[.044,.050,.060,.068])
+  drop=(C[:,1]>.32)&(C[:,1]<1.02)&(distance>radius)
   faces=faces[~drop]
  elif name=='hood':
-  # The source contains an entire second collar/bib. Retain the hood shell
-  # and single shoulder drape, cutting out the mannequin collar inside it.
+  # Retain the actual hood shell, excluding the separate rolled collar/bib.
+  # Lower the shell's side/back drape to the clavicles instead of keeping a
+  # second bulky collar around the body's existing high-neck costume.
   C=P[faces].mean(1)
   inner=(C[:,1]<.04)&(abs(C[:,0])<.17)&(C[:,2]>.055)
-  # Keep the outer shoulder wrap. Cutting it at the jaw left a detached
-  # lampshade; only the separate inner mannequin collar is redundant.
-  faces=faces[~inner]
-  T=np.diag([.55,.50,.60]);P=P@T.T+[0,1.57,-.015];N=N@np.linalg.inv(T)
-  # The source hood's crown leans forward. Fit its rear shell over the
-  # existing hair volume instead of shrinking/removing the approved hair.
-  crown=np.clip((P[:,1]-1.55)/.15,0,1)
-  P[:,2]-=.12*crown*crown*(3-2*crown)
-  N[:,1]+=4.8*crown*(1-crown)*N[:,2]
+  faces=faces[(~inner)&((C[:,1]>-.12)|((C[:,1]>-.32)&(C[:,2]<-.11)))]
+  source=P.copy();T=np.diag([.43,.64,.55]);P=P@T.T+[0,1.46,-.015]
+  # Recenter each source slice before fitting: the approved source crown
+  # leans forward. A single global scale cannot both enclose the hair and
+  # avoid an oversized floating dome. Preserve its opening, UVs and topology.
+  edges=source[faces[:,[0,1,1,2,2,0]].reshape(-1,2)]
+  levels=np.linspace(-.12,.4995,240);centres=[];radiiX=[];radiiZ=[]
+  for y in levels:
+   a,b=edges[:,0],edges[:,1];dy=b[:,1]-a[:,1];m=(abs(dy)>1e-8)&((a[:,1]-y)*(b[:,1]-y)<=0)
+   q=a[m]+(b[m]-a[m])*((y-a[m,1])/dy[m])[:,None]
+   if len(q):
+    lo,hi=q.min(0),q.max(0);centres.append((lo[2]+hi[2])*.5);radiiX.append(max(abs(lo[0]),abs(hi[0]),.005));radiiZ.append(max((hi[2]-lo[2])*.5,.005))
+   else:centres.append(centres[-1]);radiiX.append(radiiX[-1]);radiiZ.append(radiiZ[-1])
+  sx=source[:,0]/np.interp(source[:,1],levels,radiiX);sz=(source[:,2]-np.interp(source[:,1],levels,centres))/np.interp(source[:,1],levels,radiiZ)
+  angle=np.arctan2(sx,sz);detail=np.clip(np.hypot(sx,sz),.94,1.06)
+  dome=np.sqrt(np.maximum(.025,1-((P[:,1]-1.63)/.15)**2))
+  fitted=np.column_stack([.112*dome*np.sin(angle)*detail,P[:,1],-.025+.143*dome*np.cos(angle)*detail])
+  blend=np.clip((P[:,1]-1.48)/.07,0,1);blend=blend*blend*(3-2*blend)
+  P=P*(1-blend[:,None])+fitted*blend[:,None]
+  # Recompute smooth normals after the non-affine fit, retaining UV seams.
+  fn=np.cross(P[faces[:,1]]-P[faces[:,0]],P[faces[:,2]]-P[faces[:,0]])
+  _,weld=np.unique(np.rint(P*1e6),axis=0,return_inverse=True);smooth=np.zeros((weld.max()+1,3))
+  for corner in range(3):np.add.at(smooth,weld[faces[:,corner]],fn)
+  N=smooth[weld]
   J=np.zeros((len(P),4),'u1');W=np.zeros((len(P),4))
   for vi,y in enumerate(P[:,1]):
    f=np.clip((y-1.39)/.13,0,1);f=f*f*(3-2*f);J[vi,:2]=[index[lookup['mixamorig:Head']],index[lookup['mixamorig:Spine2']]];W[vi,:2]=[f,1-f]
  else:
   # Remove the second bodice/shoulders. Keep the actual long source fabric,
   # including its own green inner layer; the upper back seam hides under hood.
-  C=P[faces].mean(1);faces=faces[(C[:,1]<.18)|((C[:,2]<.025)&(C[:,1]<.37))]
+  _,ids=np.unique(np.rint(P*1e5),axis=0,return_inverse=True);f=ids[faces]
+  graph=coo_matrix((np.ones(len(f)*3),(f.ravel(),np.roll(f,1,1).ravel())),shape=(ids.max()+1,)*2)
+  _,labels=connected_components(graph,directed=False);piece=labels[f[:,0]]
+  main=np.bincount(piece).argsort()[-2:];outer=np.bincount(piece).argmax();C=P[faces].mean(1)
+  # Keep the outer robe and its original green lining, excluding the small
+  # second collar attachments. Remove only the redundant central outer flap;
+  # the continuous inner lining stays behind the long trimmed side panels.
+  flap=(piece==outer)&(C[:,1]>-.22)&(abs(C[:,0])<.095)&(C[:,2]>.10)
+  faces=faces[np.isin(piece,main)&~flap]
+  P,N,uv,faces=lower_fabric(P,N,uv,faces,.18)
   width=1.05+.45*np.clip((P[:,1]+.5)/.65,0,1);P[:,0]*=width
   P[:,1]=.80+P[:,1]*1.50;P[:,2]=P[:,2]*.95-.075
   N=N@np.diag([1/1.35,1/1.5,1/.95]);J=np.zeros((len(P),4),'u1');W=np.zeros((len(P),4))
