@@ -812,7 +812,7 @@ document.addEventListener('click', e => {
     if(action){const d=action.dataset;if(d.atrGroup!==undefined)return chooseAtreidesGroup(Number(d.atrGroup));if(d.atrTarget!==undefined)return chooseAtreidesTarget(d.atrTarget);return cancelAtreidesFan(d.atrBack!==undefined);}
     const unit=e.target.closest('.unit');
     if(unit&&BT.atrCommand.group!==undefined)return chooseAtreidesTarget(unit.dataset.uid);
-    if(unit&&unit.classList.contains('tgt'))cancelAtreidesFan();
+    if(unit&&unit.classList.contains('tgt')){BT.atrCommand=null;BT.cur=unit.dataset.uid;renderBattle();return;}
   }
   const t = e.target.closest('button, [data-fxu], .unit.tgt, .detail');
   if (!t) return;

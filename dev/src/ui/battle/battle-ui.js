@@ -292,7 +292,7 @@ function atrFanGroups(rows){
 }
 function atrFanPending(){
  const p=BT?.atrCommand,u=BT?.waiting,B=BT?.B;
- return p?.fan&&BT.pkg9&&!BT.auto&&!BT.done&&!B?.over&&u?.alive&&p.actor===u.uid&&p.root===B?.atreides?.root?.id&&abilityReady(B,u,p.key)?p:null;
+ return p?.fan&&BT.pkg9&&!BT.auto&&!BT.done&&!B?.over&&u?.alive&&p.actor===u.uid&&B?.atreides?.root?.actor===u.uid&&p.root===B.atreides.root.id&&!B.atreides.root.spent&&abilityReady(B,u,p.key)?p:null;
 }
 function cancelAtreidesFan(back=false){
  const p=BT?.atrCommand;if(!p?.fan)return false;
@@ -303,7 +303,7 @@ function chooseAtreidesGroup(index){
  const p=atrFanPending();if(!p||p.group!==undefined)return false;
  const g=atrFanGroups(p.rows)[index];if(!g)return false;
  const indices=g.indices.filter(i=>!p.rows[i].disabled);if(!indices.length)return false;
- if(g.type==='single')return chooseAtreidesCommand(indices[0]);
+ if(g.type==='single'){if(!chooseAtreidesCommand(indices[0])){cancelAtreidesFan();return false;}return true;}
  p.group=index;renderBattle();return true;
 }
 function atrFanTargets(p){
@@ -315,19 +315,27 @@ function chooseAtreidesTarget(uid){
  const i=atrFanTargets(p).get(uid);if(i===undefined)return false;
  if(!chooseAtreidesCommand(i)){cancelAtreidesFan();return false;}return true;
 }
-const ATR_FAN_SHIELD='<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3 27 7v9c0 6-5 10-11 13C10 26 5 22 5 16V7z"/><path d="M11 16h10m-5-5v10"/></svg>';
+const ATR_FAN_SHIELD=(enhanced)=>'<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3 27 7v9c0 6-5 10-11 13C10 26 5 22 5 16V7z"/>'+(enhanced?'<path d="M16 9v14m-7-7h14"/>':'<path d="M10 16l4 4 8-8"/>')+'</svg>';
+const ATR_FAN_HINTS={cover:'Выбрать союзника',coverPlus:'−25% урона при перехвате',protocol:'Сократить перезарядку',enemy:'Выбрать противника'};
+function atrFanHint(g,u,p){
+ if(ATR_FAN_HINTS[g.type])return ATR_FAN_HINTS[g.type];
+ const row=p.rows[g.indices[0]];
+ if(u.def.id==='duncan'&&p.key==='special'&&!row.cost)return 'На себя';
+ return row.cost?'Усиленная способность':'Без расхода';
+}
 function atrFanHtml(p,u){
  if(!p)return '';
  const groups=atrFanGroups(p.rows),g=groups[p.group];
  if(g)return '<div class="atr-pick-prompt" role="status"><div><b>'+ (g.type==='enemy'?'Выберите противника':'Выберите союзника')+'</b><small>'+g.title+(g.cost?' · −'+g.cost+' Верности':' · без расхода')+'</small></div><button data-atr-back="1">Назад</button></div>';
  return '<section class="atr-fan" aria-label="Варианты способности"><div class="atr-fan-head"><b>'+u.def[p.key].n+'</b><button data-atr-cancel="1" aria-label="Отменить выбор">×</button></div><div class="atr-fan-actions">'+groups.map((g,i)=>{
-  const disabled=g.indices.every(j=>p.rows[j].disabled),icon=g.type==='cover'||g.type==='coverPlus'?ATR_FAN_SHIELD:skillSvg(u.def,p.key);
-  return '<button class="atr-fan-choice'+(g.cost?' enhanced':'')+'" data-atr-group="'+i+'" '+(disabled?'disabled':'')+'><span class="atr-fan-seal">'+icon+(g.cost?'<span class="atr-fan-price">−'+g.cost+'</span>':'')+'</span><strong>'+g.title+'</strong><small>'+(disabled?'Недостаточно Верности':g.cost?'Верность':'Без расхода')+'</small></button>';
+  const disabled=g.indices.every(j=>p.rows[j].disabled),icon=g.type==='cover'||g.type==='coverPlus'?ATR_FAN_SHIELD(g.type==='coverPlus'):skillSvg(u.def,p.key);
+  return '<button class="atr-fan-choice'+(g.cost?' enhanced':'')+'" data-atr-group="'+i+'" '+(disabled?'disabled':'')+'><span class="atr-fan-seal">'+icon+(g.cost?'<span class="atr-fan-price">−'+g.cost+'</span>':'')+'</span><strong>'+g.title+'</strong><small>'+(disabled?'Недостаточно Верности':atrFanHint(g,u,p))+'</small></button>';
  }).join('')+'</div></section>';
 }
 function chooseAtreidesCommand(index){
  const B=BT?.B,u=BT?.waiting,pending=BT?.atrCommand,row=pending?.rows[index];
  if(!B?.atreides||B.over||BT.done||BT.auto||!u?.alive||!pending||!row||row.disabled||pending.actor!==u.uid||pending.root!==B.atreides.root?.id||!abilityReady(B,u,pending.key))return false;
+ if(pending.fan&&!atrFanPending())return false;
  const ab=atreidesResolved(B,u,pending.key,abFor(u,pending.key));
  if(row.choice.enhanced||row.choice.cover){const fresh=atreidesCommandOptions(B,u,pending.key,ab,row.targetUid,atrUiOps());if(!fresh.some(x=>(!row.choice.enhanced||x.affordable)&&x.allyUid===(row.choice.allyUid||null)&&x.cover===row.choice.cover))return false;}
  if(ab.tgt==='enemy'&&!validTargets(B,u,ab).some(x=>x.uid===row.targetUid))return false;
@@ -598,7 +606,6 @@ function renderBattle() {
   // A3: existing ability keys and click semantics; 2D, bosses and raids use the old layout.
   if (p9) {
     if (w) {
-      const cu = BT.cur && B.units.find(x => x.uid === BT.cur);
       const hero = '<span class="pkg9-pt" style="--s:54px">' + ptRound(w.def, prog(w.def.id)) + '</span>';
       const abilities = ['basic', 'special', 'ult', 'gl']
         .filter(k => w.def[k] && (k !== 'gl' || (w.glOn && !w.glUsed)))
@@ -908,7 +915,7 @@ function legendUnlockArt(el,id) {
   try{mountHeroStage(id,[],null,host);}catch(e){errLog('legend-stage',e);}
 }
 function finishLive() {
-  if (!BT || BT.done) return false; BT.done = true; clearTimeout(BT.timer);
+  if (!BT || BT.done) return false; BT.atrCommand=null; BT.done = true; clearTimeout(BT.timer);
   const B = BT.B, won = B.over === 'A', cfg = BT.cfg;
   let html, raidResult = null, raidXP = 30, journeyFirst = false, legendUnlock = null, btns = `<button class="btn go" data-leave="1">Дальше</button>`;
   if (won && !cfg.training && !['trial','journey','baron_legend'].includes(cfg.mode)) statInc('wins');
