@@ -1,5 +1,5 @@
 // ui/events.js — строки 4473–4621 монолита (src/app.js прохода 1). Сгенерировано tools/modularize.mjs; дальше правится вручную.
-import { DLG, bPopClose, dlgEnd, dlgNext, doAct, finish, launch, launchBaronLegend, launchStoryUnlock, leaveBattle, openFxPop, playDialog, renderBattle, startBattle, useAbil, chooseAtreidesCommand } from './battle/battle-ui.js';
+import { DLG, bPopClose, dlgEnd, dlgNext, doAct, finish, launch, launchBaronLegend, launchStoryUnlock, leaveBattle, openFxPop, playDialog, renderBattle, startBattle, useAbil, chooseAtreidesCommand, chooseAtreidesGroup, chooseAtreidesTarget, cancelAtreidesFan } from './battle/battle-ui.js';
 import { cqClick, cqPop } from './views/conq.js';
 import { celebClick, celebQueue, showCeleb } from './overlays/celebrate.js';
 import { meta2Click } from './overlays/battle-settings.js';
@@ -807,6 +807,13 @@ document.addEventListener('click', e => {
   if (BT && BT.lpFired) { BT.lpFired = false; e.preventDefault(); e.stopPropagation(); return; }
   if (e.target.closest('#bpop') && (!e.target.closest('.bpopbox') || e.target.closest('[data-bpopx]'))) return bPopClose();
   if (e.target.closest('#bpop')) { const b = e.target.closest('button'); if (b?.dataset.atrChoice!==undefined) return chooseAtreidesCommand(Number(b.dataset.atrChoice)); if (b) meta2Click(b.dataset); return; }
+  if(BT?.atrCommand?.fan && e.target.closest('#battle')){
+    const action=e.target.closest('[data-atr-group],[data-atr-target],[data-atr-cancel],[data-atr-back]');
+    if(action){const d=action.dataset;if(d.atrGroup!==undefined)return chooseAtreidesGroup(Number(d.atrGroup));if(d.atrTarget!==undefined)return chooseAtreidesTarget(d.atrTarget);return cancelAtreidesFan(d.atrBack!==undefined);}
+    const unit=e.target.closest('.unit');
+    if(unit&&BT.atrCommand.group!==undefined)return chooseAtreidesTarget(unit.dataset.uid);
+    if(unit&&unit.classList.contains('tgt')){BT.atrCommand=null;BT.cur=unit.dataset.uid;renderBattle();return;}
+  }
   const t = e.target.closest('button, [data-fxu], .unit.tgt, .detail');
   if (!t) return;
   const d = t.dataset;
@@ -1073,7 +1080,7 @@ document.addEventListener('click', e => {
   }
   if (!BT) return;
   if (d.auto) { BT.auto = BT.autoPref = !BT.auto; BT.autoTargetUid = null; if (BT.auto && BT.waiting) { const u = BT.waiting; const p = aiPlan(BT.B, u); doAct(u, p.key, p.target && p.target.uid); } else renderBattle(); return; }
-  if (d.bdrawer && BT.pkg9) { BT.drawerOpen = !BT.drawerOpen; renderBattle(); return; }
+  if (d.bdrawer && BT.pkg9) { BT.atrCommand=null; BT.drawerOpen = !BT.drawerOpen; renderBattle(); return; }
   if (d.hud && BT.pkg9) { BT.hudVisible = !BT.hudVisible; renderBattle(); return; }
   if (d.log) { BT.showLog = !BT.showLog; renderBattle(); return; }
   if (d.speed) { BT.speed = BT.speedPref = BT.speed >= 4 ? 1 : BT.speed * 2; renderBattle(); return; }
@@ -1107,6 +1114,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target && e.target.id === 'pnick') { e.preventDefault(); metaClick({ pnick: 1 }); return; }
   if (DLG) { if (e.key === 'Escape') { dlgEnd(); return; } if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') { e.preventDefault(); dlgNext(); return; } }
   if (e.key === 'Escape' && $('#bpop')) { bPopClose(); return; }
+  if(e.key==='Escape'&&BT?.atrCommand?.fan){cancelAtreidesFan();return;}
   if ((e.key === 'Enter' || e.key === ' ') && document.activeElement && document.activeElement.dataset && document.activeElement.dataset.fxu) { e.preventDefault(); openFxPop(document.activeElement.dataset.fxu); return; }
   if (e.key === 'Escape' && $('#overlay2').innerHTML) { if(view==='recycler'&&$('#overlay2 .ixrmodal'))recyclerClick({ixcancel:'1'});else closeInfo(); return; }
   if (e.key === 'Escape' && SQ) { set_SQ(null); closeOverlay(); render(); return; }

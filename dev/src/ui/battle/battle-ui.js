@@ -125,7 +125,7 @@ function launch(cfg) {
   BT.arena = null;
   if (HAS3D) { try { BT.arena = new Arena3D($('#bgc'), cfg.scene || 'desert', B); } catch (e) { console.warn('3D недоступно', e); BT.arena = null; const nc = document.createElement('canvas'); nc.className = 'bgc'; nc.id = 'bgc'; $('#bgc').replaceWith(nc); } }
   if (!BT.arena) new SceneBG($('#bgc'), cfg.scene || 'desert', .36);
-  else { const A = BT.arena; A.onLost = () => { if (!BT || BT.arena !== A) return; BT.arena = null; try { A.dispose(); } catch (e) {} const nc = document.createElement('canvas'); nc.className = 'bgc'; nc.id = 'bgc'; const oc = $('#bgc'); if (oc) oc.replaceWith(nc); new SceneBG(nc, cfg.scene || 'desert', .36); const bt = $('#battle'); if (bt) bt.classList.remove('raid3d', 'squad3d', 'compact-world-hud', 'pkg9'); BT.pkg9 = false; BT.drawerOpen = false; try { renderBattle(); } catch (e) { errLog('2d', e); } toast('3D-графика сброшена системой — бой продолжается в упрощённом виде'); }; }
+  else { const A = BT.arena; A.onLost = () => { if (!BT || BT.arena !== A) return; BT.arena = null; try { A.dispose(); } catch (e) {} const nc = document.createElement('canvas'); nc.className = 'bgc'; nc.id = 'bgc'; const oc = $('#bgc'); if (oc) oc.replaceWith(nc); new SceneBG(nc, cfg.scene || 'desert', .36); const bt = $('#battle'); if (bt) bt.classList.remove('raid3d', 'squad3d', 'compact-world-hud', 'pkg9'); BT.pkg9 = false; BT.drawerOpen = false; BT.atrCommand=null; try { renderBattle(); } catch (e) { errLog('2d', e); } toast('3D-графика сброшена системой — бой продолжается в упрощённом виде'); }; }
   battleMark(cfg);
   if (BT.arena && B.raid) $('#battle').classList.add('raid3d');
   // A2: только обычные 3D-бои. Рейд/босс и 2D fallback оставляют исходный HUD.
@@ -185,6 +185,7 @@ function leaderFor(B, u) {
   return { def: CH[L], on: u.def.f.some(f => fs.includes(f)) || (L === 'erasmus' && MENTAT(u)), lvl: src ? skLv(src, 'leader') : 1 };
 }
 function bPop(html) {
+  if (BT.atrCommand?.fan) { BT.atrCommand=null; renderBattle(); }
   BT.pop = true; const el = document.createElement('div'); el.className = 'bpop'; el.id = 'bpop';
   el.innerHTML = `<div class="bpopbox" role="dialog" aria-modal="true">${html}<button class="btn bpopx" data-bpopx="1" aria-label="Закрыть">×</button></div>`;
   $('#battle').appendChild(el);
@@ -270,25 +271,84 @@ function atrUiChoices(B,u,k,ab){
 function openAtreidesCommand(u,k,ab){
  const B=BT.B, rows=atrUiChoices(B,u,k,ab);
  if(rows.length<=1)return false;
- const s=B.atreides.sides[u.side];BT.atrCommand={actor:u.uid,key:k,root:B.atreides.root?.id,rows};
+ const s=B.atreides.sides[u.side];BT.atrCommand={actor:u.uid,key:k,root:B.atreides.root?.id,rows,fan:!!BT.pkg9};
+ if(BT.pkg9){BT.drawerOpen=false;renderBattle();return true;}
  bPop('<div class="atr-command-head"><b>'+ab.n+'</b><span>'+(s.cap?'Верность '+s.points+'/'+s.cap:'Прикрытие')+'</span></div><div class="atr-command-grid">'+rows.map((x,i)=>'<button class="btn atr-command-choice" data-atr-choice="'+i+'" '+(x.disabled?'disabled':'')+'><span>'+x.title+'</span><small>'+(x.cost?'Верность −'+x.cost:'Без расхода')+'</small></button>').join('')+'</div>');
  return true;
 }
+// R3 projects the legal rows into a small action fan; the existing
+// authoritative command resolver alone commits the action and spend.
+function atrFanGroups(rows){
+ const groups=[];
+ rows.forEach((row,index)=>{
+  const c=row.choice;
+  const type=c.allyUid?(c.cover?(c.enhanced?'coverPlus':'cover'):'protocol'):index>0&&!c.enhanced?'enemy':'single';
+  const id=type==='single'?'single'+index:type;
+  let g=groups.find(x=>x.id===id);
+  if(!g){g={id,type,title:type==='cover'?'Прикрытие':type==='coverPlus'?'Усиленное прикрытие':type==='protocol'?'Ускоренный протокол':type==='enemy'?'Другая цель':row.title,cost:row.cost||0,indices:[]};groups.push(g);}
+  g.indices.push(index);
+ });
+ return groups;
+}
+function atrFanPending(){
+ const p=BT?.atrCommand,u=BT?.waiting,B=BT?.B;
+ return p?.fan&&BT.pkg9&&!BT.auto&&!BT.done&&!B?.over&&u?.alive&&p.actor===u.uid&&B?.atreides?.root?.actor===u.uid&&p.root===B.atreides.root.id&&!B.atreides.root.spent&&abilityReady(B,u,p.key)?p:null;
+}
+function cancelAtreidesFan(back=false){
+ const p=BT?.atrCommand;if(!p?.fan)return false;
+ if(back&&p.group!==undefined)delete p.group;else BT.atrCommand=null;
+ renderBattle();return true;
+}
+function chooseAtreidesGroup(index){
+ const p=atrFanPending();if(!p||p.group!==undefined)return false;
+ const g=atrFanGroups(p.rows)[index];if(!g)return false;
+ const indices=g.indices.filter(i=>!p.rows[i].disabled);if(!indices.length)return false;
+ if(g.type==='single'){if(!chooseAtreidesCommand(indices[0])){cancelAtreidesFan();return false;}return true;}
+ p.group=index;renderBattle();return true;
+}
+function atrFanTargets(p){
+ const g=p&&atrFanGroups(p.rows)[p.group];
+ return new Map((g?.indices||[]).filter(i=>!p.rows[i].disabled).map(i=>[p.rows[i].choice.allyUid||p.rows[i].targetUid,i]));
+}
+function chooseAtreidesTarget(uid){
+ const p=atrFanPending();if(!p||p.group===undefined)return false;
+ const i=atrFanTargets(p).get(uid);if(i===undefined)return false;
+ if(!chooseAtreidesCommand(i)){cancelAtreidesFan();return false;}return true;
+}
+const ATR_FAN_SHIELD=(enhanced)=>'<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3 27 7v9c0 6-5 10-11 13C10 26 5 22 5 16V7z"/>'+(enhanced?'<path d="M16 9v14m-7-7h14"/>':'<path d="M10 16l4 4 8-8"/>')+'</svg>';
+const ATR_FAN_HINTS={cover:'Без расхода',coverPlus:'−25% урона при перехвате',protocol:'Сократить перезарядку',enemy:'Выбрать противника'};
+function atrFanHint(g,u,p){
+ if(ATR_FAN_HINTS[g.type])return ATR_FAN_HINTS[g.type];
+ const row=p.rows[g.indices[0]];
+ if(u.def.id==='duncan'&&p.key==='special'&&!row.cost)return 'На себя';
+ return row.cost?'Усиленная способность':'Без расхода';
+}
+function atrFanHtml(p,u){
+ if(!p)return '';
+ const groups=atrFanGroups(p.rows),g=groups[p.group];
+ if(g)return '<div class="atr-pick-prompt" role="status"><div><b>'+ (g.type==='enemy'?'Выберите противника':'Выберите союзника')+'</b><small>'+g.title+(g.cost?' · −'+g.cost+' Верности':' · без расхода')+'</small></div><button data-atr-back="1">Назад</button></div>';
+ return '<section class="atr-fan" aria-label="Варианты способности"><div class="atr-fan-head"><b>'+u.def[p.key].n+'</b><button data-atr-cancel="1" aria-label="Отменить выбор">×</button></div><div class="atr-fan-actions">'+groups.map((g,i)=>{
+  const disabled=g.indices.every(j=>p.rows[j].disabled),icon=g.type==='cover'||g.type==='coverPlus'?ATR_FAN_SHIELD(g.type==='coverPlus'):skillSvg(u.def,p.key);
+  return '<button class="atr-fan-choice'+(g.cost?' enhanced':'')+'" data-atr-group="'+i+'" '+(disabled?'disabled':'')+'><span class="atr-fan-seal">'+icon+(g.cost?'<span class="atr-fan-price">−'+g.cost+'</span>':'')+'</span><strong>'+g.title+'</strong><small>'+(disabled?'Недостаточно Верности':atrFanHint(g,u,p))+'</small></button>';
+ }).join('')+'</div></section>';
+}
 function chooseAtreidesCommand(index){
  const B=BT?.B,u=BT?.waiting,pending=BT?.atrCommand,row=pending?.rows[index];
- if(!B?.atreides||!u||!pending||!row||row.disabled||pending.actor!==u.uid||pending.root!==B.atreides.root?.id||!abilityReady(B,u,pending.key))return false;
+ if(!B?.atreides||B.over||BT.done||BT.auto||!u?.alive||!pending||!row||row.disabled||pending.actor!==u.uid||pending.root!==B.atreides.root?.id||!abilityReady(B,u,pending.key))return false;
+ if(pending.fan&&!atrFanPending())return false;
  const ab=atreidesResolved(B,u,pending.key,abFor(u,pending.key));
  if(row.choice.enhanced||row.choice.cover){const fresh=atreidesCommandOptions(B,u,pending.key,ab,row.targetUid,atrUiOps());if(!fresh.some(x=>(!row.choice.enhanced||x.affordable)&&x.allyUid===(row.choice.allyUid||null)&&x.cover===row.choice.cover))return false;}
  if(ab.tgt==='enemy'&&!validTargets(B,u,ab).some(x=>x.uid===row.targetUid))return false;
- BT.atrCommand=null;bPopClose();doAct(u,pending.key,row.targetUid,row.choice);return true;
+ BT.atrCommand=null;if(!pending.fan)bPopClose();doAct(u,pending.key,row.targetUid,row.choice);return true;
 }
-function atrGauge(B){const s=B.atreides?.sides.A;return s?.cap?'<span class="atr-loyalty" aria-label="Верность '+s.points+' из '+s.cap+'">Верность <b>'+s.points+'/'+s.cap+'</b></span>':'';}
+function atrGauge(B,segmented=false){const s=B.atreides?.sides.A;if(!s?.cap)return '';return '<span class="atr-loyalty'+(segmented?' atr-loyalty-segmented':'')+'" aria-label="Верность '+s.points+' из '+s.cap+'">'+(segmented?'<span>Верность</span>':'Верность')+' <b>'+s.points+'/'+s.cap+'</b>'+(segmented?'<span class="atr-loyalty-pips" aria-hidden="true">'+Array.from({length:s.cap},(_,i)=>'<i'+(i<s.points?' class="on"':'')+'></i>').join('')+'</span>':'')+'</span>';}
 function atrBattleDesc(B,u,k){const lines=B.atreides?atrLevelDescription(u.def,k,skLv(u,k)):null;return lines?lines.join(' '):abDescLv(u.def,k,skLv(u,k));}
 
 function useAbil(u, k) {
   const B = BT.B, ab = B.atreides?atreidesResolved(B,u,k,abFor(u,k)):u.def[k];
+  if(BT.atrCommand?.fan){const same=BT.atrCommand.key===k;BT.atrCommand=null;if(same){renderBattle();return;}}
   if(B.atreides&&k!=='gl'&&openAtreidesCommand(u,k,ab))return;
-  if (ab.tgt === 'enemy') { const vt = validTargets(B, u, ab); if (!vt.length) return; const t = vt.find(x => x.uid === BT.cur) || vt[0]; return doAct(u, k, t.uid); }
+  if (ab.tgt === 'enemy') { const vt = validTargets(B, u, ab); if (!vt.length) {renderBattle();return;} const t = vt.find(x => x.uid === BT.cur) || vt[0]; return doAct(u, k, t.uid); }
   const grp = ab.tgt === 'allies' ? living(B, u.side) : ab.tgt === 'self' ? [u] : ab.tgt === 'enemies' ? living(B, foe(u.side)) : [];
   if (grp.length) BT.curFlash = { uids: grp.map(x => x.uid), until: performance.now() + 1100 };
   return doAct(u, k, null);
@@ -303,7 +363,7 @@ function abilPop(u, k) {
 function doAct(u, key, tuid, choice) {
   if (!BT.cfg.training && u.side === 'A' && key === 'ult') quest('ult');
   if (u.side === 'A' && BT.auto) BT.usedAuto = true;
-  const B = BT.B; BT.waiting = null; B.events = [];
+  const B = BT.B; BT.atrCommand=null; BT.waiting = null; B.events = [];
   act(B, u, key, tuid, choice??(B.atreides&&(BT.auto||u.side==='B'||u.charmed)?atreidesPreviewChoice(B,u,key,tuid):undefined)); endTurn(B, u);
   if (!BT.cfg.training && key === 'gl' && u.side === 'A') { statInc('gl'); const tg = B.glTarget && B.units.find(x => x.uid === B.glTarget); if ((B.glKind === 'devour' || B.glKind === 'prophecy') && tg && !tg.alive) statInc('devour'); }
   if (B.flash === 'gl') {                       // 1) the hero's cinematic, 2) after it ends — the strike on the field
@@ -390,11 +450,11 @@ function unitHtml(u, B, ctx, fig = figSvg(u) + figBubble(u)) {
     if (u.intent.move) intent = `${MOVES[u.intent.move]}${t ? ' → ' + t.def.sn : ' · по всем'}`;
     else intent = t ? `→ ${t.def.sn}${u.intent.key === 'special' ? ' · ' + ab.n : ''}` : ab.n;
   }
-  const isT = ctx.targets.has(u.uid), isC = ctx.cur === u.uid, isCA = !!(ctx.curAll && ctx.curAll.has(u.uid)) && u.alive;
+  const picking = ctx.atrPick?.has(u.uid), isT = ctx.targets.has(u.uid), isC = ctx.cur === u.uid, isCA = !!(ctx.curAll && ctx.curAll.has(u.uid)) && u.alive;
   const hit = B.events.some(e => e.uid === u.uid && /dmg|crit|raw|shield/.test(e.kind)), dying = B.events.some(e => e.uid === u.uid && e.kind === 'death');
-  const cls = ['unit', 'side-' + u.side, u.def.legendary ? 'legend' : '', u.relic ? 'relic' : '', u.charmed ? 'charmed' : '', u.def.boss ? 'boss ph' + u.phase : '', u.alive ? '' : 'dead', dying ? 'dying' : '', B.active === u ? 'active' : '', B.actor === u.uid ? 'lunge' : '', isT ? 'tgt' : '', isC ? 'cur' : '', hit ? 'hit' : ''].join(' ');
+  const cls = ['unit', 'side-' + u.side, u.def.legendary ? 'legend' : '', u.relic ? 'relic' : '', u.charmed ? 'charmed' : '', u.def.boss ? 'boss ph' + u.phase : '', u.alive ? '' : 'dead', dying ? 'dying' : '', B.active === u ? 'active' : '', B.actor === u.uid ? 'lunge' : '', isT ? 'tgt' : '', isC ? 'cur' : '', hit ? 'hit' : ''].join(' ')+(picking?' atr-selectable':'');
   return `<div class="${cls}" data-uid="${u.uid}" style="--tc:${u.relic ? RELIC_COL : TIER_COL[u.gear || 1]};left:${pos[0]}%;top:${pos[1]}%;--s:${pos[2]};--d:-${(ghash(u.uid + u.def.id) % 30) / 10}s;z-index:${Math.round(pos[1])}" ${isT ? `tabindex="0" role="button" aria-label="Цель: ${u.def.sn}"` : ''}>
-    ${BT.pkg9 ? '<div class="world-label">' : ''}${isC || isCA ? `<div class="tcur ${isCA && !isC && u.side === 'A' ? 'ally' : ''}"><i></i></div>` : ''}
+    ${BT.pkg9 ? '<div class="world-label">' : ''}${picking?`<button class="atr-pick-marker" data-atr-target="${u.uid}" aria-label="Выбрать: ${u.def.sn}"><i aria-hidden="true"></i></button>`:''}${isC || isCA ? `<div class="tcur ${isCA && !isC && u.side === 'A' ? 'ally' : ''}"><i></i></div>` : ''}
     <div class="hud">
       ${u.alive && Object.keys(u.fx).length ? `<div class="fxs" data-fxu="${u.uid}" role="button" tabindex="0" aria-label="Эффекты: ${Object.keys(u.fx).map(k => FX[k].n).join(', ')}">${Object.keys(u.fx).map(k => fxIcon(k, u.fx[k])).join('')}</div>` : ''}
       ${u.idx === 0 && B.leader[u.side] ? '<span class="lead" title="Лидер">Л</span>' : ''}
@@ -515,6 +575,8 @@ function hudSync(bw, P, B, ctx) {
 function renderBattle() {
   if (!BT || BT.hold) return;
   const B = BT.B, w = BT.waiting;
+  const fan=atrFanPending();if(BT.atrCommand?.fan&&!fan)BT.atrCommand=null;
+  const atrPick=fan?.group!==undefined?atrFanTargets(fan):null;
   const targets = new Set(), valid = new Set();
   if (BT.autoTargetUid) {
     const target = B.units.find(u => u.uid === BT.autoTargetUid);
@@ -525,7 +587,8 @@ function renderBattle() {
   if (BT.auto && !B.over) for (const u of living(B, 'B')) valid.add(u.uid);
   if (w) { ensureCur(B, w).forEach(t => valid.add(t.uid)); if (BT.cur) targets.add(BT.cur); }
   const curAll = BT.curFlash && performance.now() < BT.curFlash.until ? new Set(BT.curFlash.uids) : null;
-  const ctx = { presc: hasPrescience(B, 'A'), targets: valid, cur: BT.auto ? BT.autoTargetUid : w ? BT.cur : null, curAll };
+  if(atrPick)targets.clear();
+  const ctx = { presc: hasPrescience(B, 'A'), targets: atrPick?new Set():valid, cur: atrPick?null:BT.auto ? BT.autoTargetUid : w ? BT.cur : null, curAll, atrPick };
   const order = previewOrder(B, 8);
   const p9 = !!BT.pkg9;
   let bot;
@@ -543,7 +606,6 @@ function renderBattle() {
   // A3: existing ability keys and click semantics; 2D, bosses and raids use the old layout.
   if (p9) {
     if (w) {
-      const cu = BT.cur && B.units.find(x => x.uid === BT.cur);
       const hero = '<span class="pkg9-pt" style="--s:54px">' + ptRound(w.def, prog(w.def.id)) + '</span>';
       const abilities = ['basic', 'special', 'ult', 'gl']
         .filter(k => w.def[k] && (k !== 'gl' || (w.glOn && !w.glUsed)))
@@ -555,8 +617,7 @@ function renderBattle() {
         }).join('');
       const lead = leaderFor(B, w);
       const passives = (lead ? '<span title="Лидер: ' + lead.def.sn + '"' + (lead.on ? '' : ' class="off"') + '>Л</span>' : '') + (w.def.passive ? '<span title="' + w.def.passive.n + '">✦</span>' : '');
-      bot = '<div class="pkg9-target">Цель: ' + (cu ? cu.def.sn : 'выберите противника') + '</div>' +
-        '<div class="pkg9-action"><div class="pkg9-actor">' + hero + '<span class="pkg9-name">' + w.def.sn + '</span></div>' +
+      bot = atrFanHtml(fan,w) + '<div class="pkg9-action"><div class="pkg9-actor">' + hero + '<span class="pkg9-name">' + w.def.sn + '</span></div>' +
         '<div class="pkg9-skills"><div class="pkg9-passives">' + passives + '</div><div class="abils">' +
         (spiceUser(w.def) && w.glOn ? hourglass(B.spice[w.side]) : '') + abilities + '</div></div></div>';
     } else {
@@ -579,9 +640,9 @@ function renderBattle() {
     gauges: `<div class="bgauges">${B.desert ? g(B.raid ? 'БЕШЕНСТВО' : 'РИТМ', Math.min(100, B.raidRules?Math.round(100*B.rhythm/B.raidRules.rhythm):B.rhythm), 'worm', 'rhythm') : ''}${B.raidRules?'<span class="bgz"><span>ХОДЫ ГЕРОЕВ</span><b>'+B.raidHeroTurns+'/'+B.raidRules.actions+'</b></span>':''}${B.raid ? `<button class="bgz" data-gz="dmg"><span>УРОН</span><b>${fmt(B.bossStartHp - Math.max(0, B.units.find(x => x.def.boss).hp))}</b></button>` : ''}${ctx.presc ? '<button class="bgz presc" data-gz="presc">ПРОЗРЕНИЕ</button>' : ''}${atrGauge(B)}</div>`,
     ctl: `<div class="bctl"><button class="btn bcb ${BT.auto ? 'on' : ''}" data-auto="1" aria-pressed="${BT.auto}">Авто</button><button class="btn bcb" data-speed="1" aria-label="Скорость">×${BT.speed}</button><button class="btn bci" data-bset="1" aria-label="Настройки боя" title="Настройки">${GEAR_SVG}</button></div>` };
   if (p9) {
-    const enemy = B.units.find(u => u.side === 'B' && u.alive && u.idx === 0) || B.units.find(u => u.side === 'B' && u.alive);
-    T.gauges = '<div class="bgauges pkg9-enemy">' + (enemy ? '<span class="pkg9-enemy-pt">' + portrait(enemy.def, 35) + '</span><span class="pkg9-enemy-info"><b>' + enemy.def.sn + '</b><span class="hb hp"><i style="width:' + Math.round(Math.max(0, enemy.hp) / enemy.maxHp * 100) + '%"></i></span></span>' : '') + '</div>';
-    T.gauges=T.gauges.slice(0,-6)+atrGauge(B)+'</div>';
+    const enemy = B.units.find(u => u.side === 'B' && u.alive && u.uid === (BT.auto?BT.autoTargetUid:BT.cur)) || B.units.find(u => u.side === 'B' && u.alive && u.idx === 0) || B.units.find(u => u.side === 'B' && u.alive);
+    T.gauges = '<div class="pkg9-summary">'+atrGauge(B,true)+'<div class="bgauges pkg9-enemy">' + (enemy ? '<span class="pkg9-enemy-pt">' + portrait(enemy.def, 35) + '</span><span class="pkg9-enemy-info"><b>' + enemy.def.sn + '</b><span class="hb hp"><i style="width:' + Math.round(Math.max(0, enemy.hp) / enemy.maxHp * 100) + '%"></i></span></span>' : '') + '</div>';
+    T.gauges+='</div>';
     T.ctl = '<div class="bctl pkg9-controls"><button class="pkg9-control" data-bset="1" aria-label="Настройки боя">' + GEAR_SVG + '</button><button class="pkg9-control" data-hud="1" aria-pressed="' + BT.hudVisible + '" title="Показать/скрыть мировой HUD">▣</button><button class="pkg9-control ' + (BT.auto ? 'on' : '') + '" data-auto="1" aria-pressed="' + BT.auto + '">АВТО</button><button class="pkg9-control" data-speed="1" aria-label="Скорость боя">×' + BT.speed + '</button><button class="pkg9-dtoggle" data-bdrawer="1" aria-expanded="' + !!BT.drawerOpen + '" aria-label="Сведения о бое">❯</button></div>';
   }
   const top = `<div class="btop">
@@ -854,7 +915,7 @@ function legendUnlockArt(el,id) {
   try{mountHeroStage(id,[],null,host);}catch(e){errLog('legend-stage',e);}
 }
 function finishLive() {
-  if (!BT || BT.done) return false; BT.done = true; clearTimeout(BT.timer);
+  if (!BT || BT.done) return false; BT.atrCommand=null; BT.done = true; clearTimeout(BT.timer);
   const B = BT.B, won = B.over === 'A', cfg = BT.cfg;
   let html, raidResult = null, raidXP = 30, journeyFirst = false, legendUnlock = null, btns = `<button class="btn go" data-leave="1">Дальше</button>`;
   if (won && !cfg.training && !['trial','journey','baron_legend'].includes(cfg.mode)) statInc('wins');
@@ -995,4 +1056,4 @@ function launchStoryUnlock(prepared) {
   return true;
 }
 
-export { battleResultSoundEnabled, toggleBattleResultSound, startBattle, launch, launchBaronLegend, launchStoryUnlock, DLG, playDialog, renderDialog, dlgNext, dlgEnd, later, safeRun, FX_ICONS, fxTurns, fxIcon, LEAD_F, leaderFor, bPop, bPopClose, fxListHtml, openFxPop, openUnitPop, step, curTargets, ensureCur, useAbil, chooseAtreidesCommand, abilPop, doAct, actShow, ultCinematic, FORM, AB_ICONS, iconFor, unitHtml, renderBattle, playFX, finish, leaveBattle };
+export { battleResultSoundEnabled, toggleBattleResultSound, startBattle, launch, launchBaronLegend, launchStoryUnlock, DLG, playDialog, renderDialog, dlgNext, dlgEnd, later, safeRun, FX_ICONS, fxTurns, fxIcon, LEAD_F, leaderFor, bPop, bPopClose, fxListHtml, openFxPop, openUnitPop, step, curTargets, ensureCur, useAbil, chooseAtreidesCommand, chooseAtreidesGroup, chooseAtreidesTarget, cancelAtreidesFan, abilPop, doAct, actShow, ultCinematic, FORM, AB_ICONS, iconFor, unitHtml, renderBattle, playFX, finish, leaveBattle };
