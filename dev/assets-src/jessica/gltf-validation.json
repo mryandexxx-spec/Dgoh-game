@@ -1,8 +1,8 @@
 {
-  "uri": "Dgoh-game/dev/assets-src/jessica/jessica-mobile.glb",
+  "uri": "dev/assets-src/jessica/jessica-mobile.glb",
   "mimeType": "model/gltf-binary",
   "validatorVersion": "2.0.0-dev.3.10",
-  "validatedAt": "2026-12-03T15:23:16.852Z",
+  "validatedAt": "2026-12-03T20:29:36.193Z",
   "issues": {
     "numErrors": 0,
     "numWarnings": 0,
@@ -19,7 +19,7 @@
         "pointer": "/buffers/0",
         "mimeType": "application/gltf-buffer",
         "storage": "glb",
-        "byteLength": 4343776
+        "byteLength": 4364232
       },
       {
         "pointer": "/images/0",
@@ -146,8 +146,8 @@
     "hasTextures": true,
     "hasDefaultScene": true,
     "drawCallCount": 3,
-    "totalVertexCount": 10556,
-    "totalTriangleCount": 13985,
+    "totalVertexCount": 10823,
+    "totalTriangleCount": 14368,
     "maxUVs": 1,
     "maxInfluences": 4,
     "maxAttributes": 6

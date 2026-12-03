@@ -15,6 +15,8 @@ python dev/tools/jessica_validate_motion.py
 node dev/tools/leto_finish_glb.mjs /path/to/temporary-authoring-tools dev/assets-src/jessica/jessica-mobile.glb
 ```
 
-Python dependencies numpy/Pillow/scipy; glTF-Transform 4.5.1 + MikkTSpace 1.1.1 are offline authoring tools, never game dependencies. `leto_finish_glb.mjs` is reused unchanged. Khronos gltf-validator 2.0.0-dev.3.10 verifies the finished GLB. The existing encoder may generate an unrelated missing Duncan texture: keep only Jessica entries/files in this delivery.
+Python dependencies numpy/Pillow/scipy; glTF-Transform 4.5.1 + MikkTSpace 1.1.1 are offline authoring tools, never game dependencies. `leto_finish_glb.mjs` also repairs zero tangents on collapsed source UVs with an orthogonal basis. Khronos gltf-validator 2.0.0-dev.3.10 verifies the finished GLB. The existing encoder may generate an unrelated missing Duncan texture: keep only Jessica entries/files in this delivery.
+
+GARMENT-FIT-01 / v176 retains the hood's outer shoulder wrap while removing only its inner mannequin collar. The upper shell is fitted over the original hair volume, with unchanged head/body geometry and animation tracks. The source rig remains 37 joints; the hood now has 1,466 triangles. Packed asset tests reject missing shoulder drape and trace the rear shell against the actual hair vertices.
 
 Runtime uses existing direct-lit albedo/normal KTX2 + JPEG fallback, with source ORM beside this master, outside the PWA. Body albedo1024/normal512, accessory albedo512/normal256. Validation includes packed joint order, weights, bind transforms, UV/index bounds, quaternion tracks and floor clearance in 31 samples/clip. `validation.json` contains exact hashes and counts; `motion-validation.json` is actual CPU skinning. See `dev/docs/JESSICA_3D.md` for real scene evidence and delivery limitations.

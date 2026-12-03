@@ -38,7 +38,7 @@ ibm=base.acc(g['skins'][0]['inverseBindMatrices']).reshape(-1,4,4).transpose(0,2
 assert max(np.max(np.abs(wm(i)@ibm[k]-np.eye(4))) for k,i in enumerate(jn))<1e-5,'source inverse bind mismatch'
 # Add three cloth bones under upper spine. Identity world basis permits stable
 # downward cloth chains; the root inverse rotation cancels source rest rotation.
-spine=next(i for i in jn if names[i]=='spine');sp=wm(spine);cape_top=np.array([0,1.56,-.21,1]);local=np.linalg.inv(sp)@cape_top;cq=Rotation.from_matrix(sp[:3,:3]).inv().as_quat().tolist()
+spine=next(i for i in jn if names[i]=='spine');sp=wm(spine);cape_top=np.array([0,1.48,-.14,1]);local=np.linalg.inv(sp)@cape_top;cq=Rotation.from_matrix(sp[:3,:3]).inv().as_quat().tolist()
 for k,name in enumerate(['capeA','capeB','capeC']):
  joints.append([name,local[:3].tolist() if k==0 else [0,-.43,0],'spine' if k==0 else ['capeA','capeB'][k-1],cq if k==0 else [0,0,0,1],[1,1,1]])
 # DGM packed blobs and GLB builder share exactly the same geometry/tracks.
@@ -88,14 +88,21 @@ for name,src in [('body',base),('blade',GLB(R/'blade-mobile.glb')),('cape',GLB(R
  else:
   # Keep the actual rear cloth; source front bib and stacked shoulder armor
   # would duplicate the approved body's armor. Cut at the covered back seam.
-  P[:,0]*=.83;P[:,1]=.30+(P[:,1]+.5)*2.4
+  P[:,0]*=.92;P[:,1]=1.025+P[:,1]*1.55
+  # Tuck the upper seam beneath the existing pauldrons, including a fallen
+  # shoulder. The lower drape retains the approved cloak's full width.
+  P[:,0]*=1-.45*np.clip((P[:,1]-1.42)/.132,0,1)
   # Contact margin behind torso/legs; preserve sculpted fold depth.
-  P[:,2]=-.21-(np.maximum(0,-P[:,2]-.055))*.68
-  N=N@np.diag([1/.83,1/2.4,1/.68]);J=np.zeros((len(P),4),'u1');W=np.zeros((len(P),4));ys=[1.56,1.13,.70,.27]
+  P[:,2]=-.105-np.maximum(0,-P[:,2]-.02)*.60-.05*np.clip((1.50-P[:,1])/.4,0,1)
+  N=N@np.diag([1/.92,1/1.55,1/.60]);J=np.zeros((len(P),4),'u1');W=np.zeros((len(P),4))
   for vi,y in enumerate(P[:,1]):
-   if y>=1.56:J[vi,0]=next(k for k,j in enumerate(joints) if j[0]=='spine');W[vi,0]=1
+   if y>=1.20:
+    # Pin the shoulder seam to the torso, then ease into gravity-aligned
+    # fabric below it. A wholly gravity-aligned top peels off a leaning back.
+    f=np.clip((y-1.20)/.22,0,1);f=f*f*(3-2*f)
+    J[vi,:2]=[next(k for k,j in enumerate(joints) if j[0]=='spine'),28];W[vi,:2]=[f,1-f]
    else:
-    k=min(2,max(0,int((1.56-y)/.43)));f=np.clip((1.56-y)/.43-k,0,1);J[vi,0]=28+k;J[vi,1]=min(30,29+k);W[vi,0]=1-f;W[vi,1]=f
+    k=min(2,max(0,int((1.48-y)/.43)));f=np.clip((1.48-y)/.43-k,0,1);J[vi,0]=28+k;J[vi,1]=min(30,29+k);W[vi,0]=1-f;W[vi,1]=f
  N/=np.maximum(np.linalg.norm(N,axis=1,keepdims=True),1e-10);W/=W.sum(1,keepdims=True)
  # Merge a final cloth joint's duplicate influence (no fourth cloth bone).
  for row in range(len(J)):
@@ -166,7 +173,7 @@ for cname in ['Idle','CombatIdle','Approach','Return','Attack','Special','Ultima
     # beside the actor; bake a small floor correction into the cloth root.
     restSpineInv=Rotation.from_matrix(sp[:3,:3]).inv();rigid=current*restSpineInv
     basePos=currentPos+current.apply(np.tile(local[:3],(len(ts),1)))
-    restOffsets=P-np.array([0,1.56,-.21]);minY=np.array([(rigid[i].apply(restOffsets)+basePos[i])[:,1].min() for i in range(len(ts))])
+    restOffsets=P-cape_top[:3];minY=np.array([(rigid[i].apply(restOffsets)+basePos[i])[:,1].min() for i in range(len(ts))])
     lift=np.maximum(0,.025-minY);shift=current.inv().apply(np.column_stack([np.zeros_like(lift),lift,np.zeros_like(lift)]))
     track('capeA','translation',ts,np.tile(local[:3],(len(ts),1))+shift)
     qs=np.tile(joints[28][3],(len(ts),1))

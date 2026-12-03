@@ -2,7 +2,7 @@
   "raw_triangles": {
     "body": 12327,
     "blade": 2497,
-    "cape": 167
+    "cape": 500
   },
   "parts": {
     "body": {
@@ -34,17 +34,17 @@
       ]
     },
     "cape": {
-      "vertices": 183,
-      "triangles": 167,
+      "vertices": 459,
+      "triangles": 500,
       "min": [
-        -0.2861615854501724,
-        0.36553437709808345,
-        -0.36451231966018677
+        -0.3391248691082001,
+        0.29232428520917886,
+        -0.31233439970016474
       ],
       "max": [
-        0.2848568394780159,
-        1.5000000715255737,
-        -0.21
+        0.3375710010528565,
+        1.5520000517368318,
+        -0.105
       ]
     }
   },
@@ -95,21 +95,21 @@
     }
   },
   "source_sha256": {
-    "cape.glb": "b48185377f01cc7e952b0fe58ed59afa957b25bb1f333fceb4370fd8ae741684",
+    "Leto-rigged.glb": "866fa4976e203b8901a625d59a2823414be0d08a6c101b8e576e9165de45e58e",
+    "source.glb": "b0aadf352b5fb6588568a8a2beed0fd75a65101e89a96baf37854db04faf4da9",
     "blade.glb": "6b0a7f25218e6c4e26ca844244ad76370bed90b11084f6eb9f7aaa3f411f10e6",
-    "Parry.glb": "dd9ab1c87fb2400755f205b7b4e5597dd6046fd09d98dd430cf927f0576928c6",
+    "cape.glb": "b48185377f01cc7e952b0fe58ed59afa957b25bb1f333fceb4370fd8ae741684",
+    "Idle.glb": "109a4fc98184612c22e97a9e4067dfc85f9a6d9ec49bb59fd27c5441083d0587",
+    "CombatIdle.glb": "1bf8876f46b65e14f00ad42c46c4ce6112e90fd5c9ad4058f9b636f94d7f68e9",
     "Approach.glb": "295275aac8beb24aa11e275ab6d54ceb38806c0358af4281c38e4a3d99b3ebc5",
+    "Return.glb": "88879efc04bd04f31c635c71504a3ab99ed95d4a612e7674cd1f79eb1bf96188",
     "Attack.glb": "c21941a9930bc54b68a2abb85016b15605602d383465d28c77137ba6aa716b25",
     "Special.glb": "4145768cf1e7c3fe44fc03ec0fe4595abba865d1880d21a952709457bae12822",
-    "Death.glb": "646a057d6e71ccb92eeb44c95fff00171908dca4ebae164fd3ea755277309475",
-    "Return.glb": "88879efc04bd04f31c635c71504a3ab99ed95d4a612e7674cd1f79eb1bf96188",
-    "Victory.glb": "d29b968706410d7be5ba06ef6d5195236fc2e24cb978e043cca51091302308c0",
-    "source.glb": "b0aadf352b5fb6588568a8a2beed0fd75a65101e89a96baf37854db04faf4da9",
-    "CombatIdle.glb": "1bf8876f46b65e14f00ad42c46c4ce6112e90fd5c9ad4058f9b636f94d7f68e9",
-    "Idle.glb": "109a4fc98184612c22e97a9e4067dfc85f9a6d9ec49bb59fd27c5441083d0587",
-    "Leto-rigged.glb": "866fa4976e203b8901a625d59a2823414be0d08a6c101b8e576e9165de45e58e",
+    "Ultimate.glb": "1bc8adf54786140d19a86558fda14f5bc6b445709ef7708631e32c741e14d922",
+    "Parry.glb": "dd9ab1c87fb2400755f205b7b4e5597dd6046fd09d98dd430cf927f0576928c6",
     "Hit.glb": "e6f68d99bffff5e8287f61d86a9860b10b6379cce3ffe9598d41b7f5fd3c72bd",
-    "Ultimate.glb": "1bc8adf54786140d19a86558fda14f5bc6b445709ef7708631e32c741e14d922"
+    "Death.glb": "646a057d6e71ccb92eeb44c95fff00171908dca4ebae164fd3ea755277309475",
+    "Victory.glb": "d29b968706410d7be5ba06ef6d5195236fc2e24cb978e043cca51091302308c0"
   },
   "blade_length_m": 0.8,
   "cape_bones": 3,
@@ -179,9 +179,9 @@
     }
   },
   "joints": 31,
-  "dgm_bytes": 1768460,
-  "glb_bytes": 5099744,
-  "dgm_sha256": "b081539d0fb7e79e215c67fd123d6ebdd786b34cd3c4e9a3e6d1a5bb7c67d6e8",
-  "glb_sha256": "8bcd895ea4f8ec2a36c0e8c554222a6100d951f085fc05c0c8beb900ddbadcbd",
-  "glb_finish": "glTF-Transform unweld \u2192 MikkTSpace tangents \u2192 weld"
+  "dgm_bytes": 1777092,
+  "glb_bytes": 5120504,
+  "dgm_sha256": "6816b1f0e0933f2ebe2b5319c1d8341eb20c2480ca95a0d1b60336d6a808a16f",
+  "glb_sha256": "cb09c2800f58195f94287fb16904d492b5b88d353b6feb6f4c4473f32ac0c664",
+  "glb_finish": "glTF-Transform unweld → MikkTSpace tangents → weld"
 }
