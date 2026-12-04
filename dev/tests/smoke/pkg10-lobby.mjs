@@ -1,4 +1,4 @@
-// Package 10 B1: verify the real three-zone lobby on iPhone-sized viewports.
+// CAMP-PAN-01: real continuous native rail on iPhone-sized viewports.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -14,7 +14,7 @@ const browser=await puppeteer.launch({executablePath:chrome,headless:true,
   args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
 const srv=await serve(path.dirname(html));
 fs.mkdirSync(shots,{recursive:true});
-const expected=[['legend','trials','raid'],['squad','camp'],['conq','shop']];
+const expected=['legend','trials','raid','squad','camp','conq','shop'];
 let fail=0;
 try {
   for(const [width,height,gfx] of [[844,390,'med'],[667,375,'low']]){
@@ -35,21 +35,65 @@ try {
     // Dismiss it before measuring the lobby's actual buttons and camera.
     await page.evaluate(() => closeInfo(true));
     await new Promise(r=>setTimeout(r,350));
-    for(let zone=0;zone<3;zone++){
-      await page.evaluate(z=>document.querySelector('[data-lnav="'+z+'"]').click(),zone);
-      await new Promise(r=>setTimeout(r,1200));
-      const result=await page.evaluate(()=>{
-        const lobby=document.querySelector('.lobby');
-        const entries=[...lobby.querySelectorAll('.spot[data-zone]')].filter(e=>getComputedStyle(e).visibility!=='hidden');
-        return {zone:+lobby.dataset.lzone,figures:lobby.querySelectorAll('.lfig[data-hid]').length,
-          entries:entries.map(e=>e.dataset.v),projected:entries.every(e=>e.style.transform.includes('translate3d'))};
-      });
-      const valid=result.zone===zone&&result.figures===5&&result.projected&&
-        expected[zone].every(name=>result.entries.includes(name))&&result.entries.length===expected[zone].length;
-      await page.screenshot({path:path.join(shots,'lobby-'+width+'-'+gfx+'-zone'+zone+'.png')});
-      console.log((valid?'PASS':'FAIL')+' B2 '+width+'x'+height+' zone '+zone+' '+JSON.stringify(result));
-      if(!valid)fail++;
+    const seen=new Set();
+    const state=()=>page.evaluate(()=>{
+      const lobby=document.querySelector('.lobby'), rail=lobby.querySelector('.lobby-scroll2d');
+      const rect=lobby.querySelector('.ltop').getBoundingClientRect();
+      const entries=[...lobby.querySelectorAll('.spot')];
+      return {pan:+lobby.dataset.lrail,scroll:rail.scrollLeft/rail.clientWidth,
+        noSnap:getComputedStyle(rail).scrollSnapType==='none',
+        dots:lobby.querySelectorAll('[data-lnav]').length,
+        hud:[rect.x,rect.y,rect.width],figures:lobby.querySelectorAll('.lfig[data-hid]').length,
+        projected:entries.every(e=>e.style.transform.includes('translate3d')),
+        marker:entries[0].style.transform,
+        visible:entries.filter(e=>{const r=e.getBoundingClientRect();return getComputedStyle(e).visibility==='visible'&&r.right>0&&r.left<innerWidth&&r.bottom>0&&r.top<innerHeight;}).map(e=>e.dataset.v)};
+    });
+    let last=null;
+    for(const pan of [0,.5,1,1.5,2]){
+      await page.evaluate(p=>{const r=document.querySelector('.lobby-scroll2d');r.scrollLeft=p*r.clientWidth;},pan);
+      await page.waitForFunction(p=>Math.abs(+document.querySelector('.lobby').dataset.lrail-p)<.01,{},pan);
+      await new Promise(r=>setTimeout(r,450));
+      const result=await state();
+      result.visible.forEach(x=>seen.add(x));
+      const valid=Math.abs(result.pan-pan)<.01&&Math.abs(result.scroll-pan)<.01&&result.noSnap&&!result.dots&&result.figures===5&&result.projected&&
+        (!last||(result.marker!==last.marker&&JSON.stringify(result.hud)===JSON.stringify(last.hud)));
+      await page.screenshot({path:path.join(shots,'lobby-'+width+'-'+gfx+'-pan'+pan+'.png')});
+      console.log((valid?'PASS':'FAIL')+' PAN '+width+' '+pan+' '+JSON.stringify(result));if(!valid)fail++;
+      last=result;
     }
+    if(expected.some(x=>!seen.has(x))){console.error('FAIL inaccessible landmarks '+JSON.stringify([...seen]));fail++;}
+    // Native touch input on a projected building caption, not a synthetic click.
+    await page.evaluate(()=>{const r=document.querySelector('.lobby-scroll2d');r.scrollLeft=r.clientWidth;});
+    await page.waitForFunction(()=>Math.abs(+document.querySelector('.lobby').dataset.lrail-1)<.01);
+    await new Promise(r=>setTimeout(r,450));
+    const point=await page.evaluate(()=>{
+      const el=[...document.querySelectorAll('.lobby .spot .slabel')].find(e=>{
+        const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+        return x>60&&x<innerWidth-60&&y>65&&y<innerHeight-65&&document.elementFromPoint(x,y)?.closest('.spot')===e.closest('.spot');
+      });
+      if(!el)return null;const r=el.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};
+    });
+    if(!point){console.error('FAIL no tappable landmark');fail++;}
+    else {
+      const cdp=await page.createCDPSession(), dir=point.x>width/2?-1:1;
+      const touch=(type,x)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y:point.y,id:1}]});
+      await touch('touchStart',point.x);
+      for(let i=1;i<=8;i++){await touch('touchMove',point.x+dir*i*12);await new Promise(r=>setTimeout(r,22));}
+      await touch('touchEnd',point.x);
+      await new Promise(r=>setTimeout(r,650));
+      const after=await state();
+      if(Math.abs(after.pan-1)<.045){console.error('FAIL native swipe did not move camera '+JSON.stringify(after));fail++;}
+      else console.log('PASS native swipe on landmark '+JSON.stringify(after));
+      await cdp.detach();
+    }
+    // A real fractional position survives a view rebuild.
+    await page.evaluate(()=>{const r=document.querySelector('.lobby-scroll2d');r.scrollLeft=r.clientWidth*.65;});
+    await page.waitForFunction(()=>Math.abs(+document.querySelector('.lobby').dataset.lrail-.65)<.01);
+    await page.evaluate(()=>render());
+    await page.waitForFunction(()=>Math.abs(+document.querySelector('.lobby').dataset.lrail-.65)<.01);
+    await page.waitForSelector('.lobby.has3d');
+    const restored=await state();
+    if(Math.abs(restored.scroll-.65)>.01){console.error('FAIL fractional restore '+JSON.stringify(restored));fail++;}
     // The approved relocated navigation must remain reachable in the profile.
     // The lobby rerenders asynchronously after zone navigation; Puppeteer's
     // actionability wait can hold a handle to a node that gets detached.

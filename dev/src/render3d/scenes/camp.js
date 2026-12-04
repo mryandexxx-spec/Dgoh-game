@@ -313,24 +313,25 @@ class CampStage extends Stage3D {
   tick(now, t) {
     // Daylight has no flickering campfire.
     for (const o of Object.values(this.units)) poseHuman(this, o, now, t, 1);
-    // B1: camera translation on a rail. No autonomous rotation while idle.
-    const lobby = this._lv && this._lv.isConnected ? this._lv : document.querySelector('.lobby');
-    const rail = lobby && lobby.dataset.lrail !== undefined ? +lobby.dataset.lrail : (lobby ? +lobby.dataset.lzone : 1);
-    const desired = (rail - 1) * 7.5;
-    if (!Number.isFinite(this.railX)) this.railX = 0;
-    this.railX += (desired - this.railX) * Math.min(1, Math.max(0, (now - (this._railNow || now)) / 180));
-    this._railNow = now;
+    // Native scroll already supplies easing/inertia. Do not apply a second
+    // low-pass filter: it would make the world lag behind the finger.
+    this.railX = this.railTarget();
     this.camera.position.set(this.railX, 2.6, this.fire.z + 7);
     if (!this._tg) this._tg = V3(0, 1.1, .3);
     this._tg.set(this.railX, 1.62, .3); this.camera.setTarget(this._tg); this.camera.fov = .82;
     if (this.flag) this.flag.forEach((fl, i) => { fl.rotation.y = Math.sin(t * 1.3 + i) * .25; });
+  }
+  railTarget() {
+    const rail = Number(this.cv.parentElement?.dataset.lrail ?? 1);
+    return (Number.isFinite(rail) ? Math.max(0, Math.min(2, rail)) - 1 : 0) * 7.5;
   }
   post() {
     // keep the HTML squad labels over the 3D heroes (perf step 9: rects measured on rebuild / every 0.5 s, transform instead of left/top, height only on >1 px change)
     const now = performance.now(); let view = this._lv;
     if (!view || !view.isConnected) { view = this._lv = document.querySelector('.lobby'); this._lm = 0; this._lf = null; if (!view) return; }
     if (this._lf && this._lf.length && !this._lf[0].isConnected) this._lm = 0;
-    if (now - (this._lm || 0) > 500) { const vr = view.getBoundingClientRect(), cr = this.cv.getBoundingClientRect(); this._ldx = cr.left - vr.left; this._ldy = cr.top - vr.top; this._lm = now; this._lf = view.querySelectorAll('.lfig[data-hid]'); this._spots = view.querySelectorAll('.spot[data-wx]'); }
+    if (this._mw !== this.w || this._mh !== this.h) { this._mw = this.w; this._mh = this.h; this._lm = 0; }
+    if (!this._lm || now - this._lm > 500) { const vr = view.getBoundingClientRect(), cr = this.cv.getBoundingClientRect(); this._ldx = cr.left - vr.left; this._ldy = cr.top - vr.top; this._lm = now; this._lf = view.querySelectorAll('.lfig[data-hid]'); this._spots = view.querySelectorAll('.spot[data-wx]'); }
     const M = this.scene.getTransformMatrix(), vp = this._vp || (this._vp = new B3.Viewport(0, 0, 1, 1)), T = this._pt || (this._pt = V3()), pa = this._pa || (this._pa = V3()), pb = this._pb || (this._pb = V3());
     vp.width = this.w; vp.height = this.h;
     // Project menu buttons from world-space bases, like the A2 world HUD.
@@ -341,7 +342,9 @@ class CampStage extends Stage3D {
       T.set(xw, this.heightAt(xw, zw) + .23, zw);
       B3.Vector3.ProjectToRef(T, B3.Matrix.IdentityReadOnly, M, vp, pa);
       const x = this._ldx + pa.x, y = this._ldy + pa.y;
-      if (!el._world) { el._world = true; el.style.left = '0px'; el.style.top = '0px'; }
+      if (!el._world) { el._world = true; el.style.left = '0px'; el.style.top = '0px'; el.dataset.projected = '1'; }
+      const visible = x > -80 && x < this.w + 80 && y > -60 && y < this.h + 60 && pa.z >= 0 && pa.z <= 1;
+      if (el._visible !== visible) { el._visible = visible; el.style.visibility = visible ? 'visible' : 'hidden'; }
       if (!(Math.abs(x - el._wx) < .25 && Math.abs(y - el._wy) < .25)) {
         el._wx = x; el._wy = y;
         el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
@@ -350,13 +353,15 @@ class CampStage extends Stage3D {
     for (const el of this._lf) { const o = this.units[el.dataset.hid]; if (!o) continue; const p = o.root.position;
       B3.Vector3.ProjectToRef(p, B3.Matrix.IdentityReadOnly, M, vp, pa); T.set(p.x, p.y + o.h, p.z); B3.Vector3.ProjectToRef(T, B3.Matrix.IdentityReadOnly, M, vp, pb);
       const x = this._ldx + pa.x, y = this._ldy + pa.y, h = Math.max(20, pa.y - pb.y);
-      if (!el._hp) { el._hp = 1; el.style.left = '0px'; el.style.top = '0px'; el._hx = el._hy = el._hh = NaN; }
+      if (!el._hp) { el._hp = 1; el.style.left = '0px'; el.style.top = '0px'; el._hx = el._hy = el._hh = NaN; el.dataset.projected = '1'; }
+      const visible = x > -40 && x < this.w + 40 && y > -20 && y - h < this.h && pa.z >= 0 && pa.z <= 1;
+      if (el._visible !== visible) { el._visible = visible; el.style.visibility = visible ? 'visible' : 'hidden'; }
       if (!(Math.abs(x - el._hx) < .25 && Math.abs(y - el._hy) < .25)) { el._hx = x; el._hy = y; el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`; }
       if (!(Math.abs(h - el._hh) <= 1)) { el._hh = h; el.style.height = h + 'px'; } }
   }
   paused() { return !!(BT && BT.B) || !!document.querySelector('#overlay .detail, #overlay .sqsel'); }
   // шаг 6: лагерь — фоновая сцена, 30 fps (20 в упрощённой графике); флаг перечитывается раз в секунду
-  idleMode(now) { if (Math.abs((this.railX || 0) - ((this._lv ? +this._lv.dataset.lzone : 1) - 1) * 7.5) > .05 || (this._lv && this._lv.dataset.lrail !== undefined)) return 'active'; if (!(now - this._lowAt < 1000)) { this._low = gfx(this.small).campIdle; this._lowAt = now; } return this._low; }
+  idleMode(now) { if (Math.abs((this.railX || 0) - this.railTarget()) > .001) { this._panActiveAt = now; return 'active'; } if (now - (this._panActiveAt || 0) < 120) return 'active'; if (!(now - this._lowAt < 1000)) { this._low = gfx(this.small).campIdle; this._lowAt = now; } return this._low; }
   slashFX() {} muzzleFX() {} voiceFX() {} castFX() {}
 }
 const S_FLAG = () => '#4c6b4e';
