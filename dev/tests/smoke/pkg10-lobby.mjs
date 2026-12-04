@@ -104,7 +104,10 @@ try {
       if (!chip || !chip.isConnected) throw Error('profile chip missing');
       chip.click();
     });
-    const profile=await page.$('#overlay2 [data-v="rules"]');
+    // UI-04 keeps the rules link on the Save tab, not the initial overview.
+    await page.waitForSelector('#overlay2 .ui04-profile [data-ui04-tab="save"]');
+    await page.click('#overlay2 .ui04-profile [data-ui04-tab="save"]');
+    const profile=await page.$('#overlay2 .ui04-save [data-v="rules"]');
     if(!profile){
       const debug=await page.evaluate(()=>{
         const p=document.querySelector('.pchip'), r=p?.getBoundingClientRect();
@@ -114,6 +117,10 @@ try {
           view:document.querySelector('.lobby')?.dataset.lrail};
       });
       console.error('FAIL B1 rules not found in profile '+JSON.stringify(debug));fail++;
+    } else {
+      await page.evaluate(()=>document.querySelector('#overlay2 .ui04-save [data-v="rules"]').click());
+      await page.waitForSelector('#view .gfx07-rules');
+      console.log('PASS profile Save tab to combat rules '+width);
     }
     if(errors.length){console.error('FAIL B1 JS errors '+JSON.stringify(errors));fail++;}
     await page.close();
@@ -139,7 +146,12 @@ try {
     await fallback.evaluate(()=>closeInfo(true));
     const capture=()=>fallback.evaluate(()=>{
       const r=document.querySelector('.lobby-scroll2d'), b=document.querySelector('.spot[data-v="trials"] .slabel'), h=document.querySelector('.ltop').getBoundingClientRect();
-      const p=b.getBoundingClientRect();return {pan:+document.querySelector('.lobby').dataset.lrail,scroll:r.scrollLeft/Math.max(1,r.clientWidth),x:p.x+p.width/2,y:p.y+p.height/2,hud:[h.x,h.y,h.width],snap:getComputedStyle(r).scrollSnapType,hit:document.elementFromPoint(p.x+p.width/2,p.y+p.height/2)?.closest('.spot')?.dataset.v};
+      const p=b.getBoundingClientRect(), spots=[...r.querySelectorAll('.spot')].map(e=>{
+        const q=e.getBoundingClientRect();
+        const expected=parseFloat(e.style.getPropertyValue('--y'))/100*r.clientHeight;
+        return {id:e.dataset.v,y:q.y+q.height/2-r.getBoundingClientRect().y,expected};
+      });
+      return {pan:+document.querySelector('.lobby').dataset.lrail,scroll:r.scrollLeft/Math.max(1,r.clientWidth),x:p.x+p.width/2,y:p.y+p.height/2,hud:[h.x,h.y,h.width],snap:getComputedStyle(r).scrollSnapType,hit:document.elementFromPoint(p.x+p.width/2,p.y+p.height/2)?.closest('.spot')?.dataset.v,spots};
     });
     const move=async p=>{
       await fallback.evaluate(v=>{const r=document.querySelector('.lobby-scroll2d');r.scrollLeft=v*r.clientWidth;},p);
@@ -147,7 +159,7 @@ try {
       return capture();
     };
     const f0=await move(0),f1=await move(.25);
-    const good=Math.abs(f1.pan-.25)<.01&&Math.abs(f1.scroll-.25)<.01&&Math.abs((f0.x-f1.x)-width*.25)<2&&f1.snap==='none'&&JSON.stringify(f0.hud)===JSON.stringify(f1.hud)&&f1.hit==='trials';
+    const good=Math.abs(f1.pan-.25)<.01&&Math.abs(f1.scroll-.25)<.01&&Math.abs((f0.x-f1.x)-width*.25)<2&&f1.snap==='none'&&JSON.stringify(f0.hud)===JSON.stringify(f1.hud)&&f1.hit==='trials'&&Math.abs(f1.y-f0.y)<2&&f1.y>80&&f1.y<height-50&&f1.spots.length===7&&f1.spots.every(p=>Number.isFinite(p.expected)&&Math.abs(p.y-p.expected)<2);
     console.log((good?'PASS':'FAIL')+' fallback pan '+width+' '+JSON.stringify({f0,f1}));if(!good)fail++;
     await fallback.screenshot({path:path.join(shots,'lobby-'+width+'-'+gfx+'-fallback.png')});
     if(f1.hit==='trials'){
