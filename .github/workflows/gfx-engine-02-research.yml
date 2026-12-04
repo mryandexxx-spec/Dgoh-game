@@ -1,0 +1,60 @@
+name: GFX-ENGINE-02 material pilot (research only)
+on:
+  push:
+    branches: [research/gfx-engine-02-materials]
+    paths:
+      - .github/workflows/gfx-engine-02-research.yml
+      - dev/tests/smoke/gfx-engine-02-material-lab.mjs
+permissions:
+  contents: read
+concurrency:
+  group: gfx-engine-02-research
+  cancel-in-progress: false
+jobs:
+  materials:
+    if: github.ref == 'refs/heads/research/gfx-engine-02-materials'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Confirm unchanged game and diagnostic syntax
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 'ebe021e3ad36af92f99018a9ae41ab3b68b7104b'
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/gfx-engine-02-research.yml dev/tests/smoke/gfx-engine-02-material-lab.mjs)"
+          node --check tests/smoke/gfx-engine-02-material-lab.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: dev/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: node tools/check-bundle.mjs dist/pwa/app.js
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+        with:
+          chrome-version: stable
+      - name: Paired real-material comparisons
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist/gfx-engine-02
+          git rev-parse HEAD HEAD^ | tee dist/gfx-engine-02/commits.txt
+          "$CHROME_PATH" --version | tee dist/gfx-engine-02/browser.txt
+          node tests/smoke/gfx-engine-02-material-lab.mjs dist/pwa/index.html dist/gfx-engine-02 | tee dist/gfx-engine-02/run.log
+      - name: Upload evidence for art review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gfx-engine-02-materials
+          path: dev/dist/gfx-engine-02/
+          retention-days: 7
+          if-no-files-found: error
