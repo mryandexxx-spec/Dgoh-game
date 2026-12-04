@@ -119,3 +119,10 @@ await g.run('bakePortraits()');assert.equal(g.run('letoBakeBuilds'),0);assert.eq
 g.run('MODEL_DATA.jessica={};');await g.run('bakePortraits()');assert.equal(g.run('letoBakeBuilds'),1);assert.equal(g.run('letoBakeWrites'),1);
 assert.equal(g.run("letoBakeKeys[0].includes(assetUrl('models/jessica-meshy.dgm'))"),true);
 console.log('PASS Jessica transient model failure and successful portrait retry');
+
+await import('./paul-asset.mjs');
+g.run(`CHARS.splice(0,CHARS.length,CH.paul);letoBakeBuilds=0;letoBakeWrites=0;letoBakeKeys=[];MODEL_DATA.paul=null;`);
+await g.run('bakePortraits()');assert.equal(g.run('letoBakeBuilds'),0);assert.equal(g.run('letoBakeWrites'),0);
+g.run('MODEL_DATA.paul={};');await g.run('bakePortraits()');assert.equal(g.run('letoBakeWrites'),1);
+assert.equal(g.run("letoBakeKeys[0].includes(assetUrl('models/paul-meshy.dgm'))"),true);
+await import('./paul-motion.mjs');

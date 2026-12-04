@@ -14,7 +14,7 @@ const unmapK = (c, a) => !a || !a.f1 ? c : c <= .34 ? c / .34 * a.f1 : c <= .6 ?
 const lerpN = (a, b, k) => a + (b - a) * k;
 const STANCE = { guard: [-.35, -.5, -.25, -.45], gun: [-.28, -.55, -.12, -.35], shield: [-.5, -.8, -.95, -1.15], open: [-.25, -.4, -.25, -.4] };
 function poseHuman(A, o, now, t, sp) {
-  if (o.root._clips && ['leto', 'jessica'].includes(o.def?.id)) {
+  if (o.root._clips && ['leto', 'jessica', 'paul'].includes(o.def?.id)) {
     // The source local-TRS rig owns every bone, including the baked cloth
     // joints. Never layer the legacy procedural body/cape on this skeleton.
     if (o.act && now >= o.act.t0 + o.act.dur) o.act = null;

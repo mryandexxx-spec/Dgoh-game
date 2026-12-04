@@ -76,6 +76,14 @@ class Arena3D extends GameScene {
   addUnit(u) {
     withCtx({ scene: this.scene, shadows: this.shadows }, () => {
     const o = u.def.boss ? makeWorm3({ pbr: false }) : makeHuman3(u.def, { pbr: true }); o.def = u.def;
+    // The projected dark Paul atlas loses its face/uniform in the arena's
+    // weak bounce light. A small albedo-coloured floor keeps it readable;
+    // share the existing texture, preserve direct lights and portrait shading.
+    if (u.def.id === 'paul' && o.root._authored) for (const mesh of o.root.getChildMeshes()) if (mesh.skeleton) {
+      const m = mesh.material; m._paulArenaFill = true;
+      m.emissiveTexture = m.diffuseTexture; m.emissiveColor.set(.28, .28, .28);
+      m._baseEm.copyFrom(m.emissiveColor);
+    }
     o.slot = u.def.boss ? [7.4, -7, true] : (() => { const s = SLOT3[u.idx] || SLOT3[0]; return [u.side === 'A' ? s[0] : -s[0], s[1], false, u.idx]; })();
     const [x, y, z] = this.slotPos(o.slot);
     o.base = V3(x, y, z); o.root.position.copyFrom(o.base);
@@ -186,14 +194,14 @@ class Arena3D extends GameScene {
       if (u.revivedNow) { u.revivedNow = false; o.dead = true; o.deathT = now + dl; o.rise = now + dl + 1500; }
       if (!u.alive && !o.dead) { o.dead = true; o.deathT = now + dl; }
       for (const e of B.events) if (e.uid === u.uid) {
-        if (o.def?.id === 'jessica' && e.kind === 'miss' && ['Уклон', 'Предвидение'].includes(e.text)) o.dodgeT = now + dl;
+        if (['jessica', 'paul'].includes(o.def?.id) && e.kind === 'miss' && ['Уклон', 'Предвидение'].includes(e.text)) o.dodgeT = now + dl;
         if (/dmg|crit|raw|shield|poison/.test(e.kind)) { o.hitT = now + dl; o.hitCrit = e.kind === 'crit'; if (!o.boss) this.at(now + dl, () => this.sparkFX(o, e.kind === 'crit' ? 2 : e.kind === 'shield' ? 0 : 1)); }
-        if (e.kind === 'shield' && !o.boss) { if (o.def?.id === 'leto') o.parryT = now + dl; this.at(now + dl, () => shieldImpactFX(this, o)); }
+        if (e.kind === 'shield' && !o.boss) { if (['leto', 'paul'].includes(o.def?.id)) o.parryT = now + dl; this.at(now + dl, () => shieldImpactFX(this, o)); }
         if (e.kind === 'heal') { o.healT = now + dl; this.at(now + dl, () => this.healFX(o)); }
         if (e.kind === 'crit') this.at(now + dl, () => { this.shakeT = performance.now(); });
       }
       o.active = B.active === u; o.tgt = targets.has(u.uid); o.charm = !!u.charmed;
-      if (['leto', 'jessica'].includes(o.def?.id) && B.over === o.side && u.alive && !o.victoryT) o.victoryT = now;
+      if (['leto', 'jessica', 'paul'].includes(o.def?.id) && B.over === o.side && u.alive && !o.victoryT) o.victoryT = now;
       o.shieldK = u.alive && u.maxShield > 0 && u.shield > 0 ? u.shield / u.maxShield : 0;
       if (o.bubble) syncShieldBubble(o, now / 1000);
       o.stealth = !!u.fx.stealth; o.phaseN = u.phase || 1;
