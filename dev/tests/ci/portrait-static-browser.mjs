@@ -30,6 +30,8 @@ const fixture=JSON.stringify(save);
 const chrome=process.env.CHROME_PATH||['/usr/bin/google-chrome','/usr/bin/chromium'].find(existsSync);
 assert(chrome,'Chromium required');
 const server=await serve(dir);
+// Match the application's actual service-worker registration guard and existing SW smoke.
+const entryUrl=server.url(path.basename(html)).replace('127.0.0.1','localhost');
 const browser=await puppeteer.launch({executablePath:chrome,headless:true,args:['--no-sandbox','--disable-webgl','--disable-background-networking']});
 const shots=path.resolve('shop-art-shots',path.basename(html,'.html'),'portrait-static');await fs.mkdir(shots,{recursive:true});
 try{
@@ -47,7 +49,7 @@ try{
    },fixture,quality,useSW);
    if(fail){await page.setRequestInterception(true);page.on('request',req=>req.url().includes('/'+urls.jessica)?req.abort():req.continue());}
    const boot=async()=>{
-    await page.goto(server.url(path.basename(html)),{waitUntil:'load',timeout:75000});
+    await page.goto(entryUrl,{waitUntil:'load',timeout:75000});
     await page.waitForFunction(()=>{try{const p=start.writerLifecycle();return p.armed&&!p.blocked&&p.writer.status==='owned';}catch{return false;}},{timeout:35000});
     await page.waitForFunction(()=>!document.getElementById('splash')&&performance.now()>3500&&!document.querySelector('.toast'),{timeout:20000});
     await page.evaluate(async()=>{await loadStaticFaces();closeInfo(true);closeOverlay();set_view('squad');render();rosterSet('f','atr');});
@@ -84,9 +86,25 @@ try{
     assert.equal(Object.keys(result).length,fail?4:5);
    };
    await boot();await verify();
-   if(!fail)await page.screenshot({path:path.join(shots,width+'-'+quality+'.png')});
+   if(!fail){
+    await page.screenshot({path:path.join(shots,width+'-'+quality+'.png')});
+    if(pwa){const data=await page.screenshot({type:'jpeg',quality:76,encoding:'base64'});for(const chunk of data.match(/.{1,1000}/g))console.log('PORTRAIT_INTEGRATED_'+width+':'+chunk);}
+   }
    if(useSW){
-    await page.waitForFunction(async urls=>!!navigator.serviceWorker.controller&&(await Promise.all(Object.values(urls).map(u=>caches.match(new URL(u,location.href).href)))).every(Boolean),{timeout:90000},urls);
+    // The first face requests can precede SW activation. Re-fetch the same
+    // immutable URLs through the actual controlled page, not via Cache.put.
+    await page.waitForFunction(()=>!!navigator.serviceWorker.controller,{timeout:60000});
+    const cached=await page.evaluate(async urls=>{
+      const rows=await Promise.all(Object.values(urls).map(async url=>{
+        const response=await fetch(url);
+        if(!response.ok)throw Error('Controlled portrait fetch failed: '+url);
+        await response.arrayBuffer();
+        return [url,!!await caches.match(new URL(url,location.href).href)];
+      }));
+      return Object.fromEntries(rows);
+    },urls);
+    assert.ok(Object.values(cached).every(Boolean),'SW must cache all five portrait assets: '+JSON.stringify(cached));
+    console.log('PASS controlled portrait cache',JSON.stringify(cached));
     await page.setOfflineMode(true);await boot();await verify();await page.screenshot({path:path.join(shots,'844-offline.png')});
    }
    assert.deepEqual(errors,[]);console.log('PASS static portraits',path.basename(html),width,quality,fail?'fallback':useSW?'offline':'online');
