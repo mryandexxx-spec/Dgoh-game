@@ -203,8 +203,8 @@ export const CAMPAIGN_MAPS = Object.freeze({
       {target:[-35,4,6],alpha:-1.27,beta:.97,radius:34},
       {target:[-18,3,21],alpha:-1.40,beta:.99,radius:31},
       {target:[-5,3,29],alpha:-1.35,beta:.98,radius:32},
-      {target:[9,3.5,17],alpha:-1.38,beta:1.01,radius:33,lowRadius:27},
-      {target:[22,3,-1],alpha:-1.34,beta:.99,radius:32,lowRadius:27},
+      {target:[9,3.5,17],alpha:-1.49,beta:1.01,radius:33,lowRadius:27},
+      {target:[22,3,-1],alpha:-1.34,beta:.88,radius:32,lowRadius:27},
       {target:[36,3,-15],alpha:-1.26,beta:.97,radius:33},
       {target:[49,3.5,-4],alpha:-1.30,beta:1.01,radius:33},
       {target:[57,3.5,0],alpha:-1.40,beta:1.04,radius:46},
@@ -236,16 +236,16 @@ export const CAMPAIGN_MAPS = Object.freeze({
     // Individual world-space art framing: alpha, beta and radius remain
     // within native v101 camera limits; lowRadius is optional per profile.
     focuses: Object.freeze([
-      {target:[-57,3,-7], alpha:-1.10,beta:.86,radius:30},
+      {target:[-57,3,-7], alpha:-1.10,beta:.80,radius:30,lowRadius:29},
       {target:[-59,3,6], alpha:-1.39,beta:.99,radius:32},
       {target:[-49,4,21],alpha:-1.43,beta:.97,radius:32},
       {target:[-34,3,31],alpha:-1.36,beta:1.02,radius:33},
       {target:[-16,4,36],alpha:-1.30,beta:.99,radius:32},
       {target:[1,3.5,33],alpha:-1.24,beta:.97,radius:32},
       {target:[18,3,23],alpha:-1.28,beta:1.04,radius:33},
-      {target:[31,4,11],alpha:-1.35,beta:1.00,radius:33,lowRadius:26},
+      {target:[31,4,11],alpha:-1.49,beta:1.00,radius:33,lowRadius:26},
       {target:[31,3,-14],alpha:-1.40,beta:.92,radius:44},
-      {target:[29,3,-22],alpha:-1.44,beta:1.05,radius:40,lowRadius:32},
+      {target:[29,3,-22],alpha:-1.34,beta:1.05,radius:40,lowRadius:32},
     ]),
     landmarks: Object.freeze([
       {kind:'heir-open-arena',x:-55,z:-7,size:16},

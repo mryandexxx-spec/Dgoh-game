@@ -24,7 +24,7 @@ import { $ } from '../../core/dom.js';
 import { dailyReady } from '../../logic/daily.js';
 import { cqBadge } from './conq.js';
 
-let lobbyZone = 1; // remember the rail when the lobby DOM is refreshed
+let lobbyPan = 1; // fractional viewport position, presentation only
 const SPOT_ICONS = {
   map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" stroke="currentColor" stroke-width="1.8"/>',
   worm: '<path d="M3 18c3 0 3-5 6-5s3 5 6 5 3-9 6-9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="20" cy="7" r="2.6" fill="currentColor"/>',
@@ -69,58 +69,40 @@ function renderLobby() {
   const ANCHORS = { legend: [-10.4, -1.7], trials: [-7.5, -1.9], raid: [-4.8, -1.7],
     squad: [-2.4, -2.7], camp: [2.8, -2.7], conq: [7.3, -1.9], shop: [10.5, -2.2] };
   const LF = [[50, 90, 1.2], [39, 82, .95], [61, 82, .95], [29, 92, 1], [71, 92, 1]];
-  $('#view').innerHTML = `<div class="lobby" data-lzone="${lobbyZone}">
-    <div class="lobby-scroll2d" aria-hidden="true"><div class="lobby-scrollworld"><canvas class="bgc" id="lobbybg"></canvas><div class="lobby-snap-points"><span></span><span></span><span></span></div></div></div>
+  $('#view').innerHTML = `<div class="lobby" data-lrail="${lobbyPan}">
     <div class="ltop">${profileChip()}<div class="res resbox"></div>${ui02Actions()}</div>
     <div class="lhouse"><span>Ваш Малый Дом</span><b class="mono">Мощь отряда ${fmt(sp)}</b></div>
-    ${spots.filter(s => s.v !== "rules" && s.v !== "feats").map(s => `<button class="spot ${s.hot ? 'hot' : ''}" data-zone="${["legend", "trials", "raid"].includes(s.v) ? 0 : ["squad", "camp"].includes(s.v) ? 1 : 2}" data-wx="${ANCHORS[s.v][0]}" data-wz="${ANCHORS[s.v][1]}" data-v="${s.v}" style="--x:${s.x}%;--y:${s.y}%;--mx:${s.mx}%;--my:${s.my}%;--lx:${s.lx ?? s.mx}%;--ly:${s.ly ?? s.my}%"><span class="slabel">${s.n}</span>${s.b ? `<span class="sbadge">${s.b}</span>` : ''}</button>`).join('')}
-    <div class="lzones" aria-label="Зоны лагеря"><button data-lnav="0" aria-label="Легенды, Испытания и Рейд">●</button><button data-lnav="1" aria-label="Персонажи и Кампания">●</button><button data-lnav="2" aria-label="Джихад и Лавки">●</button></div>
-    ${S.squad.map((id, k) => { const f = LF[k]; return `<button class="lfig" data-v="squad" data-hid="${id}" style="left:${f[0]}%;top:${f[1]}%;--s:${f[2]};z-index:${f[1]}" aria-label="${CH[id].n}">${figureSVG(CH[id], true)}<span>${CH[id].sn}</span></button>`; }).join('')}
+    <div class="lobby-scroll2d" tabindex="0" role="region" aria-label="Лагерь — горизонтальная панорама"><div class="lobby-scrollworld"><canvas class="bgc" id="lobbybg" aria-hidden="true"></canvas><div class="lobby-pan-markers">
+    ${spots.filter(s => s.v !== "rules" && s.v !== "feats").map(s => { const zone = ["legend", "trials", "raid"].includes(s.v) ? 0 : ["squad", "camp"].includes(s.v) ? 1 : 2; return `<button class="spot ${s.hot ? 'hot' : ''}" data-zone="${zone}" data-wx="${ANCHORS[s.v][0]}" data-wz="${ANCHORS[s.v][1]}" data-v="${s.v}" style="--world-x:${(zone * 100 + (zone === 1 ? s.x : s.mx)) / 3}%;--y:${zone === 1 ? s.y : s.my}%"><span class="slabel">${s.n}</span>${s.b ? `<span class="sbadge">${s.b}</span>` : ''}</button>`; }).join('')}
+    ${S.squad.map((id, k) => { const f = LF[k]; return `<button class="lfig" data-v="squad" data-hid="${id}" style="--world-x:${(100 + f[0]) / 3}%;top:${f[1]}%;--s:${f[2]};z-index:${f[1]}" aria-label="${CH[id].n}">${figureSVG(CH[id], true)}<span>${CH[id].sn}</span></button>`; }).join('')}
+    </div></div></div>
   </div>`;
   const lobby = document.querySelector('.lobby');
-  // Package B1: gesture only on the backdrop; buttons keep their native tap behaviour.
-  let start = null;
-  const scroll2d = lobby.querySelector('.lobby-scroll2d');
-  const zone = n => {
-    const next = Math.max(0, Math.min(2, n));
-    lobbyZone = next; lobby.dataset.lzone = String(next);
-    if (scroll2d && !lobby.classList.contains('has3d')) {
-      scroll2d.scrollTo({ left: next * scroll2d.clientWidth, behavior: 'smooth' });
-    }
-  };
-  // Native scroll-snap fallback when WebGL is unavailable.
-  if (scroll2d) {
-    scroll2d.scrollLeft = lobbyZone * scroll2d.clientWidth; // restore last zone
-    scroll2d.addEventListener('scroll', () => {
-      if (lobby.classList.contains('has3d')) return;
-      lobbyZone = Math.max(0, Math.min(2,
-        Math.round(scroll2d.scrollLeft / Math.max(1, scroll2d.clientWidth))));
-      lobby.dataset.lzone = String(lobbyZone);
+  // One native scroll surface drives both renderers, including inertia.
+  // The WebGL canvas remains viewport-sized; no second animation loop.
+  const rail = lobby.querySelector('.lobby-scroll2d');
+  if (rail) {
+    let width = rail.clientWidth;
+    const clampPan = x => Math.max(0, Math.min(2, x));
+    const restore = () => { if (width > 0) rail.scrollLeft = lobbyPan * width; };
+    restore();
+    rail.addEventListener('scroll', () => {
+      if (!lobby.isConnected || !width) return;
+      lobbyPan = clampPan(rail.scrollLeft / width);
+      lobby.dataset.lrail = String(lobbyPan);
     }, { passive: true });
-  }
-  lobby.querySelectorAll('[data-lnav]').forEach(b => b.addEventListener('click', () => zone(+b.dataset.lnav)));
-  lobby.addEventListener('pointerdown', e => {
-    if (!lobby.classList.contains('has3d') || e.target.closest('button, .ltop, .lhouse')) return;
-    start = { x: e.clientX, y: e.clientY, t: performance.now(), zone: +lobby.dataset.lzone };
-  }, { passive: true });
-  lobby.addEventListener('pointermove', e => {
-    if (!start) return;
-    const dx = e.clientX - start.x, dy = e.clientY - start.y;
-    if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-      // The camera follows the finger; no extra RAF or engine.
-      lobby.dataset.lrail = String(Math.max(0, Math.min(2, start.zone - dx / Math.max(1, lobby.clientWidth))));
+    if (typeof ResizeObserver !== 'undefined') {
+      const resize = new ResizeObserver(() => {
+        if (!lobby.isConnected) { resize.disconnect(); return; }
+        const next = rail.clientWidth;
+        if (next > 0 && next !== width) { width = next; restore(); }
+      });
+      resize.observe(rail);
     }
-  }, { passive: true });
-  lobby.addEventListener('pointerup', e => {
-    if (!start) return;
-    const dx = e.clientX - start.x, dy = e.clientY - start.y;
-    const elapsed = Math.max(1, performance.now() - start.t), from = start.zone;
-    start = null; delete lobby.dataset.lrail;
-    if (Math.abs(dx) < 35 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
-    const delta = Math.abs(dx) > lobby.clientWidth * .33 || Math.abs(dx) / elapsed > .45 ? 1 : 0;
-    zone(from + (dx < 0 ? delta : -delta));
-  }, { passive: true });
-  lobby.addEventListener('pointercancel', () => { start = null; delete lobby.dataset.lrail; });
+    // Desktop keyboard and trackpad use the same native scroll position.
+    // Touch swipes over buttons are handled by the browser, which cancels
+    // activation once the gesture becomes a scroll.
+  }
   { const bg = () => new SceneBG($('#lobbybg'), 'lobby', 0); if (!mountCampStage(bg)) bg(); }
   renderRes();
 }

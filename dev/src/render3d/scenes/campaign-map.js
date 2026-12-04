@@ -28,6 +28,13 @@ import { buildBrokenSeal } from './campaign-broken-seal.js';
 
 let ACTIVE = null;
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+// C4.10: closer overhead framing for three tight turns in the route.
+// Keeps consecutive real world pins separated even on short phone viewports.
+const sandwormTightFocus = id => id === 203 || id === 204 || id === 208;
+// Preserve the established camera except at turns where the compact map
+// viewport merges adjacent real mission pins. All angles remain in preset bounds.
+const crownFocusAlpha = (id, alpha) => id === 95 ? -1.38 : id === 96 || id === 97 ? -1.42 : alpha;
+const lowFocus = small => ['low','low30'].includes(gfx(small).level);
 class CampaignMapScene extends GameScene {
   constructor(map, select) {
     super(engineHost());
@@ -76,27 +83,30 @@ class CampaignMapScene extends GameScene {
     // C4.10 final tableau is deep in Z: the normal near-view shows only #10.
     // Widen ONLY the boss framing so #9 and #10 plus the opposing silhouettes
     // remain visible on both phone viewports. Earlier chapters are untouched.
-    if(map.preset.theme==='sandworms-rebirth' && current?.boss){
-      this.beta=1.1;this.radius=44;
+    if(map.preset.theme==='sandworms-rebirth'){
+      if(current?.boss){ this.beta=1.1;this.radius=44; }
+      else if(sandwormTightFocus(current?.id)){ this.beta=.76;this.radius=24; }
     }
     if(map.preset.theme==='sietch-water' && current?.boss){
       this.beta=1.06;this.radius=38;
     }
-    if(map.preset.theme==='fading-crown' && current?.boss){
-      this.beta=1.04;this.radius=38;
+    if(map.preset.theme==='fading-crown'){
+      this.alpha=crownFocusAlpha(current?.id,c.alpha);
+      if(current?.boss){this.beta=1.04;this.radius=38;}
     }
     if(map.preset.theme==='shield-wall-scar' && current?.boss){
       this.beta=1.04;this.radius=38;
     }
-    if(map.preset.theme==='imperial-salt' && current?.boss){
-      this.alpha=map.preset.camera.alpha-.14;
-      this.beta=1.06;this.radius=38;
+    if(map.preset.theme==='imperial-salt'){
+      if(current?.boss){this.alpha=c.alpha-.14;this.beta=1.06;this.radius=38;}
+      else if(current?.id===57&&lowFocus(this.small))this.radius=35;
     }
     if(map.preset.theme==='empty-harvest' && current?.boss){
       // Last two mission markers need separated X projections on phone.
       // The controlled oblique angle stays inside the original twist limit.
-      this.alpha=map.preset.camera.alpha-.21;
-      this.beta=1.06;this.radius=34;
+      const low=lowFocus(this.small);
+      this.alpha=low?-1.52:c.alpha-.21;
+      this.beta=1.06;this.radius=low?30:34;
     }
     if(map.preset.theme==='escape-rift' && current?.boss){
       this.beta=1.03;this.radius=38;
@@ -389,7 +399,7 @@ class CampaignMapScene extends GameScene {
       }
     }
     if(this.map.preset.theme==='fading-crown' && node){
-      this.alpha=this.map.preset.camera.alpha;
+      this.alpha=crownFocusAlpha(node.id,this.map.preset.camera.alpha);
       this.radius=node.boss?38:this.map.preset.camera.radius;
       this.beta=node.boss?1.04:this.map.preset.camera.beta;
     }
@@ -399,8 +409,8 @@ class CampaignMapScene extends GameScene {
       this.beta=node.boss?1.04:this.map.preset.camera.beta;
     }
     if(this.map.preset.theme==='sandworms-rebirth' && node){
-      this.radius=node.boss?44:this.map.preset.camera.radius;
-      this.beta=node.boss?1.1:this.map.preset.camera.beta;
+      this.radius=node.boss?44:sandwormTightFocus(node.id)?24:this.map.preset.camera.radius;
+      this.beta=node.boss?1.1:sandwormTightFocus(node.id) ? .76 : this.map.preset.camera.beta;
     }
     if(this.map.preset.theme==='sietch-water' && node){
       this.radius=node.boss?38:this.map.preset.camera.radius;
@@ -408,12 +418,13 @@ class CampaignMapScene extends GameScene {
     }
     if(this.map.preset.theme==='imperial-salt' && node){
       this.alpha=node.boss?this.map.preset.camera.alpha-.14:this.map.preset.camera.alpha;
-      this.radius=node.boss?38:this.map.preset.camera.radius;
+      this.radius=node.boss?38:node.id===57&&lowFocus(this.small)?35:this.map.preset.camera.radius;
       this.beta=node.boss?1.06:this.map.preset.camera.beta;
     }
     if(this.map.preset.theme==='empty-harvest' && node){
-      if(node.boss)this.alpha=this.map.preset.camera.alpha-.21;
-      this.radius=node.boss?34:this.map.preset.camera.radius;
+      const compactBoss=node.boss&&lowFocus(this.small);
+      if(node.boss)this.alpha=compactBoss?-1.52:this.map.preset.camera.alpha-.21;
+      this.radius=node.boss?(compactBoss?30:34):this.map.preset.camera.radius;
       this.beta=node.boss?1.06:this.map.preset.camera.beta;
     }
     if(this.map.preset.theme==='escape-rift' && node){
