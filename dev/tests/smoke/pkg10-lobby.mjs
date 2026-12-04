@@ -16,6 +16,23 @@ const srv=await serve(path.dirname(html));
 fs.mkdirSync(shots,{recursive:true});
 const expected=['legend','trials','raid','squad','camp','conq','shop'];
 let fail=0;
+// The lobby is rendered before splashOff and the delayed daily-login modal.
+// Wait for the real startup UI to finish, rather than tapping through it.
+async function settleBoot(page) {
+  await page.waitForSelector('#splash',{hidden:true,timeout:15000});
+  let quiet=0;
+  for(let i=0;i<40;i++){
+    const covered=await page.evaluate(()=>{
+      const detail=document.querySelector('#overlay2 .detail');
+      if(detail)detail.querySelector('button[data-iclose="1"]')?.click();
+      return !!detail || !!document.querySelector('#splash');
+    });
+    quiet=covered?0:quiet+1;
+    await new Promise(resolve=>setTimeout(resolve,180));
+    if(quiet>=7&&await page.evaluate(()=>!document.querySelector('#overlay2 .detail,#splash')))return;
+  }
+  throw Error('Boot overlays did not settle');
+}
 try {
   for(const [width,height,gfx] of [[844,390,'med'],[667,375,'low']]){
     const page=await browser.newPage();
@@ -31,10 +48,7 @@ try {
     },SAVE,gfx);
     await page.goto(srv.url(path.basename(html)),{waitUntil:'load'});
     await page.waitForSelector('.lobby.has3d',{timeout:25000});
-    // The late-save fixture opens a daily-login calendar on startup.
-    // Dismiss it before measuring the lobby's actual buttons and camera.
-    await page.evaluate(() => closeInfo(true));
-    await new Promise(r=>setTimeout(r,350));
+    await settleBoot(page);
     const seen=new Set();
     const state=()=>page.evaluate(()=>{
       const lobby=document.querySelector('.lobby'), rail=lobby.querySelector('.lobby-scroll2d');
@@ -143,7 +157,7 @@ try {
     },SAVE,gfx);
     await fallback.goto(srv.url(path.basename(html)),{waitUntil:'load'});
     await fallback.waitForSelector('.lobby:not(.has3d) #lobbybg');
-    await fallback.evaluate(()=>closeInfo(true));
+    await settleBoot(fallback);
     const capture=()=>fallback.evaluate(()=>{
       const r=document.querySelector('.lobby-scroll2d'), b=document.querySelector('.spot[data-v="trials"] .slabel'), h=document.querySelector('.ltop').getBoundingClientRect();
       const p=b.getBoundingClientRect(), spots=[...r.querySelectorAll('.spot')].map(e=>{
@@ -163,13 +177,33 @@ try {
     console.log((good?'PASS':'FAIL')+' fallback pan '+width+' '+JSON.stringify({f0,f1}));if(!good)fail++;
     await fallback.screenshot({path:path.join(shots,'lobby-'+width+'-'+gfx+'-fallback.png')});
     if(f1.hit==='trials'){
-      await fallback.touchscreen.tap(f1.x,f1.y);
-      await fallback.waitForFunction(()=>!document.querySelector('.lobby'));
-      await fallback.evaluate(()=>{set_view('lobby');render();});
-      await fallback.waitForSelector('.lobby:not(.has3d)');
-      const back=await capture();
-      if(Math.abs(back.pan-.25)>.01||Math.abs(back.scroll-.25)>.01){console.error('FAIL fallback return '+JSON.stringify(back));fail++;}
-      else console.log('PASS fallback tap and return '+width);
+      // Record the actual input target and route. No synthetic click or
+      // fallback navigation is allowed to make a failed physical tap pass.
+      await fallback.evaluate(()=>{
+        window.__campTapTrace=[];
+        for(const type of ['pointerdown','pointerup','pointercancel','touchstart','touchend','touchcancel','click']){
+          document.addEventListener(type,e=>{
+            window.__campTapTrace.push({type,target:e.target.tagName,cls:String(e.target.className),route:e.target.closest('[data-v]')?.dataset.v,overlay:!!document.querySelector('#overlay2 .detail'),trusted:e.isTrusted});
+          },{capture:true,passive:true});
+        }
+      });
+      const target=await capture();
+      try{
+        if(target.hit!=='trials')throw Error('Landmark covered before physical tap');
+        await fallback.touchscreen.tap(target.x,target.y);
+        await fallback.waitForSelector('#view[data-gfx-view="trials"]',{timeout:5000});
+        const trace=await fallback.evaluate(()=>window.__campTapTrace);
+        if(!trace.some(e=>e.type==='click'&&e.route==='trials'&&e.trusted))throw Error('No trusted landmark click');
+        await fallback.evaluate(()=>{set_view('lobby');render();});
+        await fallback.waitForSelector('.lobby:not(.has3d)');
+        const back=await capture();
+        if(Math.abs(back.pan-.25)>.01||Math.abs(back.scroll-.25)>.01)throw Error('Fractional return mismatch '+JSON.stringify(back));
+        console.log('PASS fallback tap and return '+width);
+      }catch(e){
+        const diag=await fallback.evaluate(()=>({trace:window.__campTapTrace,view:document.querySelector('#view')?.dataset.gfxView,splash:!!document.querySelector('#splash'),overlay:document.querySelector('#overlay2 .detail')?.className,scroll:document.querySelector('.lobby-scroll2d')?.scrollLeft}));
+        console.error('FAIL fallback tap/return '+width+' '+e.message+' '+JSON.stringify(diag));fail++;
+        await fallback.screenshot({path:path.join(shots,'lobby-'+width+'-'+gfx+'-tap-fail.png')});
+      }
     }
     if(fallbackErrors.length){console.error('FAIL fallback JS errors '+JSON.stringify(fallbackErrors));fail++;}
     await fallback.close();
