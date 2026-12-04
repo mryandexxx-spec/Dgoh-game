@@ -1,0 +1,520 @@
+{
+  "profiles": {
+    "duncan": {
+      "asset": "models/duncan-meshy.dgm",
+      "showcase": true,
+      "key": "#fff0df",
+      "fill": 0.92,
+      "poses": [
+        [
+          -0.06,
+          0.46,
+          0.085,
+          0.025,
+          0.3
+        ],
+        [
+          -0.06,
+          0.46,
+          0.085,
+          0.025,
+          0.3
+        ],
+        [
+          -0.06,
+          0.46,
+          0.085,
+          0.025,
+          0.3
+        ]
+      ]
+    },
+    "paul": {
+      "asset": "models/paul-meshy.dgm",
+      "showcase": false,
+      "key": "#fff0e2",
+      "fill": 0.85,
+      "poses": [
+        [
+          0.05,
+          0.43,
+          0.075,
+          0.015,
+          0.25
+        ],
+        [
+          0.05,
+          0.43,
+          0.075,
+          0.015,
+          0.25
+        ],
+        [
+          0.05,
+          0.43,
+          0.075,
+          0.015,
+          0.25
+        ]
+      ]
+    },
+    "muaddib": {
+      "asset": "models/muad-dib-legend.dgm",
+      "showcase": false,
+      "key": "#ffe4bf",
+      "fill": 0.84,
+      "poses": [
+        [
+          -0.08,
+          0.46,
+          0.09,
+          0.015,
+          0.15
+        ],
+        [
+          -0.08,
+          0.46,
+          0.09,
+          0.015,
+          0.15
+        ],
+        [
+          -0.08,
+          0.46,
+          0.09,
+          0.015,
+          0.15
+        ]
+      ]
+    },
+    "leto": {
+      "asset": "models/leto-meshy.dgm",
+      "showcase": true,
+      "key": "#f9eddf",
+      "fill": 0.72,
+      "poses": [
+        [
+          -0.58,
+          0.46,
+          0.085,
+          0.025,
+          0.75
+        ],
+        [
+          -0.83,
+          0.46,
+          0.085,
+          0.02,
+          0.75
+        ],
+        [
+          -1.03,
+          0.49,
+          0.085,
+          0.025,
+          0.75
+        ]
+      ]
+    },
+    "jessica": {
+      "asset": "models/jessica-meshy.dgm",
+      "showcase": false,
+      "key": "#fff0e5",
+      "fill": 1.04,
+      "poses": [
+        [
+          -0.54,
+          0.46,
+          0.085,
+          0.02,
+          1.15
+        ],
+        [
+          -0.78,
+          0.46,
+          0.085,
+          0.02,
+          1.15
+        ],
+        [
+          -1.02,
+          0.49,
+          0.085,
+          0.02,
+          1.15
+        ]
+      ]
+    }
+  },
+  "shots": {
+    "duncan": {
+      "baseline": {
+        "source": "assets/models/duncan-meshy.f10d7d40.dgm",
+        "authored": true,
+        "clip": "Idle",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "yaw": -0.3,
+        "crop": 0.64,
+        "up": 0.07,
+        "elevation": 0.03,
+        "t": 1.3,
+        "opaquePixels": 20317,
+        "meanLuma": 82.24786063887512,
+        "bounds": [
+          61,
+          65,
+          255,
+          255
+        ],
+        "bytes": 11372
+      },
+      "b": {
+        "source": "assets/models/duncan-meshy.f10d7d40.dgm",
+        "authored": true,
+        "clip": "Showcase",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "yaw": -0.06,
+        "crop": 0.46,
+        "up": 0.085,
+        "elevation": 0.025,
+        "t": 0.3,
+        "opaquePixels": 30211,
+        "meanLuma": 92.64920151600589,
+        "bounds": [
+          0,
+          46,
+          255,
+          255
+        ],
+        "bytes": 14098
+      }
+    },
+    "paul": {
+      "baseline": {
+        "source": "assets/models/paul-meshy.467722e3.dgm",
+        "authored": true,
+        "clip": "Portrait",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "yaw": -0.3,
+        "crop": 0.64,
+        "up": 0.07,
+        "elevation": 0.03,
+        "t": 1.3,
+        "opaquePixels": 26819,
+        "meanLuma": 59.54151817741049,
+        "bounds": [
+          29,
+          36,
+          229,
+          255
+        ],
+        "bytes": 11262
+      },
+      "b": {
+        "source": "assets/models/paul-meshy.467722e3.dgm",
+        "authored": true,
+        "clip": "Portrait",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "yaw": 0.05,
+        "crop": 0.43,
+        "up": 0.075,
+        "elevation": 0.015,
+        "t": 0.25,
+        "opaquePixels": 35545,
+        "meanLuma": 84.03546442537733,
+        "bounds": [
+          0,
+          1,
+          254,
+          255
+        ],
+        "bytes": 15660
+      }
+    },
+    "muaddib": {
+      "baseline": {
+        "source": "assets/models/muad-dib-legend.b2597689.dgm",
+        "authored": true,
+        "clip": "Idle",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "yaw": -0.3,
+        "crop": 0.64,
+        "up": 0.07,
+        "elevation": 0.03,
+        "t": 1.3,
+        "opaquePixels": 28246,
+        "meanLuma": 71.97357363166383,
+        "bounds": [
+          21,
+          61,
+          239,
+          255
+        ],
+        "bytes": 12212
+      },
+      "b": {
+        "source": "assets/models/muad-dib-legend.b2597689.dgm",
+        "authored": true,
+        "clip": "Idle",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "yaw": -0.08,
+        "crop": 0.46,
+        "up": 0.09,
+        "elevation": 0.015,
+        "t": 0.15,
+        "opaquePixels": 32591,
+        "meanLuma": 72.62749744408012,
+        "bounds": [
+          0,
+          52,
+          255,
+          255
+        ],
+        "bytes": 11220
+      }
+    },
+    "leto": {
+      "baseline": {
+        "source": "assets/models/leto-meshy.6816b1f0.dgm",
+        "authored": true,
+        "clip": "Idle",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "yaw": -0.3,
+        "crop": 0.64,
+        "up": 0.07,
+        "elevation": 0.03,
+        "t": 1.3,
+        "opaquePixels": 28188,
+        "meanLuma": 71.84771594295945,
+        "bounds": [
+          0,
+          49,
+          253,
+          255
+        ],
+        "bytes": 10976
+      },
+      "b": {
+        "source": "assets/models/leto-meshy.6816b1f0.dgm",
+        "authored": true,
+        "clip": "Showcase",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "yaw": -0.83,
+        "crop": 0.46,
+        "up": 0.085,
+        "elevation": 0.02,
+        "t": 0.75,
+        "opaquePixels": 32896,
+        "meanLuma": 80.5708384362603,
+        "bounds": [
+          6,
+          30,
+          255,
+          255
+        ],
+        "bytes": 12290
+      }
+    },
+    "jessica": {
+      "baseline": {
+        "source": "assets/models/jessica-meshy.5a03286e.dgm",
+        "authored": true,
+        "clip": "Idle",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "yaw": -0.3,
+        "crop": 0.64,
+        "up": 0.07,
+        "elevation": 0.03,
+        "t": 1.3,
+        "opaquePixels": 28615,
+        "meanLuma": 61.83626690896333,
+        "bounds": [
+          18,
+          22,
+          222,
+          255
+        ],
+        "bytes": 9612
+      },
+      "b": {
+        "source": "assets/models/jessica-meshy.5a03286e.dgm",
+        "authored": true,
+        "clip": "Idle",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "yaw": -0.78,
+        "crop": 0.46,
+        "up": 0.085,
+        "elevation": 0.02,
+        "t": 1.15,
+        "opaquePixels": 35976,
+        "meanLuma": 86.54695472537685,
+        "bounds": [
+          38,
+          1,
+          249,
+          255
+        ],
+        "bytes": 12246
+      }
+    }
+  },
+  "previews": [
+    {
+      "file": "roster-844-med-baseline.png",
+      "width": 844,
+      "height": 390,
+      "quality": "med",
+      "variant": "baseline",
+      "fit": [
+        {
+          "id": "duncan",
+          "w": 112,
+          "h": 135,
+          "visible": true
+        },
+        {
+          "id": "paul",
+          "w": 112,
+          "h": 135,
+          "visible": true
+        },
+        {
+          "id": "muaddib",
+          "w": 112,
+          "h": 135,
+          "visible": true
+        },
+        {
+          "id": "leto",
+          "w": 112,
+          "h": 135,
+          "visible": true
+        },
+        {
+          "id": "jessica",
+          "w": 112,
+          "h": 135,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "file": "roster-844-med-b.png",
+      "width": 844,
+      "height": 390,
+      "quality": "med",
+      "variant": "b",
+      "fit": [
+        {
+          "id": "duncan",
+          "w": 112,
+          "h": 135,
+          "visible": true
+        },
+        {
+          "id": "paul",
+          "w": 112,
+          "h": 135,
+          "visible": true
+        },
+        {
+          "id": "muaddib",
+          "w": 112,
+          "h": 135,
+          "visible": true
+        },
+        {
+          "id": "leto",
+          "w": 112,
+          "h": 135,
+          "visible": true
+        },
+        {
+          "id": "jessica",
+          "w": 112,
+          "h": 135,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "file": "roster-667-low-baseline.png",
+      "width": 667,
+      "height": 375,
+      "quality": "low",
+      "variant": "baseline",
+      "fit": [
+        {
+          "id": "duncan",
+          "w": 104.171875,
+          "h": 127.5,
+          "visible": true
+        },
+        {
+          "id": "paul",
+          "w": 104.15625,
+          "h": 127.5,
+          "visible": true
+        },
+        {
+          "id": "muaddib",
+          "w": 104.15625,
+          "h": 127.5,
+          "visible": true
+        },
+        {
+          "id": "leto",
+          "w": 104.171875,
+          "h": 127.5,
+          "visible": true
+        },
+        {
+          "id": "jessica",
+          "w": 104.171875,
+          "h": 127.5,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "file": "roster-667-low-b.png",
+      "width": 667,
+      "height": 375,
+      "quality": "low",
+      "variant": "b",
+      "fit": [
+        {
+          "id": "duncan",
+          "w": 104.171875,
+          "h": 127.5,
+          "visible": true
+        },
+        {
+          "id": "paul",
+          "w": 104.15625,
+          "h": 127.5,
+          "visible": true
+        },
+        {
+          "id": "muaddib",
+          "w": 104.15625,
+          "h": 127.5,
+          "visible": true
+        },
+        {
+          "id": "leto",
+          "w": 104.171875,
+          "h": 127.5,
+          "visible": true
+        },
+        {
+          "id": "jessica",
+          "w": 104.171875,
+          "h": 127.5,
+          "visible": true
+        }
+      ]
+    }
+  ],
+  "artAccepted": false
+}
