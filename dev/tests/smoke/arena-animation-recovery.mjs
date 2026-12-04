@@ -117,3 +117,5 @@ await (await import('./arena-animation-leto.mjs')).runLetoAcceptance(html, path.
 
 // Jessica uses this existing animation gate, without a new CI job.
 await (await import('./arena-animation-jessica.mjs')).runJessicaAcceptance(html,path.join(out,'jessica'));
+
+await (await import('./arena-animation-paul.mjs')).runPaulAcceptance(html,path.join(out,'paul'));

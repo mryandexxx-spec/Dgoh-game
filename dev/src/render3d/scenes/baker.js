@@ -24,7 +24,7 @@ const BAKE_V = 'b9', BAKED = {};
 set_bakedFullPortrait(id => BAKED[id]?.full || null);
 // Invalidate only the changed model's portraits. Existing installations must
 // never reuse the old procedural Baron, or persist a temporary fallback.
-function bakeKey(id) { return BAKE_V + ':' + id + (['leto', 'jessica'].includes(id) ? ':' + assetUrl('models/' + id + '-meshy.dgm') : id === 'baron' ? ':' + assetUrl('models/young-baron.dgm') : ''); }
+function bakeKey(id) { return BAKE_V + ':' + id + (['leto', 'jessica', 'paul'].includes(id) ? ':' + assetUrl('models/' + id + '-meshy.dgm') : id === 'baron' ? ':' + assetUrl('models/young-baron.dgm') : ''); }
 const figureSVG2D = figureSVG;
 set_figureSVG(function (def, full) {
   const b = def && BAKED[def.id];
@@ -38,6 +38,7 @@ function idbGet(db, k) { return new Promise(res => { if (!db) return res(null); 
 function idbPut(db, k, v) { return new Promise(res => { if (!db) return res(); try { const tx = db.transaction('img', 'readwrite'); tx.objectStore('img').put(v, k); tx.oncomplete = () => res(); tx.onerror = () => res(); } catch (e) { res(); } }); }
 class Baker {
   constructor() {
+    this.portrait = true;
     // phase 3b: no own engine — the scene lives on the shared engine and renders into a RenderTarget (MSAA×4), pixels → 2D canvas → PNG
     const H = this.host = engineHost().adopt(this); this.alive = true; this.cv = document.createElement('canvas');
     const E = this.engine = H.engine;
@@ -106,6 +107,7 @@ async function bakePortraits() {
       // not permanently cache that placeholder under the new Leto asset key.
       if (id === 'leto' && assetUrl('models/leto-meshy.dgm') && !MODEL_DATA.leto) continue;
       if (id === 'jessica' && assetUrl('models/jessica-meshy.dgm') && !MODEL_DATA.jessica) continue;
+      if (id === 'paul' && assetUrl('models/paul-meshy.dgm') && !MODEL_DATA.paul) continue;
       while (BT && BT.B) { if (bk) { bk.dispose(); bk = null; } await bakeSleep(1500); }
       if (!bk || !bk.alive) bk = new Baker();
       const r = await bk.bake(CH[id]); if (!r.full || !r.face) continue;

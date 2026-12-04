@@ -1,0 +1,39 @@
+{
+  "task": "PAUL-3D",
+  "authorized": "2026-12-04",
+  "hero": "paul",
+  "excluded": "muaddib",
+  "origin": "Owner-approved original Meshy generation; existing succeeded tasks downloaded without new generation or credits.",
+  "tasks": {
+    "source": "01a23f50-8bcb-77c5-8e8e-4bee19f1b316",
+    "rig": "01a23f52-9108-7674-a0d6-c41189b89dae",
+    "blade": "01a23f50-a1e9-71fc-bcdf-1b19a37cf6d4",
+    "CombatIdle": "01a23f53-1e10-7334-a045-5def0bfe2f40",
+    "IdleVariant": "01a23f53-239a-7468-b088-0bf6017913e8",
+    "Idle": "01a23f53-2908-705d-b46c-fcaf1d72adf1",
+    "Attack": "01a23f53-2e14-7699-ae85-1251cd11b2c0",
+    "Special": "01a23f53-33a1-744c-88d1-ae874ecaef9d",
+    "Ultimate": "01a23f53-3b9f-7746-805d-212a77845e82",
+    "Dodge": "01a23f53-40ec-7784-a8a8-223b9dd8d8e5",
+    "Hit": "01a23f53-45aa-77de-8456-2171333d8b08",
+    "Death": "01a23f53-4af1-7192-841f-7576ff9fe123",
+    "Victory": "01a23f53-4f68-75ac-aef1-7e85a7c9c865",
+    "Parry": "01a23f53-543a-71cd-859f-5e531d632c56"
+  },
+  "movement": {
+    "Approach": {
+      "task": "01a23f52-9108-7674-a0d6-c41189b89dae",
+      "animation": "running"
+    },
+    "Return": {
+      "task": "01a23f52-9108-7674-a0d6-c41189b89dae",
+      "animation": "walking",
+      "samples": "reversed for backward return"
+    }
+  },
+  "archive": {
+    "name": "PAUL-3D-Meshy-originals.tar.zst",
+    "sha256": "20e539591971de61c082b0186e75b6ee82908edb674ef6e4be960530f7e6ce1d"
+  },
+  "pipeline": "Existing GLB → DGM1 v5 local-trs → KTX2/JPEG; Blender 4.3.2 offline budget correction and original skeleton."
+}

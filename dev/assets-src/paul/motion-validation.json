@@ -1,0 +1,106 @@
+{
+  "Idle": {
+    "samples": 61,
+    "min_y": {
+      "body": 0.004,
+      "blade": 0.4973
+    },
+    "blade_body_intersection_fractions": []
+  },
+  "IdleVariant": {
+    "samples": 61,
+    "min_y": {
+      "body": 0.0011,
+      "blade": 0.4938
+    },
+    "blade_body_intersection_fractions": []
+  },
+  "CombatIdle": {
+    "samples": 61,
+    "min_y": {
+      "body": 0.0078,
+      "blade": 0.4451
+    },
+    "blade_body_intersection_fractions": []
+  },
+  "Approach": {
+    "samples": 61,
+    "min_y": {
+      "body": 0.0121,
+      "blade": 0.5197
+    },
+    "blade_body_intersection_fractions": []
+  },
+  "Return": {
+    "samples": 61,
+    "min_y": {
+      "body": 0.0185,
+      "blade": 0.5342
+    },
+    "blade_body_intersection_fractions": []
+  },
+  "Attack": {
+    "samples": 61,
+    "min_y": {
+      "body": 0.0244,
+      "blade": 0.701
+    },
+    "blade_body_intersection_fractions": []
+  },
+  "Special": {
+    "samples": 61,
+    "min_y": {
+      "body": 0.0276,
+      "blade": 0.8146
+    },
+    "blade_body_intersection_fractions": []
+  },
+  "Ultimate": {
+    "samples": 61,
+    "min_y": {
+      "body": 0.0068,
+      "blade": 0.4197
+    },
+    "blade_body_intersection_fractions": []
+  },
+  "Dodge": {
+    "samples": 61,
+    "min_y": {
+      "body": 0.0094,
+      "blade": 0.2535
+    },
+    "blade_body_intersection_fractions": []
+  },
+  "Parry": {
+    "samples": 61,
+    "min_y": {
+      "body": 0.008,
+      "blade": 1.0673
+    },
+    "blade_body_intersection_fractions": []
+  },
+  "Hit": {
+    "samples": 61,
+    "min_y": {
+      "body": 0.002,
+      "blade": 1.1352
+    },
+    "blade_body_intersection_fractions": []
+  },
+  "Death": {
+    "samples": 61,
+    "min_y": {
+      "body": 0.0223,
+      "blade": 0.0266
+    },
+    "blade_body_intersection_fractions": []
+  },
+  "Victory": {
+    "samples": 61,
+    "min_y": {
+      "body": 0.0091,
+      "blade": 0.8167
+    },
+    "blade_body_intersection_fractions": []
+  }
+}

@@ -1,0 +1,203 @@
+{
+  "raw_triangles": {
+    "body": 12658,
+    "blade": 2617
+  },
+  "parts": {
+    "body": {
+      "vertices": 9826,
+      "triangles": 11998,
+      "min": [
+        -0.7901209017184407,
+        -1.0922649541172524e-07,
+        -0.1505518691265048
+      ],
+      "max": [
+        0.8210708437017824,
+        1.750000438876151,
+        0.15055189655626425
+      ]
+    },
+    "blade": {
+      "vertices": 1810,
+      "triangles": 2497,
+      "min": [
+        -0.7762117648490792,
+        0.8794200827344252,
+        -0.11916520389471913
+      ],
+      "max": [
+        -0.6546222791045169,
+        1.4598783237226356,
+        0.427932743401923
+      ]
+    }
+  },
+  "clips": {
+    "Idle": {
+      "duration": 11.266666412353516,
+      "tracks": 56
+    },
+    "IdleVariant": {
+      "duration": 5.1666669845581055,
+      "tracks": 56
+    },
+    "CombatIdle": {
+      "duration": 1.6666669845581055,
+      "tracks": 56
+    },
+    "Approach": {
+      "duration": 0.6333330273628235,
+      "tracks": 56
+    },
+    "Return": {
+      "duration": 1.0333329439163208,
+      "tracks": 56
+    },
+    "Attack": {
+      "duration": 1.5,
+      "tracks": 56
+    },
+    "Special": {
+      "duration": 3,
+      "tracks": 56
+    },
+    "Ultimate": {
+      "duration": 2.200000047683716,
+      "tracks": 56
+    },
+    "Dodge": {
+      "duration": 1.399999976158142,
+      "tracks": 56
+    },
+    "Parry": {
+      "duration": 1.8333330154418945,
+      "tracks": 56
+    },
+    "Hit": {
+      "duration": 1.6333329677581787,
+      "tracks": 56
+    },
+    "Death": {
+      "duration": 3.5,
+      "tracks": 56
+    },
+    "Victory": {
+      "duration": 1.5,
+      "tracks": 56
+    }
+  },
+  "source_sha256": {
+    "rig.glb": "a8d23dd0d3593eff68614ce5de431df113dc438fa6a386f673276888beb7cce0",
+    "source.glb": "80d6445f1e68c2297f89d416b2b9924c718f6899e36b540db56c5e5c062c2e96",
+    "blade.glb": "7d3ca4e48970291b266106a87325855e31e891fa6d9cb66b5e2cb328d78dd7d7",
+    "Idle.glb": "a6d142728487a0e3551de84a57431071afbd54533940212cdbd83fee6bef7a77",
+    "IdleVariant.glb": "4d7b454d498d78d3eb8d7f12b12f75a86bfff84674cea3fc429be066d9881d7d",
+    "CombatIdle.glb": "79ef80ba9520c2f6eed8deea690cdc4daf9720c02c9c2875f4432ed5b9786ec6",
+    "Approach.glb": "300e5b484bf121418adef8cc2c554210a473cadc1326f1a4b8d58bcb8044e9f1",
+    "Return.glb": "388a3617b0bbef7a399e0b3c882b0df926e8c5ac3315affa597bfbe87fcb9706",
+    "Attack.glb": "4e7f8c23a2d9e59e37464d8f8f868eab27e8569f825a8d24150040701310430f",
+    "Special.glb": "57b910d5a28fa55187e7914847fcdbd10ed114d0daf19c688d690c8664eb384c",
+    "Ultimate.glb": "afb3964a9798f8a60c5aaec34e5589c620762fa67bcd5c429ce763b6eb4c3c58",
+    "Dodge.glb": "aeb8f391908db418fb6072773896dba8e07c21d871934a1a836873e459bf45d6",
+    "Parry.glb": "2257e1095dafbd229e158284cf132820187d3f302a7bd6ef1bc4cf4842de83ed",
+    "Hit.glb": "01884ae5b1fe1d56926bdcbbbab79c24be176118cec19a63e52f561f06aa78f1",
+    "Death.glb": "c4a9eda1ac412ceb2b74a20f60281bdc6b5d6e4aaa2f00c7d70932c4d1c66b21",
+    "Victory.glb": "99f05c9fc30562ee75af3d847774b57fdb742dbf7d744f62a105d736b5800b2c"
+  },
+  "blade_length_m": 0.8,
+  "height_m": 1.75,
+  "wrist_corrections_degrees": {
+    "Idle": [
+      0,
+      0,
+      -25
+    ],
+    "IdleVariant": [
+      0,
+      25,
+      0
+    ],
+    "Approach": [
+      -25,
+      25,
+      -25
+    ],
+    "Return": [
+      0,
+      50,
+      -25
+    ],
+    "Special": [
+      0,
+      50,
+      0
+    ],
+    "Dodge": [
+      -50,
+      0,
+      0
+    ],
+    "Death": [
+      0,
+      50,
+      0
+    ],
+    "Victory": [
+      -25,
+      0,
+      0
+    ]
+  },
+  "ground_clearance_m": 0.035,
+  "textures": {
+    "paul-body-alb.jpg": {
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "bytes": 366369
+    },
+    "paul-body-nrm.jpg": {
+      "dimensions": [
+        512,
+        512
+      ],
+      "bytes": 88265
+    },
+    "paul-body-orm.jpg": {
+      "dimensions": [
+        512,
+        512
+      ],
+      "bytes": 109095
+    },
+    "paul-blade-alb.jpg": {
+      "dimensions": [
+        256,
+        256
+      ],
+      "bytes": 26165
+    },
+    "paul-blade-nrm.jpg": {
+      "dimensions": [
+        256,
+        256
+      ],
+      "bytes": 14745
+    },
+    "paul-blade-orm.jpg": {
+      "dimensions": [
+        256,
+        256
+      ],
+      "bytes": 31015
+    }
+  },
+  "joints": 28,
+  "dgm_bytes": 1581912,
+  "glb_bytes": 4691396,
+  "dgm_sha256": "467722e32edf0d18de9edb90dc4556ba10830f5d628dd0b4f38e7b101b750ba3",
+  "glb_sha256": "5784afecf440f1cc53831fec59bd34903c0a840c4f048b55a0790223204f61fc",
+  "glb_finish": "glTF-Transform unweld \u2192 MikkTSpace tangents \u2192 weld"
+}

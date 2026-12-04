@@ -12,6 +12,9 @@ const MODEL_CACHE = {};
 function b64bytes(s) { if (typeof s !== 'string') return s.slice();   // фаза 5: из DGM1 уже байты (копия — свой ArrayBuffer с нуля)
   const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
 function modelData(id) {
+  // A transient download may have cached Paul's procedural fallback. Retry
+  // decoding once the real data arrives, before Baker persists its new key.
+  if (id === 'paul' && MODEL_CACHE[id] === null && MODEL_DATA[id]) delete MODEL_CACHE[id];
   if (MODEL_CACHE[id] !== undefined) return MODEL_CACHE[id];
   const R = typeof MODEL_DATA !== 'undefined' && MODEL_DATA[id]; if (!R) return (MODEL_CACHE[id] = null);
   const parts = {};
@@ -128,6 +131,7 @@ function makeModel3(def, D) { return withCtx(D.materialMode === 'standard' ? { p
       if (m instanceof B3.PBRMaterial) m.albedoTexture = t;
       else {
         m.diffuseTexture = t;
+        if (m._paulArenaFill) m.emissiveTexture = t;
         if (def.id === 'duncan' && D.jointFormat === 'local-trs') {
           // The source atlas is very dark (median channel 38 on mapped vertices).
           // Scale the diffuse sample only. Direct lights still describe the form.
@@ -165,7 +169,7 @@ function makeModel3(def, D) { return withCtx(D.materialMode === 'standard' ? { p
   const R = { sh: N.shR, el: N.elR, hand: N.handR }, Lf = { sh: N.shL, el: N.elL, hand: N.handL }, LL = { hip: N.hipL, knee: N.kneeL, ank: N.ankL }, LR = { hip: N.hipR, knee: N.kneeR, ank: N.ankR };
   // Meshy Duncan already contains a skinned sword in the imported mesh.\n  // Do not add the old procedural weapon on top of the exported blade.
   const gp = D.grip ? D.grip.p : [0, -.04, .01], w = grp(R.hand, gp[0], gp[1], gp[2]), steel = mat3('#eef2f6', { metalness: .6, roughness: .18, emissive: '#1a1e24' }), gold = mat3('#b08a3a', { metalness: .6, roughness: .3 });
-  if (def.basic.dt === 'blade' && !(['duncan', 'leto', 'jessica'].includes(def.id) && localTrs)) {
+  if (def.basic.dt === 'blade' && !(['duncan', 'leto', 'jessica', 'paul'].includes(def.id) && localTrs)) {
     if (def.id === 'muaddib') {
       // Muad'Dib carries a compact curved crysknife, not the shared 0.9m sword.
       // Keep the existing bone/grip and shadow behavior, with no new textures.
@@ -223,12 +227,39 @@ function makeModel3(def, D) { return withCtx(D.materialMode === 'standard' ? { p
       ult: 'Ultimate', Hit: 'Hit', Dodge: 'Dodge', Death: 'Death',
       Approach: 'Approach', Return: 'Return', Victory: 'Victory'
     };
+    if (def.id === 'paul') root._clipNames = {
+      Idle: 'CombatIdle', Showcase: 'Idle', Portrait: 'Idle', Attack: 'Attack', special: 'Special',
+      ult: 'Ultimate', Hit: 'Hit', Dodge: 'Dodge', Death: 'Death', Parry: 'Parry',
+      Approach: 'Approach', Return: 'Return', Victory: 'Victory'
+    };
     root._clipRest = Object.fromEntries(D.joints.map(([nm, p, , q, scale]) =>
       [nm, { node: N[nm], p: p.slice(), q: (q || [0, 0, 0, 1]).slice(), s: (scale || [1, 1, 1]).slice() }]));
   }
   if (N.capeA) root._capeB = [N.capeA, N.capeB, N.capeC];
-  return { root, body, hips: N.hips, spine: N.spine, head: N.head, R, Lf, LL, LR, skirt: null, wpn: w, mats, h: (def.id === 'jessica' && localTrs ? 1.82 : 1.95) * sc * tl, melee: def.basic.dt === 'blade', hipY0: N.hips.position.y, anim: def.id === 'jessica' && localTrs ? { dur: key => ({ basic: 2800, special: 2200, ult: 2500 }[key] || 1600), hit: key => ({ basic: .475, special: .53, ult: .35 }[key] || .5) } : def.id === 'leto' && localTrs ? { dur: key => ({ basic: 1600, special: 1600, ult: 2000 }[key] || 1600) } : ANIM3[def.id] || null, capeB: root._capeB || null, stance: def.role === 'tank' && !X.noShield ? 'shield' : def.basic.dt === 'blade' ? 'guard' : 'open', float: 0 };
+  return { root, body, hips: N.hips, spine: N.spine, head: N.head, R, Lf, LL, LR, skirt: null, wpn: w, mats, h: (def.id === 'paul' && localTrs ? 1.75 : def.id === 'jessica' && localTrs ? 1.82 : 1.95) * sc * tl, melee: def.basic.dt === 'blade', hipY0: N.hips.position.y, anim: def.id === 'paul' && localTrs ? { dur: key => ({ basic: 1700, special: 2200, ult: 2200 }[key] || 1600) } : def.id === 'jessica' && localTrs ? { dur: key => ({ basic: 2800, special: 2200, ult: 2500 }[key] || 1600), hit: key => ({ basic: .475, special: .53, ult: .35 }[key] || .5) } : def.id === 'leto' && localTrs ? { dur: key => ({ basic: 1600, special: 1600, ult: 2000 }[key] || 1600) } : ANIM3[def.id] || null, capeB: root._capeB || null, stance: def.role === 'tank' && !X.noShield ? 'shield' : def.basic.dt === 'blade' ? 'guard' : 'open', float: 0 };
 }); }
+
+// Presentation-only time. Babylon's per-instance ID breaks synchrony without
+// drawing gameplay RNG, adding timers or storing anything in the save.
+const PAUL_IDLE_SEQUENCE = ['CombatIdle', 'CombatIdle', 'IdleVariant', 'CombatIdle', 'Idle'];
+function paulIdle(o, t) {
+  const root = o.root, clips = root._clips;
+  const state = root._paulIdle || (root._paulIdle = {
+    elapsed: (root.uniqueId * .61803398875 % 1) * 9, last: t,
+    duration: PAUL_IDLE_SEQUENCE.reduce((sum, key) => sum + clips[key].duration, 0)
+  });
+  const dt = t - state.last; state.last = t;
+  if (dt >= 0 && dt < 1) state.elapsed += dt;
+  // Two guard loops between gestures; every cycle contains all three clips.
+  const sequence = PAUL_IDLE_SEQUENCE, duration = state.duration;
+  let time = state.elapsed % duration, slot = 0;
+  while (slot < sequence.length - 1 && time >= clips[sequence[slot]].duration) {
+    time -= clips[sequence[slot++]].duration;
+  }
+  state.name = sequence[slot]; state.u = time / clips[sequence[slot]].duration;
+  state.slot = Math.floor(state.elapsed / duration) * sequence.length + slot;
+  return state;
+}
 
 function poseModelClip(o, now, t, sp, stage) {
   const clips = o.root._clips; if (!clips) return;
@@ -267,17 +298,18 @@ function poseModelClip(o, now, t, sp, stage) {
     clipName = part.clip;
     u = (u - part.start) / (part.end - part.start);
   }
-  if (['leto', 'jessica'].includes(o.def?.id)) {
+  if (['leto', 'jessica', 'paul'].includes(o.def?.id)) {
     // Keep the approved source idle's calm opening. A smooth 300ms
     // excerpt breathes without turning the face away from the hero card.
     if (o.def.id === 'leto' && name === 'Showcase' && clipName === 'Idle') u = .075 * (.5 - .5 * Math.cos(t * Math.PI / 2));
     const action = o.act;
-    if (name === 'Attack' && action && (action.kind === 'melee' || action.kind === 'aoe')) {
+    if ((name === 'Attack' || o.def.id === 'paul' && (name === 'ult' || name === 'special')) && action && (action.kind === 'melee' || action.kind === 'aoe')) {
+      const strike = name;
       const k = Math.max(0, Math.min(1, (now - action.t0) / action.dur));
       const f1 = action.f1 || .34, f2 = action.f2 || .6;
       if (k < f1) { name = 'Approach'; u = (now - action.t0) / 1000 * sp / clips.Approach.duration % 1; }
       else if (k > f2) { name = 'Return'; u = (now - action.t0 - f2 * action.dur) / 1000 * sp / clips.Return.duration % 1; }
-      else u = (k - f1) / (f2 - f1);
+      else { u = (k - f1) / (f2 - f1); name = strike; }
       clipName = names[name] || name;
     }
     if (name === 'Hit' && o.parryT === o.hitT) { name = 'Parry'; clipName = names.Parry; }
@@ -286,6 +318,12 @@ function poseModelClip(o, now, t, sp, stage) {
       u = Math.min(1, (now - o.victoryT) / 1200);
     }
   }
+  let idleSlot = null;
+  if (o.def?.id === 'paul' && name === 'Idle' && stage?.portrait) { name = 'Portrait'; clipName = names.Portrait; u = .25; }
+  if (o.def?.id === 'paul' && (name === 'Idle' || name === 'Showcase') && (stage?.showcase || stage?.units || stage?.actors)) {
+    const idleState = paulIdle(o, t);
+    clipName = idleState.name; u = idleState.u; idleSlot = idleState.slot;
+  } else if (o.root._paulIdle) o.root._paulIdle.last = t;
   const clip = clips[clipName]; if (!clip) return;
   // A GLB's model-level fall offset must never leak into an authored revive
   // or subsequent idle; the source clip owns the skeleton's local pose.
@@ -296,11 +334,12 @@ function poseModelClip(o, now, t, sp, stage) {
   // Reset source bind transforms at transitions: some clips omit channels.
   // Otherwise a previous action can leave an arm / pelvis in the wrong pose.
   const rest = o.root._clipRest;
-  if (rest && ['leto', 'jessica'].includes(o.def?.id) && o.root._lastClip && o.root._lastClip !== clipName) {
+  if (rest && ['leto', 'jessica', 'paul'].includes(o.def?.id) && o.root._lastClip && (o.root._lastClip !== clipName || idleSlot !== null && o.root._lastIdleSlot !== idleSlot)) {
     o.root._clipBlend = { start: now, from: Object.values(rest).map(({node}) => ({
       node, p: node.position.clone(), s: node.scaling.clone(), q: node.rotationQuaternion?.clone() || B3.Quaternion.Identity()
-    })) };
+    })), duration: o.def?.id === 'paul' && idleSlot !== null ? 280 : 100 };
   }
+  o.root._lastIdleSlot = idleSlot;
   if (rest && o.root._lastClip !== clipName) {
     for (const { node, p, q, s } of Object.values(rest)) {
       node.position.copyFromFloats(p[0], p[1], p[2]);
@@ -350,7 +389,7 @@ function poseModelClip(o, now, t, sp, stage) {
   }
   const blend = o.root._clipBlend;
   if (blend) {
-    const k = Math.max(0, Math.min(1, (now - blend.start) / 100));
+    const k = Math.max(0, Math.min(1, (now - blend.start) / (blend.duration || 100)));
     for (const {node, p, q, s} of blend.from) {
       B3.Vector3.LerpToRef(p, node.position, k, node.position);
       B3.Vector3.LerpToRef(s, node.scaling, k, node.scaling);
@@ -364,7 +403,7 @@ function poseModelClip(o, now, t, sp, stage) {
     if (!rest) o.hips.position.y = o.hipY0;
     o.body.rotation.x *= .6;
     const k = Math.max(0, Math.min(1, (u - .7) / .3));
-    o.body.position.y = ['leto', 'jessica'].includes(o.def?.id) ? 0 : -.1 * k * k * (3 - 2 * k);
+    o.body.position.y = ['leto', 'jessica', 'paul'].includes(o.def?.id) ? 0 : -.1 * k * k * (3 - 2 * k);
   }
   o.root._clip = name;
   if (o.anim && o.anim.clipPose) o.anim.clipPose(o, now, t, sp, name, u, stage);
