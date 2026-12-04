@@ -28,6 +28,9 @@ import { buildBrokenSeal } from './campaign-broken-seal.js';
 
 let ACTIVE = null;
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+// C4.10: closer overhead framing for three tight turns in the route.
+// Keeps consecutive real world pins separated even on short phone viewports.
+const sandwormTightFocus = id => id === 203 || id === 204 || id === 208;
 class CampaignMapScene extends GameScene {
   constructor(map, select) {
     super(engineHost());
@@ -76,8 +79,9 @@ class CampaignMapScene extends GameScene {
     // C4.10 final tableau is deep in Z: the normal near-view shows only #10.
     // Widen ONLY the boss framing so #9 and #10 plus the opposing silhouettes
     // remain visible on both phone viewports. Earlier chapters are untouched.
-    if(map.preset.theme==='sandworms-rebirth' && current?.boss){
-      this.beta=1.1;this.radius=44;
+    if(map.preset.theme==='sandworms-rebirth'){
+      if(current?.boss){ this.beta=1.1;this.radius=44; }
+      else if(sandwormTightFocus(current?.id)){ this.beta=.76;this.radius=24; }
     }
     if(map.preset.theme==='sietch-water' && current?.boss){
       this.beta=1.06;this.radius=38;
@@ -399,8 +403,8 @@ class CampaignMapScene extends GameScene {
       this.beta=node.boss?1.04:this.map.preset.camera.beta;
     }
     if(this.map.preset.theme==='sandworms-rebirth' && node){
-      this.radius=node.boss?44:this.map.preset.camera.radius;
-      this.beta=node.boss?1.1:this.map.preset.camera.beta;
+      this.radius=node.boss?44:sandwormTightFocus(node.id)?24:this.map.preset.camera.radius;
+      this.beta=node.boss?1.1:sandwormTightFocus(node.id) ? .76 : this.map.preset.camera.beta;
     }
     if(this.map.preset.theme==='sietch-water' && node){
       this.radius=node.boss?38:this.map.preset.camera.radius;
