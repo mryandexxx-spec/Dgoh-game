@@ -1,0 +1,59 @@
+name: Portrait studio — isolated capture (not release)
+on:
+  push:
+    branches: [art/roster-portrait-01-studio]
+    paths:
+      - 'dev/tools/portrait-studio.mjs'
+      - '.github/workflows/portrait-studio-diagnostic.yml'
+permissions:
+  contents: read
+concurrency:
+  group: portrait-studio-diagnostic
+  cancel-in-progress: false
+jobs:
+  capture:
+    name: Five authored heroes — baseline and three poses
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: dev/package-lock.json
+      - run: npm ci
+      - name: Syntax and existing strict architecture checks
+        run: |
+          node --check tools/portrait-studio.mjs
+          node tools/check-deps.mjs --strict
+          node tools/check-arch-imports.mjs --strict
+      - run: npm run build
+      - run: node tools/check-bundle.mjs dist/pwa/app.js
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+        with:
+          chrome-version: stable
+      - name: Capture actual compiled game models and roster
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: node tools/portrait-studio.mjs
+      - name: Upload real captures (including partial evidence on failure)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: portrait-studio-r1-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dev/dist/portrait-studio/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Contact sheet transport for visual inspection
+        if: always()
+        run: |
+          if test -f dist/portrait-studio/contact-sheet.jpg; then
+            base64 -w 1000 dist/portrait-studio/contact-sheet.jpg | sed 's/^/PORTRAIT_SHEET:/'
+          fi

@@ -10,7 +10,13 @@ import {serve} from '../tests/lib/serve.mjs';
 
 const html=path.resolve(process.argv[2]||'dist/pwa/index.html');
 const out=path.resolve(process.argv[3]||'dist/portrait-studio');
-const fixture=await fs.readFile('tests/fixtures/saves/03-late.json','utf8');
+const save=JSON.parse(await fs.readFile('tests/fixtures/saves/03-late.json','utf8'));
+// Isolated visual fixture: all five subjects in the first gallery row.
+for(const [id,p] of Object.entries(save.roster)) {
+  if(['duncan','paul','muaddib','leto','jessica'].includes(id))Object.assign(p,{stars:7,lvl:85,gear:13,relic:id==='leto'?0:5});
+  else if(['gurney','thufir','yue'].includes(id))Object.assign(p,{lvl:1,gear:1,relic:0});
+}
+const fixture=JSON.stringify(save);
 await fs.mkdir(out,{recursive:true});
 // Exploratory photo directions: yaw, crop height at reference stature,
 // vertical target above head pivot, camera elevation, deterministic pose time.
@@ -33,7 +39,8 @@ const srv=await serve(path.dirname(html));
 const results={profiles,shots:{},previews:[],artAccepted:false};
 const bytes=data=>Buffer.from(data.split(',')[1],'base64');
 const newPage=async(width,height,quality)=>{
-  const page=await browser.newPage(),errors=[];
+  const context=await browser.createBrowserContext();
+  const page=await context.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.setViewport({width,height,deviceScaleFactor:1,isMobile:true,hasTouch:true,isLandscape:true});
   await page.evaluateOnNewDocument((save,p)=>{
@@ -46,17 +53,18 @@ const newPage=async(width,height,quality)=>{
   await page.goto(srv.url(path.basename(html)),{waitUntil:'load'});
   await page.waitForFunction(()=>{try{const p=start.writerLifecycle();return p.armed&&!p.blocked&&p.writer.status==='owned';}catch{return false;}},{timeout:30000});
   await page.evaluate(()=>{closeInfo(true);closeOverlay();set_view('squad');render();});
-  return {page,errors};
+  return {page,errors,context};
 };
 const images={};
 try{
-  const {page,errors}=await newPage(844,390,'med');
+  const {page,errors,context}=await newPage(844,390,'med');
   await page.evaluate(async()=>{if(!await loadB3())throw Error('Babylon not available');});
   // Muad'Dib loads outside the normal asset barrier. Never cache a placeholder.
   await page.waitForFunction(ids=>ids.every(id=>!!MODEL_DATA[id]),{timeout:90000},ids);
   for(const id of ids){
     images[id]={};
     for(const variant of variants){
+      console.log('Capture',id,variant);
       const shot=await page.evaluate(async({id,p,variant})=>{
         const encode=blob=>new Promise((resolve,reject)=>{
           const f=new FileReader();f.onload=()=>resolve(f.result);f.onerror=reject;f.readAsDataURL(blob);
@@ -133,12 +141,31 @@ try{
       if(variant!=='baseline')await fs.writeFile(path.join(out,id+'-'+variant+'.webp'),bytes(webp));
     }
   }
+  // Produce a compact review sheet from actual GPU captures, never a mock.
+  const sheet=await page.evaluate(async({images,ids,variants})=>{
+    const c=document.createElement('canvas');c.width=720;c.height=950;
+    const g=c.getContext('2d');g.fillStyle='#24231f';g.fillRect(0,0,c.width,c.height);
+    g.font='16px sans-serif';g.textAlign='center';g.fillStyle='#f0e2c6';
+    variants.forEach((v,i)=>g.fillText(v,90+180*i,24));
+    for(let i=0;i<ids.length;i++){
+      const y=38+182*i;
+      g.fillStyle='#f0e2c6';g.fillText(ids[i],360,y+12);
+      for(let j=0;j<variants.length;j++){
+        const x=90+180*j, im=new Image();im.src=images[ids[i]][variants[j]];await im.decode();
+        g.save();g.beginPath();g.arc(x,y+93,70,0,Math.PI*2);g.clip();
+        g.fillStyle='#191916';g.fillRect(x-70,y+23,140,140);g.drawImage(im,x-70,y+23,140,140);g.restore();
+        g.beginPath();g.arc(x,y+93,71,0,Math.PI*2);g.strokeStyle='#8c7958';g.lineWidth=2;g.stroke();
+      }
+    }
+    return c.toDataURL('image/jpeg',.78);
+  },{images,ids,variants});
+  await fs.writeFile(path.join(out,'contact-sheet.jpg'),bytes(sheet));
   assert.deepEqual(errors,[],'Capture page errors');
-  await page.close();
+  await context.close();
   // Same authored PNGs rendered through ptRound/figureSVG in the real roster;
   // no new markup, CSS, save mutations, fake frames, or production hooks.
   for(const [width,height,quality] of [[844,390,'med'],[667,375,'low']]){
-    const {page,errors}=await newPage(width,height,quality);
+    const {page,errors,context}=await newPage(width,height,quality);
     for(const variant of variants){
       await page.evaluate(async({images,variant,ids})=>{
         for(const id of ids){
@@ -148,7 +175,7 @@ try{
         }
         render();
       },{images,variant,ids});
-      await page.select('#roster-faction','atr');
+      await page.evaluate(()=>rosterSet('f','atr'));
       const fit=await page.evaluate(async ids=>{
         await document.fonts.ready;
         const rows=[];
@@ -167,7 +194,7 @@ try{
       await page.screenshot({path:path.join(out,file)});
       results.previews.push({file,width,height,quality,variant,fit});
     }
-    assert.deepEqual(errors,[],'Preview errors');await page.close();
+    assert.deepEqual(errors,[],'Preview errors');await context.close();
   }
   await fs.writeFile(path.join(out,'results.json'),JSON.stringify(results,null,2));
   console.log('Captured 5 real models x 4 variants, 8 real roster frames; artistic acceptance pending.');
