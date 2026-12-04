@@ -30,8 +30,10 @@ const fixture=JSON.stringify(save);
 const chrome=process.env.CHROME_PATH||['/usr/bin/google-chrome','/usr/bin/chromium'].find(existsSync);
 assert(chrome,'Chromium required');
 const server=await serve(dir);
-// Match the application's actual service-worker registration guard and existing SW smoke.
-const entryUrl=server.url(path.basename(html)).replace('127.0.0.1','localhost');
+// Match the actual tail.html registration guard: localhost for the SW case,
+// numeric loopback for ordinary and fault-injection cases. Never stub the native API.
+const directUrl=server.url(path.basename(html));
+const swUrl=directUrl.replace('127.0.0.1','localhost');
 const browser=await puppeteer.launch({executablePath:chrome,headless:true,args:['--no-sandbox','--disable-webgl','--disable-background-networking']});
 const shots=path.resolve('shop-art-shots',path.basename(html,'.html'),'portrait-static');await fs.mkdir(shots,{recursive:true});
 try{
@@ -41,12 +43,12 @@ try{
    const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.setViewport({width,height,deviceScaleFactor:1,isMobile:true,hasTouch:true,isLandscape:true});
    const useSW=pwa&&!fail&&width===844;
-   await page.evaluateOnNewDocument((save,p,sw)=>{
+   const entryUrl=useSW?swUrl:directUrl;
+   await page.evaluateOnNewDocument((save,p)=>{
     if(!localStorage.getItem('dune-goh-v1'))localStorage.setItem('dune-goh-v1',save);
     localStorage.setItem('dune-gfx',JSON.stringify({p,auto:0}));
     localStorage.setItem('dune-cine-off','true');window.__DGOH_PERF_NO_BAKE__=true;
-    if(!sw)try{Object.defineProperty(navigator,'serviceWorker',{value:undefined,configurable:true});}catch{}
-   },fixture,quality,useSW);
+   },fixture,quality);
    if(fail){await page.setRequestInterception(true);page.on('request',req=>req.url().includes('/'+urls.jessica)?req.abort():req.continue());}
    const boot=async()=>{
     await page.goto(entryUrl,{waitUntil:'load',timeout:75000});
@@ -85,7 +87,9 @@ try{
     },{ids,fail,digest,urls});
     assert.equal(Object.keys(result).length,fail?4:5);
    };
-   await boot();await verify();
+   await boot();
+   if(!useSW)assert.equal(await page.evaluate(()=>!!navigator.serviceWorker?.controller),false,'direct/fault case must not be SW controlled');
+   await verify();
    if(!fail){
     await page.screenshot({path:path.join(shots,width+'-'+quality+'.png')});
     if(pwa){const data=await page.screenshot({type:'jpeg',quality:76,encoding:'base64'});for(const chunk of data.match(/.{1,1000}/g))console.log('PORTRAIT_INTEGRATED_'+width+':'+chunk);}
@@ -107,7 +111,7 @@ try{
     console.log('PASS controlled portrait cache',JSON.stringify(cached));
     await page.setOfflineMode(true);await boot();await verify();await page.screenshot({path:path.join(shots,'844-offline.png')});
    }
-   assert.deepEqual(errors,[]);console.log('PASS static portraits',path.basename(html),width,quality,fail?'fallback':useSW?'offline':'online');
+   assert.deepEqual(errors,[],`${path.basename(html)} ${width} ${quality} ${fail?'fault':useSW?'offline':'direct'} page errors`);console.log('PASS static portraits',path.basename(html),width,quality,fail?'fallback':useSW?'offline':'online');
   }finally{await ctx.close();}
  }
 }finally{await browser.close();await server.close();}
