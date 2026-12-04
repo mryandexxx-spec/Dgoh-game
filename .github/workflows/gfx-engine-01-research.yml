@@ -1,0 +1,99 @@
+name: GFX-ENGINE-01 baseline (research only)
+on:
+  push:
+    branches: [research/gfx-engine-01-baseline]
+    paths:
+      - .github/workflows/gfx-engine-01-research.yml
+      - dev/tests/smoke/perf-gfx-engine-01.mjs
+permissions:
+  contents: read
+concurrency:
+  group: gfx-engine-01-research
+  cancel-in-progress: false
+jobs:
+  benchmark:
+    if: github.ref == 'refs/heads/research/gfx-engine-01-baseline'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Confirm exact untouched runtime baseline
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 'ebe021e3ad36af92f99018a9ae41ab3b68b7104b'
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/gfx-engine-01-research.yml dev/tests/smoke/perf-gfx-engine-01.mjs)"
+          node --check tests/smoke/perf-gfx-engine-01.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: dev/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: node tools/check-bundle.mjs dist/pwa/app.js
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+        with:
+          chrome-version: stable
+      - name: Baseline matrix (three repetitions)
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist/gfx-engine-01
+          "$CHROME_PATH" --version | tee dist/gfx-engine-01/browser.txt
+          git rev-parse HEAD HEAD^ | tee dist/gfx-engine-01/commits.txt
+          for spec in 844:390:med:paul 844:390:low:paul 667:375:med:paul 667:375:low:paul 844:390:high:paul 844:390:med:jessica 844:390:low:jessica; do
+            IFS=: read -r width height gfx hero <<< "$spec"
+            key="$width-$gfx-$hero"
+            for repeat in 1 2 3; do
+              shot=()
+              if [[ "$repeat" == 1 ]]; then shot=(--shots "dist/gfx-engine-01/$key-shots"); fi
+              echo "BENCHMARK $key repetition $repeat"
+              node tests/smoke/perf-gfx-engine-01.mjs dist/pwa/index.html --phone --dpr 3 --width "$width" --height "$height" --gfx "$gfx" --hero "$hero" --out "dist/gfx-engine-01/$key-$repeat.json" "${shot[@]}" | tee "dist/gfx-engine-01/$key-$repeat.log"
+            done
+          done
+      - name: Summarize measured frame costs
+        if: always()
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const dir='dist/gfx-engine-01';
+          if(!fs.existsSync(dir)) process.exit(1);
+          const groups={};
+          for(const f of fs.readdirSync(dir).filter(x=>x.endsWith('.json'))){
+            const r=JSON.parse(fs.readFileSync(dir+'/'+f));
+            const k=f.replace(/-[123]\.json$/,'');
+            (groups[k]??=[]).push(r);
+          }
+          const median=a=>{const x=a.slice().sort((a,b)=>a-b);return x.length?x[Math.floor(x.length/2)]:null;};
+          const summary={};
+          for(const [k,rows] of Object.entries(groups)){
+            summary[k]={repetitions:rows.length};
+            for(const scene of ['camp','hero','battle','action']){
+              const entries=rows.map(r=>r[scene]);
+              const metrics={};
+              for(const m of ['draws','passes','mpx','fps','p95IntervalMs','p95CpuWallMs','meshes','textures'])metrics[m]=median(entries.map(e=>e.cost[m]));
+              metrics.rtMB=median(entries.map(e=>e.vram.rows.filter(t=>t.rt).reduce((a,t)=>a+t.mb,0)+e.vram.depthMB+e.vram.backbufMB));
+              metrics.modePolls=entries.map(e=>e.cost.modePolls);
+              summary[k][scene]=metrics;
+            }
+          }
+          fs.writeFileSync(dir+'/summary.txt',JSON.stringify(summary,null,2));
+          console.log(JSON.stringify(summary,null,2));
+          if(Object.keys(groups).length!==7||Object.values(groups).some(x=>x.length!==3))process.exitCode=1;
+          JS
+      - name: Upload benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gfx-engine-01-baseline
+          path: dev/dist/gfx-engine-01/
+          retention-days: 7
+          if-no-files-found: error
