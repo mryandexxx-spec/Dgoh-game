@@ -47,13 +47,19 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: portrait-studio-r1-${{ github.run_id }}-${{ github.run_attempt }}
+          name: portrait-studio-r2-${{ github.run_id }}-${{ github.run_attempt }}
           path: dev/dist/portrait-studio/
           if-no-files-found: warn
           retention-days: 7
-      - name: Contact sheet transport for visual inspection
+      - name: Contact sheet and roster transport for visual inspection
         if: always()
         run: |
           if test -f dist/portrait-studio/contact-sheet.jpg; then
             base64 -w 1000 dist/portrait-studio/contact-sheet.jpg | sed 's/^/PORTRAIT_SHEET:/'
           fi
+          for f in dist/portrait-studio/roster-*-a.jpg dist/portrait-studio/roster-*-b.jpg dist/portrait-studio/roster-*-c.jpg; do
+            if test -f "$f"; then
+              name=$(basename "$f" .jpg)
+              base64 -w 1000 "$f" | sed "s/^/PORTRAIT_ROSTER_${name}:/"
+            fi
+          done

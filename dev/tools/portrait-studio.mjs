@@ -22,15 +22,15 @@ await fs.mkdir(out,{recursive:true});
 // vertical target above head pivot, camera elevation, deterministic pose time.
 const profiles={
   duncan: {asset:'models/duncan-meshy.dgm',showcase:true,key:'#fff0df',fill:0.92,poses:[
-    [-.06,.46,.085,.025,.30], [.22,.50,.07,.02,.75],[-.28,.53,.065,.035,1.10]]},
+    [-.06,.46,.085,.025,.30],[-.06,.46,.085,.025,.30],[-.06,.46,.085,.025,.30]]},
   paul: {asset:'models/paul-meshy.dgm',showcase:false,key:'#fff0e2',fill:0.85,poses:[
-    [.05,.43,.075,.015,.25],[-.22,.47,.08,.03,.45],[.30,.51,.065,.025,.80]]},
+    [.05,.43,.075,.015,.25],[.05,.43,.075,.015,.25],[.05,.43,.075,.015,.25]]},
   muaddib: {asset:'models/muad-dib-legend.dgm',showcase:false,key:'#ffe4bf',fill:0.84,poses:[
-    [-.08,.46,.09,.015,.15],[.24,.51,.07,.02,.60],[-.29,.53,.075,.02,1.25]]},
-  leto: {asset:'models/leto-meshy.dgm',showcase:true,key:'#f9eddf',fill:0.85,poses:[
-    [.03,.44,.085,.035,.25],[-.25,.49,.075,.035,.75],[.26,.53,.065,.025,1.10]]},
+    [-.08,.46,.09,.015,.15],[-.08,.46,.09,.015,.15],[-.08,.46,.09,.015,.15]]},
+  leto: {asset:'models/leto-meshy.dgm',showcase:true,key:'#f9eddf',fill:0.72,poses:[
+    [-.58,.46,.085,.025,.75],[-.83,.46,.085,.02,.75],[-1.03,.49,.085,.025,.75]]},
   jessica: {asset:'models/jessica-meshy.dgm',showcase:false,key:'#fff0e5',fill:1.04,poses:[
-    [.03,.45,.085,.02,.20],[.19,.49,.08,.025,.60],[-.23,.54,.07,.02,1.15]]}
+    [-.54,.46,.085,.02,1.15],[-.78,.46,.085,.02,1.15],[-1.02,.49,.085,.02,1.15]]}
 };
 const ids=Object.keys(profiles), variants=['baseline','a','b','c'];
 const browser=await puppeteer.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/chromium',
@@ -64,6 +64,13 @@ try{
   for(const id of ids){
     images[id]={};
     for(const variant of variants){
+      // R1 accepted candidates for these three heroes remain fixed in every mixed preview.
+      if(['duncan','paul','muaddib'].includes(id)&&['b','c'].includes(variant)){
+        images[id][variant]=images[id].a;
+        results.shots[id][variant]={...results.shots[id].a,reusedVariant:'a'};
+        for(const ext of ['png','webp'])await fs.copyFile(path.join(out,id+'-a.'+ext),path.join(out,id+'-'+variant+'.'+ext));
+        continue;
+      }
       console.log('Capture',id,variant);
       const shot=await page.evaluate(async({id,p,variant})=>{
         const encode=blob=>new Promise((resolve,reject)=>{
@@ -102,7 +109,7 @@ try{
           if(!isBaseline){
             const h=studio.scene.getLightByName('h'),k=studio.scene.getLightByName('k'),r=studio.scene.getLightByName('r'),r2=studio.scene.getLightByName('r2');
             h.intensity=p.fill;h.diffuse=col3('#f5eee4');h.groundColor=col3('#6e5c4d');
-            k.intensity=1.18;k.diffuse=col3(p.key);k.direction.copyFrom(V3(.38,-.40,-1));
+            k.intensity=id==='leto'?1.0:1.18;k.diffuse=col3(p.key);k.direction.copyFrom(V3(.38,-.40,-1));
             r.intensity=.65;r.diffuse=col3('#bdced7');r2.intensity=.35;r2.diffuse=col3('#e9c5a1');
           }
           const distance=crop*scale/2/Math.tan(fov/2);
@@ -192,10 +199,11 @@ try{
       assert(fit.every(x=>x.visible),'Pilot hero not visible: '+JSON.stringify(fit));
       const file='roster-'+width+'-'+quality+'-'+variant+'.png';
       await page.screenshot({path:path.join(out,file)});
+      if(variant==='a'||variant==='b'||variant==='c')await page.screenshot({path:path.join(out,file.replace('.png','.jpg')),type:'jpeg',quality:74});
       results.previews.push({file,width,height,quality,variant,fit});
     }
     assert.deepEqual(errors,[],'Preview errors');await context.close();
   }
   await fs.writeFile(path.join(out,'results.json'),JSON.stringify(results,null,2));
-  console.log('Captured 5 real models x 4 variants, 8 real roster frames; artistic acceptance pending.');
+  console.log('Captured baseline and fixed R1 candidates + six R2 poses, 8 real roster frames; artistic acceptance pending.');
 }finally{await browser.close();await srv.close();}
