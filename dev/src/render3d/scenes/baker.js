@@ -25,13 +25,68 @@ set_bakedFullPortrait(id => BAKED[id]?.full || null);
 // Invalidate only the changed model's portraits. Existing installations must
 // never reuse the old procedural Baron, or persist a temporary fallback.
 function bakeKey(id) { return BAKE_V + ':' + id + (['leto', 'jessica', 'paul'].includes(id) ? ':' + assetUrl('models/' + id + '-meshy.dgm') : id === 'baron' ? ':' + assetUrl('models/young-baron.dgm') : ''); }
+// Owner-approved static face captures. Bind to the exact source model revision:
+// if a later model changes without its portrait, use the legacy fallback.
+const STATIC_PORTRAIT_MODELS = Object.freeze({
+  "duncan": [
+    "models/duncan-meshy.dgm",
+    "assets/models/duncan-meshy.f10d7d40.dgm"
+  ],
+  "paul": [
+    "models/paul-meshy.dgm",
+    "assets/models/paul-meshy.467722e3.dgm"
+  ],
+  "muaddib": [
+    "models/muad-dib-legend.dgm",
+    "assets/models/muad-dib-legend.b2597689.dgm"
+  ],
+  "leto": [
+    "models/leto-meshy.dgm",
+    "assets/models/leto-meshy.6816b1f0.dgm"
+  ],
+  "jessica": [
+    "models/jessica-meshy.dgm",
+    "assets/models/jessica-meshy.5a03286e.dgm"
+  ]
+});
+const STATIC_FACES = new Map();
+let staticFacesPending = null;
+function loadStaticFaces() {
+  if (staticFacesPending) return staticFacesPending;
+  // This is a separate, small 2D asset path. No Babylon dependency or GPU bake.
+  // The blob URL owns the decoded bytes for this document, including offline use.
+  staticFacesPending = Promise.allSettled(Object.entries(STATIC_PORTRAIT_MODELS).map(async ([id,[model,revision]]) => {
+    const current = assetUrl(model);
+    const url = assetUrl('ui/portraits/' + id + '.webp');
+    if (!url || !current || current.replace(/\.txt$/, '') !== revision) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    let objectUrl = null;
+    try {
+      const response = await fetch(url, { signal: controller.signal });
+      if (!response.ok) return;
+      const blob = await response.blob();
+      objectUrl = URL.createObjectURL(blob);
+      const img = new Image(); img.src = objectUrl;
+      await img.decode();
+      if (img.naturalWidth !== 256 || img.naturalHeight !== 256) return;
+      STATIC_FACES.set(id, objectUrl);
+      objectUrl = null;
+    } catch (e) { /* missing/corrupt artwork retains the existing fallback */ }
+    finally { clearTimeout(timer); if (objectUrl) URL.revokeObjectURL(objectUrl); }
+  })).then(() => { if (STATIC_FACES.size) bakeRefresh(); });
+  return staticFacesPending;
+}
 const figureSVG2D = figureSVG;
 set_figureSVG(function (def, full) {
   const b = def && BAKED[def.id];
-  if (!b) return figureSVG2D(def, full);
+  const face = def && (STATIC_FACES.get(def.id) || b?.face);
+  if (full ? !b?.full : !face) return figureSVG2D(def, full);
   return full ? `<svg viewBox="0 -6 60 106" aria-hidden="true"><image href="${b.full}" x="0" y="-6" width="60" height="106" preserveAspectRatio="xMidYMax meet"/></svg>`
-    : `<svg viewBox="15 0 30 30" aria-hidden="true"><image href="${b.face}" x="15" y="0" width="30" height="30" preserveAspectRatio="xMidYMid slice"/></svg>`;
+    : `<svg viewBox="15 0 30 30" aria-hidden="true"><image href="${face}" x="15" y="0" width="30" height="30" preserveAspectRatio="xMidYMid slice"/></svg>`;
 });
+// Defer until the composition root and asset map are initialized.
+setTimeout(() => { void loadStaticFaces(); }, 0);
 const bakeSleep = ms => new Promise(r => setTimeout(r, ms));
 function bakeDB() { return new Promise((res) => { try { const r = indexedDB.open('dune-bake', 1); r.onupgradeneeded = () => r.result.createObjectStore('img'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } }); }
 function idbGet(db, k) { return new Promise(res => { if (!db) return res(null); try { const q = db.transaction('img').objectStore('img').get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); } catch (e) { res(null); } }); }
@@ -73,7 +128,7 @@ class Baker {
     g.putImageData(img, 0, 0);
     return await new Promise(res => cv.toBlob(b => res(b), 'image/png'));
   }
-  async bake(def) {
+  async bake(def, withFace = true) {
     const o = makeHuman3(def, { scene: this.scene, shadows: null, pbr: false });
     o.base = V3(0, 0, 0); o.face = 0; o.side = 'A'; o.phase = 1.2; o.def = def;
     poseHuman(this, o, performance.now(), 1.3, 1); o.root.rotation.y = def.id === 'erasmus' ? -.22 : -.3;
@@ -82,7 +137,7 @@ class Baker {
     const full = await this.shot(256, 452, fv, V3(0, H * .55, dF), V3(0, H * .5, 0));
     o.head.computeWorldMatrix(true); const hp = o.head.getAbsolutePosition().clone(); hp.y += .07 * (H / 1.95);
     const fh = .64 * (H / 1.95), dH = (fh / 2) / Math.tan(fv / 2);
-    const face = await this.shot(192, 192, fv, V3(hp.x + .05, hp.y + .03, hp.z + dH), V3(hp.x, hp.y - .02, hp.z));
+    const face = withFace ? await this.shot(192, 192, fv, V3(hp.x + .05, hp.y + .03, hp.z + dH), V3(hp.x, hp.y - .02, hp.z)) : null;
     o.root.dispose(false, true);
     // Portrait PNGs are now in CPU blobs. Release the temporary MSAA render
     // target immediately instead of retaining its color/depth buffers during
@@ -96,7 +151,7 @@ class Baker {
 async function bakePortraits() {
   if (typeof indexedDB === 'undefined' || !(await loadB3())) return;   // фаза 4: ждёт чанк Babylon
   const db = await bakeDB(), ids = CHARS.filter(c => !c.boss).map(c => c.id), todo = [];
-  for (const id of ids) { const r = await idbGet(db, bakeKey(id)); if (r && r.full && r.face) BAKED[id] = { full: URL.createObjectURL(r.full), face: URL.createObjectURL(r.face) }; else todo.push(id); }
+  for (const id of ids) { const r = await idbGet(db, bakeKey(id)); if (r?.full && (r.face || STATIC_FACES.has(id))) BAKED[id] = { full: URL.createObjectURL(r.full), face: r.face ? URL.createObjectURL(r.face) : null }; else todo.push(id); }
   if (Object.keys(BAKED).length) bakeRefresh();
   if (!todo.length) return;
   let bk = null;
@@ -110,9 +165,10 @@ async function bakePortraits() {
       if (id === 'paul' && assetUrl('models/paul-meshy.dgm') && !MODEL_DATA.paul) continue;
       while (BT && BT.B) { if (bk) { bk.dispose(); bk = null; } await bakeSleep(1500); }
       if (!bk || !bk.alive) bk = new Baker();
-      const r = await bk.bake(CH[id]); if (!r.full || !r.face) continue;
+      const withFace = !STATIC_FACES.has(id);
+      const r = await bk.bake(CH[id], withFace); if (!r.full || (withFace && !r.face)) continue;
       await idbPut(db, bakeKey(id), r);
-      BAKED[id] = { full: URL.createObjectURL(r.full), face: URL.createObjectURL(r.face) };
+      BAKED[id] = { full: URL.createObjectURL(r.full), face: r.face ? URL.createObjectURL(r.face) : null };
       await bakeSleep(30);
     }
   } catch (e) { console.warn('bake', e); }

@@ -164,6 +164,11 @@ export function commandsFor(plan) {
   if(plan.paths.some(p=>['dev/assets/img/candle-glowglobe.webp', 'dev/tests/ci/ui01-candle-glowglobe-acceptance.mjs', 'dev/src/core/format.js', 'dev/tools/build.mjs'].includes(p)))
     for(const artifact of ARTIFACTS)
       add('tests/ci/ui01-candle-glowglobe-acceptance.mjs',[artifact]);
+  // ROSTER-PORTRAIT-01: actual static face decode, stale-cache priority,
+  // full-figure separation and unavailable-asset fallback on both formats.
+  if(plan.paths.some(p=>p==='dev/src/render3d/scenes/baker.js' ||
+      p==='dev/tests/ci/portrait-static-browser.mjs' || p.startsWith('dev/assets/ui/portraits/')))
+    for(const artifact of ARTIFACTS)add('tests/ci/portrait-static-browser.mjs',[artifact]);
   // A directly edited registered CLI must execute even in a mixed diff,
   // independently of the broad source subsystem that selected other checks.
   for(const [file,args] of directFocusedCommands(plan.paths))add(file,args);
