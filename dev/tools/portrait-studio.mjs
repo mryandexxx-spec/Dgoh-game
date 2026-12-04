@@ -32,7 +32,7 @@ const profiles={
   jessica: {asset:'models/jessica-meshy.dgm',showcase:false,key:'#fff0e5',fill:1.04,poses:[
     [-.54,.46,.085,.02,1.15],[-.78,.46,.085,.02,1.15],[-1.02,.49,.085,.02,1.15]]}
 };
-const ids=Object.keys(profiles), variants=['baseline','a','b','c'];
+const ids=Object.keys(profiles), variants=['baseline','b'];
 const browser=await puppeteer.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/chromium',
   headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
 const srv=await serve(path.dirname(html));
@@ -52,6 +52,8 @@ const newPage=async(width,height,quality)=>{
   },fixture,quality);
   await page.goto(srv.url(path.basename(html)),{waitUntil:'load'});
   await page.waitForFunction(()=>{try{const p=start.writerLifecycle();return p.armed&&!p.blocked&&p.writer.status==='owned';}catch{return false;}},{timeout:30000});
+  // Wait for the real startup transition and migration toast, not just mounted DOM.
+  await page.waitForFunction(()=>!document.getElementById('splash')&&performance.now()>3500&&!document.querySelector('.toast'),{timeout:20000});
   await page.evaluate(()=>{closeInfo(true);closeOverlay();set_view('squad');render();});
   return {page,errors,context};
 };
@@ -64,13 +66,6 @@ try{
   for(const id of ids){
     images[id]={};
     for(const variant of variants){
-      // R1 accepted candidates for these three heroes remain fixed in every mixed preview.
-      if(['duncan','paul','muaddib'].includes(id)&&['b','c'].includes(variant)){
-        images[id][variant]=images[id].a;
-        results.shots[id][variant]={...results.shots[id].a,reusedVariant:'a'};
-        for(const ext of ['png','webp'])await fs.copyFile(path.join(out,id+'-a.'+ext),path.join(out,id+'-'+variant+'.'+ext));
-        continue;
-      }
       console.log('Capture',id,variant);
       const shot=await page.evaluate(async({id,p,variant})=>{
         const encode=blob=>new Promise((resolve,reject)=>{
@@ -150,13 +145,13 @@ try{
   }
   // Produce a compact review sheet from actual GPU captures, never a mock.
   const sheet=await page.evaluate(async({images,ids,variants})=>{
-    const c=document.createElement('canvas');c.width=720;c.height=950;
+    const c=document.createElement('canvas');c.width=360;c.height=950;
     const g=c.getContext('2d');g.fillStyle='#24231f';g.fillRect(0,0,c.width,c.height);
     g.font='16px sans-serif';g.textAlign='center';g.fillStyle='#f0e2c6';
-    variants.forEach((v,i)=>g.fillText(v,90+180*i,24));
+    variants.forEach((v,i)=>g.fillText(v==='b'?'Selected':v,90+180*i,24));
     for(let i=0;i<ids.length;i++){
       const y=38+182*i;
-      g.fillStyle='#f0e2c6';g.fillText(ids[i],360,y+12);
+      g.fillStyle='#f0e2c6';g.fillText(ids[i],180,y+12);
       for(let j=0;j<variants.length;j++){
         const x=90+180*j, im=new Image();im.src=images[ids[i]][variants[j]];await im.decode();
         g.save();g.beginPath();g.arc(x,y+93,70,0,Math.PI*2);g.clip();
@@ -183,6 +178,7 @@ try{
         render();
       },{images,variant,ids});
       await page.evaluate(()=>rosterSet('f','atr'));
+      await page.waitForFunction(()=>!document.getElementById('splash')&&!document.querySelector('.toast'),{timeout:20000});
       const fit=await page.evaluate(async ids=>{
         await document.fonts.ready;
         const rows=[];
@@ -192,6 +188,8 @@ try{
           if(!im||im.getAttribute('href')!==BAKED[id].face)throw Error('Missing real roster image: '+id);
           const image=new Image();image.src=im.getAttribute('href');await image.decode();
           const b=card.getBoundingClientRect();
+          const hit=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
+          if(!hit||!card.contains(hit))throw Error('Roster card covered: '+id+' by '+hit?.outerHTML.slice(0,200));
           rows.push({id,w:b.width,h:b.height,visible:b.width>0&&b.height>0&&b.top>=0&&b.bottom<=innerHeight+1&&b.left>=0&&b.right<=innerWidth+1});
         }
         return rows;
@@ -199,11 +197,11 @@ try{
       assert(fit.every(x=>x.visible),'Pilot hero not visible: '+JSON.stringify(fit));
       const file='roster-'+width+'-'+quality+'-'+variant+'.png';
       await page.screenshot({path:path.join(out,file)});
-      if(variant==='a'||variant==='b'||variant==='c')await page.screenshot({path:path.join(out,file.replace('.png','.jpg')),type:'jpeg',quality:74});
+      await page.screenshot({path:path.join(out,file.replace('.png','.jpg')),type:'jpeg',quality:74});
       results.previews.push({file,width,height,quality,variant,fit});
     }
     assert.deepEqual(errors,[],'Preview errors');await context.close();
   }
   await fs.writeFile(path.join(out,'results.json'),JSON.stringify(results,null,2));
-  console.log('Captured baseline and fixed R1 candidates + six R2 poses, 8 real roster frames; artistic acceptance pending.');
+  console.log('Captured baseline and five selected poses, 4 unobstructed real roster frames; artistic acceptance pending.');
 }finally{await browser.close();await srv.close();}

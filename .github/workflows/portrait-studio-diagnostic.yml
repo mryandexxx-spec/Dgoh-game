@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   capture:
-    name: Five authored heroes — baseline and three poses
+    name: Five authored heroes — selected portraits and clean roster evidence
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -47,7 +47,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: portrait-studio-r2-${{ github.run_id }}-${{ github.run_attempt }}
+          name: portrait-studio-r3-${{ github.run_id }}-${{ github.run_attempt }}
           path: dev/dist/portrait-studio/
           if-no-files-found: warn
           retention-days: 7
@@ -57,9 +57,18 @@ jobs:
           if test -f dist/portrait-studio/contact-sheet.jpg; then
             base64 -w 1000 dist/portrait-studio/contact-sheet.jpg | sed 's/^/PORTRAIT_SHEET:/'
           fi
-          for f in dist/portrait-studio/roster-*-a.jpg dist/portrait-studio/roster-*-b.jpg dist/portrait-studio/roster-*-c.jpg; do
+          for f in dist/portrait-studio/roster-*-baseline.jpg dist/portrait-studio/roster-*-b.jpg; do
             if test -f "$f"; then
               name=$(basename "$f" .jpg)
               base64 -w 1000 "$f" | sed "s/^/PORTRAIT_ROSTER_${name}:/"
             fi
           done
+          for f in dist/portrait-studio/*-b.webp; do
+            if test -f "$f"; then
+              name=$(basename "$f" -b.webp)
+              base64 -w 1000 "$f" | sed "s/^/PORTRAIT_WEBP_${name}:/"
+            fi
+          done
+          if test -f dist/portrait-studio/results.json; then
+            base64 -w 1000 dist/portrait-studio/results.json | sed 's/^/PORTRAIT_RESULTS:/'
+          fi
