@@ -75,7 +75,7 @@ try {
     });
     if(!point){console.error('FAIL no tappable landmark');fail++;}
     else {
-      const cdp=await page.createCDPSession(), dir=point.x>width/2?-1:1;
+      const cdp=await page.target().createCDPSession(), dir=point.x>width/2?-1:1;
       const touch=(type,x)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y:point.y,id:1}]});
       await touch('touchStart',point.x);
       for(let i=1;i<=8;i++){await touch('touchMove',point.x+dir*i*12);await new Promise(r=>setTimeout(r,22));}
@@ -111,12 +111,56 @@ try {
         return {profile:!!document.querySelector('#overlay2 .profsheet'),
           overlay2:(document.querySelector('#overlay2')?.innerHTML||'').slice(0,220),
           clickable:r?document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.outerHTML.slice(0,180):null,
-          view:document.querySelector('.lobby')?.dataset.lzone};
+          view:document.querySelector('.lobby')?.dataset.lrail};
       });
       console.error('FAIL B1 rules not found in profile '+JSON.stringify(debug));fail++;
     }
     if(errors.length){console.error('FAIL B1 JS errors '+JSON.stringify(errors));fail++;}
     await page.close();
+    // Force the supported no-WebGL fallback; the same rail must carry the
+    // actual clickable markers, not merely a scrolling backdrop.
+    const fallback=await browser.newPage(), fallbackErrors=[];
+    fallback.on('pageerror',e=>fallbackErrors.push(e.message));
+    await fallback.setViewport({width,height,deviceScaleFactor:1,isMobile:true,hasTouch:true,isLandscape:true});
+    await fallback.setRequestInterception(true);
+    fallback.on('request',r=>/^(data|blob):|^http:\/\/127\.0\.0\.1:/.test(r.url())?r.continue():r.abort());
+    await fallback.evaluateOnNewDocument((save,quality)=>{
+      localStorage.setItem('dune-goh-v1',save);
+      localStorage.setItem('dune-cine-off','true');
+      localStorage.setItem('dune-gfx',JSON.stringify({p:quality,auto:0}));
+      try{Object.defineProperty(navigator,'serviceWorker',{value:undefined});}catch(e){}
+      const original=HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext=function(type,...args){
+        return /^webgl/.test(type)?null:original.call(this,type,...args);
+      };
+    },SAVE,gfx);
+    await fallback.goto(srv.url(path.basename(html)),{waitUntil:'load'});
+    await fallback.waitForSelector('.lobby:not(.has3d) #lobbybg');
+    await fallback.evaluate(()=>closeInfo(true));
+    const capture=()=>fallback.evaluate(()=>{
+      const r=document.querySelector('.lobby-scroll2d'), b=document.querySelector('.spot[data-v="trials"] .slabel'), h=document.querySelector('.ltop').getBoundingClientRect();
+      const p=b.getBoundingClientRect();return {pan:+document.querySelector('.lobby').dataset.lrail,scroll:r.scrollLeft/Math.max(1,r.clientWidth),x:p.x+p.width/2,y:p.y+p.height/2,hud:[h.x,h.y,h.width],snap:getComputedStyle(r).scrollSnapType,hit:document.elementFromPoint(p.x+p.width/2,p.y+p.height/2)?.closest('.spot')?.dataset.v};
+    });
+    const move=async p=>{
+      await fallback.evaluate(v=>{const r=document.querySelector('.lobby-scroll2d');r.scrollLeft=v*r.clientWidth;},p);
+      await fallback.waitForFunction(v=>Math.abs(+document.querySelector('.lobby').dataset.lrail-v)<.01,{},p);
+      return capture();
+    };
+    const f0=await move(0),f1=await move(.25);
+    const good=Math.abs(f1.pan-.25)<.01&&Math.abs(f1.scroll-.25)<.01&&Math.abs((f0.x-f1.x)-width*.25)<2&&f1.snap==='none'&&JSON.stringify(f0.hud)===JSON.stringify(f1.hud)&&f1.hit==='trials';
+    console.log((good?'PASS':'FAIL')+' fallback pan '+width+' '+JSON.stringify({f0,f1}));if(!good)fail++;
+    await fallback.screenshot({path:path.join(shots,'lobby-'+width+'-'+gfx+'-fallback.png')});
+    if(f1.hit==='trials'){
+      await fallback.touchscreen.tap(f1.x,f1.y);
+      await fallback.waitForFunction(()=>!document.querySelector('.lobby'));
+      await fallback.evaluate(()=>{set_view('lobby');render();});
+      await fallback.waitForSelector('.lobby:not(.has3d)');
+      const back=await capture();
+      if(Math.abs(back.pan-.25)>.01||Math.abs(back.scroll-.25)>.01){console.error('FAIL fallback return '+JSON.stringify(back));fail++;}
+      else console.log('PASS fallback tap and return '+width);
+    }
+    if(fallbackErrors.length){console.error('FAIL fallback JS errors '+JSON.stringify(fallbackErrors));fail++;}
+    await fallback.close();
   }
 } finally {await browser.close();await srv.close();}
 if(fail)process.exit(1);
