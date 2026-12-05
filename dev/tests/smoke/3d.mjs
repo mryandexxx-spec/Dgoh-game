@@ -406,6 +406,7 @@ async function arenaMaterialEvidence() {
   // Historical common cycles: desktop 175.7 s, phone 138.8 s. Keep the
   // existing 16-minute jobs; reserve at most 10 minutes for this evidence.
   const started = Date.now(), limit = 10*60000;
+  let cleanupUnresolved=false;
   fs.mkdirSync(output,{recursive:true});
   const save = () => fs.writeFileSync(path.join(output,'smoke-arena-mat-'+(PHONE?'phone':'desktop')+'.json'),JSON.stringify(rows,null,2));
   const bounded = async (label,work,ms=60000) => {
@@ -436,6 +437,7 @@ async function arenaMaterialEvidence() {
       });
       p.on('pageerror',error=>pageErrors.push(error.message));
       p.on('console',message=>{
+        if(message.type()==='log'&&message.text().startsWith('MAT-03 cleanup ')){console.log(quality+' '+message.text());return;}
         if(message.type()!=='error')return;
         const url=message.location()?.url||'';
         if(mapRequest(url)&&['missing','jpeg','partial','hold','hold-panel'].includes(mode))return;
@@ -455,26 +457,60 @@ async function arenaMaterialEvidence() {
         }catch(error){step.status='failed';step.error=String(error?.message||error);throw error;}
         finally{step.elapsedMs=Date.now()-Date.parse(step.startedAt);save();}
       };
-      const exitBattle = async () => bounded('Arena disposal',()=>p.evaluate(async()=>{
-        // Restore even if launch failed between freeze and current assignment.
-        window.__mat03?.restoreEngine();
-        const a=BT?.arena;
-        if(!a)return null;
-        const engine=a.engine, bindings=a._arenaMaterialBindings||[];
-        const maps=[...a.scene.textures.filter(t=>String(t.name||'').includes('/arena-')),
-          ...bindings.flatMap(b=>[b.albedo,b.normal]).filter(Boolean)];
-        const owned=[...new Set(maps.map(t=>t.getInternalTexture()).filter(Boolean))];
-        const wasBound=bindings.some(b=>b.albedo&&b.material.diffuseTexture===b.albedo);
-        curHost()?.start();
-        leaveBattle();closeInfo(true);closeOverlay();view='lobby';render();
-        const settled=await Promise.race([a._arenaMaterialTask||Promise.resolve('not-scoped'),new Promise((_,reject)=>setTimeout(()=>reject(Error('Cancellation timeout')),5000))]);
-        const cache=engine.getLoadedTexturesCache();
-        const remaining=cache.filter(t=>owned.includes(t)||String(t.url||'').includes('/arena-')).length;
-        const result={settled,wasBound,disposed:!a.alive&&a.scene.isDisposed,owned:owned.length,remaining};
-        if(window.__mat03)window.__mat03.current=null;
-        if(!result.disposed||remaining)throw Error('Arena ownership '+JSON.stringify(result));
-        return result;
-      }),10000);
+      const exitBattle = () => {
+        const state=activeCase;
+        insist(state,'Cleanup outside an active case');
+        // The pending-cancel cases also call exit inside work(). Reuse the same
+        // terminal promise in finally, including rejection; never overlap exits.
+        if(state.cleanupPromise)return state.cleanupPromise;
+        const queued=Date.now(),remaining=limit-(queued-started);
+        const deadline=Math.max(1,Math.min(quality==='high'?60000:10000,remaining));
+        state.row.cleanupRequestedAt=new Date(queued).toISOString();state.row.cleanupLimitMs=deadline;save();
+        state.cleanupPromise=bounded('Arena disposal',()=>p.evaluate(async()=>{
+          const lab=window.__mat03,a=BT?.arena,t0=performance.now();
+          const receipt={key:a?.key||null,startedAt:new Date().toISOString(),status:'running',phases:[]};
+          if(lab)lab.cleanup=receipt;
+          const mark=name=>{
+            const atMs=performance.now()-t0,last=receipt.phases.at(-1);
+            if(last)last.elapsedMs=atMs-last.atMs;
+            receipt.phase=name;receipt.phases.push({name,atMs});
+            console.log('MAT-03 cleanup '+(receipt.key||'none')+' '+name+' '+Math.round(atMs)+'ms');
+          };
+          const finish=()=>{
+            receipt.elapsedMs=performance.now()-t0;
+            const last=receipt.phases.at(-1);if(last)last.elapsedMs=receipt.elapsedMs-last.atMs;
+          };
+          try {
+            mark('restore-engine');lab?.restoreEngine();
+            if(!a){receipt.status='no-arena';finish();return null;}
+            mark('capture-owned');
+            const engine=a.engine,bindings=a._arenaMaterialBindings||[];
+            const maps=[...a.scene.textures.filter(t=>String(t.name||'').includes('/arena-')),
+              ...bindings.flatMap(b=>[b.albedo,b.normal]).filter(Boolean)];
+            const owned=[...new Set(maps.map(t=>t.getInternalTexture()).filter(Boolean))];
+            receipt.owned=owned.length;
+            receipt.wasBound=bindings.some(b=>b.albedo&&b.material.diffuseTexture===b.albedo);
+            mark('prepare-lobby');closeInfo(true);view='lobby';
+            mark('resume-host');curHost()?.start();
+            // Real exit already disposes the arena, closes the overlay and
+            // renders the destination. Do not mount/resize the camp twice.
+            mark('leave-battle');leaveBattle();
+            mark('material-task');
+            receipt.settled=await Promise.race([a._arenaMaterialTask||Promise.resolve('not-scoped'),new Promise((_,reject)=>setTimeout(()=>reject(Error('Cancellation timeout')),5000))]);
+            mark('cache-ownership');
+            const cache=engine.getLoadedTexturesCache();
+            receipt.remaining=cache.filter(t=>owned.includes(t)||String(t.url||'').includes('/arena-')).length;
+            receipt.disposed=!a.alive&&a.scene.isDisposed;
+            if(!receipt.disposed||receipt.remaining)throw Error('Arena ownership '+JSON.stringify({disposed:receipt.disposed,owned:receipt.owned,remaining:receipt.remaining}));
+            if(lab)lab.current=null;
+            mark('verified');receipt.status='done';finish();return receipt;
+          }catch(error){receipt.status='failed';receipt.error=String(error?.message||error);finish();throw error;}
+        }),deadline).then(receipt=>{
+          if(receipt){receipt.nodeElapsedMs=Date.now()-queued;receipt.limitMs=deadline;}
+          return receipt;
+        });
+        return state.cleanupPromise;
+      };
       const launchArena = async (key,settle=true) => {
         await bounded('Launch '+key,()=>p.evaluate(key=>{
           closeInfo(true);closeOverlay();S.skipDlg=true;
@@ -642,7 +678,7 @@ async function arenaMaterialEvidence() {
       const one = async (key,kind,work) => {
         insist(Date.now()-started<limit,'MAT-03 evidence deadline; remaining cases are incomplete');
         const row={key,kind,quality,width,height,dpr:3,startedAt:new Date().toISOString()};
-        const errorStart=pageErrors.length;let fatal=null;activeCase={row,stopped:false};rows.push(row);save();
+        const errorStart=pageErrors.length;let fatal=null;activeCase={row,stopped:false,cleanupPromise:null};rows.push(row);save();
         try {
           const remaining=limit-(Date.now()-started);
           await bounded(quality+'/'+key+'/'+kind,()=>work(row),Math.min(quality==='high'?240000:120000,remaining));
@@ -652,7 +688,12 @@ async function arenaMaterialEvidence() {
         finally{
           activeCase.stopped=true;
           try{const disposed=await exitBattle();if(disposed)row.lifecycle=disposed;}
-          catch(error){row.disposeError=String(error?.message||error);failures.push('disposal '+quality+'/'+key+': '+row.disposeError);}
+          catch(error){
+            cleanupUnresolved=true;fatal=error;
+            row.disposeError=String(error?.message||error);failures.push('disposal '+quality+'/'+key+': '+row.disposeError);
+            row.cleanup=await bounded('Cleanup trace',()=>p.evaluate(()=>window.__mat03?.cleanup||null),Math.max(1,Math.min(2000,limit-(Date.now()-started))))
+              .catch(traceError=>({unavailable:String(traceError?.message||traceError)}));
+          }
           for(const request of held.splice(0))await request.abort().catch(()=>{});
           row.elapsedMs=Date.now()-Date.parse(row.startedAt);save();
           console.log((row.error||row.disposeError?'FAIL':'PASS')+' MAT-03 '+quality+'/'+key+'/'+kind+' '+row.elapsedMs+'ms');
@@ -901,10 +942,10 @@ async function arenaMaterialEvidence() {
         rows.push({quality,kind:'profile-failure',error:message});save();
       }finally{
         for(const request of held.splice(0))await request.abort().catch(()=>{});
-        await bounded('Profile context close',()=>ctx.close(),10000).catch(error=>{failures.push(quality+': '+error.message);});
+        await bounded('Profile context close',()=>ctx.close(),10000).catch(error=>{cleanupUnresolved=true;failures.push(quality+': '+error.message);});
         save();
       }
-      if(profileFailed&&Date.now()-started>=limit)break;
+      if(cleanupUnresolved||(profileFailed&&Date.now()-started>=limit))break;
     }
     const expected=PHONE?12:2, completed=rows.filter(r=>r.kind==='paired-12-frame'&&!r.error&&!r.disposeError).length;
     const firstFailure=failures.length?'; first failure: '+failures[0]:'';
