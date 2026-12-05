@@ -1,0 +1,126 @@
+name: MAT-03 all arena materials (research only)
+on:
+  push:
+    branches: [research/mat-03-material-batch]
+    paths:
+      - .github/workflows/mat-03-research.yml
+      - dev/tests/smoke/mat-03-*
+permissions:
+  contents: read
+concurrency:
+  group: mat-03-research
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/research/mat-03-material-batch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Confirm exact isolated research scope
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 'd69baed1ea48363c37e6f695c6465435b62a2a59'
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/mat-03-research.yml dev/tests/smoke/mat-03-acquire.py dev/tests/smoke/mat-03-arena-lab.mjs dev/tests/smoke/mat-03-catalog.json)"
+          node --check tests/smoke/mat-03-arena-lab.mjs
+          python3 -m py_compile tests/smoke/mat-03-acquire.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: dev/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: node tools/check-bundle.mjs dist/pwa/app.js
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+        with:
+          chrome-version: stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check Pillow==11.3.0
+      - name: Capture actual existing macro ground tiles
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist/mat-03
+          git rev-parse HEAD HEAD^ > dist/mat-03/commits.txt
+          node tests/smoke/mat-03-arena-lab.mjs --base-tiles
+      - name: Acquire and encode candidate maps once
+        run: |
+          set -euo pipefail
+          python tests/smoke/mat-03-acquire.py | tee dist/mat-03/acquire.log
+          node tools/encode-ktx2.mjs | tee dist/mat-03/encode.log
+          python tests/smoke/mat-03-acquire.py --stage
+      - name: Upload source proof and exact candidate tiles
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mat03-materials
+          path: dev/dist/mat-03/
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Upload prepared real PWA for all profiles
+        uses: actions/upload-artifact@v4
+        with:
+          name: mat03-prepared-pwa
+          path: dev/dist/pwa/
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
+  compare:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [med, low, high]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    defaults:
+      run:
+        working-directory: dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: dev/package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: mat03-prepared-pwa
+          path: dev/dist/pwa
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+        with:
+          chrome-version: stable
+      - name: Real arena baseline and candidate comparisons
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+          MAT03_PROFILE: ${{ matrix.profile }}
+        run: |
+          set -euo pipefail
+          test -f dist/pwa/index.html
+          test -f dist/pwa/mat-lab/manifest.json
+          mkdir -p dist/mat-03
+          "$CHROME_PATH" --version | tee dist/mat-03/browser.txt
+          node tests/smoke/mat-03-arena-lab.mjs | tee dist/mat-03/run.log
+      - name: Upload all completed and failed case evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mat03-evidence-${{ matrix.profile }}
+          path: dev/dist/mat-03/
+          retention-days: 7
+          if-no-files-found: warn
