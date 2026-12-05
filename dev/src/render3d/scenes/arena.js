@@ -34,16 +34,21 @@ const ARENA_SURFACES = Object.freeze({
 });
 // Each attempt has a deadline and is cancelled by the owning battle.
 // A pending optional texture never replaces the ready base surface.
-function arenaTextureAttempt(scene, url, compressed, role, repeat, signal) {
+function arenaTextureAttempt(scene, url, compressed, role, repeat, signal, attempts) {
   return new Promise(resolve => {
     if (!url || signal.aborted || scene.isDisposed) { resolve(null); return; }
-    const controller = new AbortController();
+    const controller = new AbortController(), started = performance.now();
     let texture = null, objectUrl = null, done = false;
     const releaseUrl = () => { if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; } };
-    const finish = ok => {
+    const finish = (ok, reason) => {
       if (done) return; done = true;
       clearTimeout(timer); signal.removeEventListener('abort', cancel); controller.abort();
-      if (!ok || signal.aborted || scene.isDisposed || !texture || !texture.isReady() || texture.getSize().width !== 512 || texture.getSize().height !== 512) {
+      const size = texture?.getSize(), ready = !!texture?.isReady();
+      const valid = ok && !signal.aborted && !scene.isDisposed && ready && !texture.loadingError &&
+        size?.width === 512 && size?.height === 512;
+      attempts.push({ role, format: compressed ? 'ktx2' : 'jpg', result: valid ? 'ready' : (ok ? 'invalid-loaded-texture' : reason),
+        ms: Math.round(performance.now() - started), ready, width: size?.width || 0, height: size?.height || 0 });
+      if (!valid) {
         if (texture && !scene.isDisposed) texture.dispose(); releaseUrl(); resolve(null); return;
       }
       texture.uScale = texture.vScale = repeat;
@@ -52,12 +57,15 @@ function arenaTextureAttempt(scene, url, compressed, role, repeat, signal) {
       texture.gammaSpace = role === 'alb';
       resolve(texture);
     };
-    const cancel = () => finish(false);
-    const timer = setTimeout(cancel, 12000);
+    const cancel = () => finish(false, 'cancelled');
+    // Match the existing authored KTX2 decoder's bounded 30s allowance.
+    // The base rock remains visible even while the single worker is busy.
+    const timer = setTimeout(() => finish(false, 'deadline'), compressed ? 30000 : 12000);
     signal.addEventListener('abort', cancel, { once: true });
     void (async () => {
       const options = { noMipmap: false, invertY: true, samplingMode: B3.Texture.TRILINEAR_SAMPLINGMODE,
-        onLoad: () => queueMicrotask(() => finish(true)), onError: () => queueMicrotask(cancel) };
+        onLoad: () => queueMicrotask(() => finish(true, 'onLoad')),
+        onError: (message, error) => queueMicrotask(() => finish(false, 'decode: ' + String(message || error || 'unknown').slice(0, 180))) };
       // Both formats use an explicit cancellable request. A cached image in the
       // browser's image decoder cannot masquerade as a successful failed fetch.
       const response = await fetch(url, { signal: controller.signal });
@@ -80,28 +88,32 @@ function arenaTextureAttempt(scene, url, compressed, role, repeat, signal) {
       texture.name = url;
       if (objectUrl) texture.onDisposeObservable.addOnce(releaseUrl);
       texture.isBlocking = false;
-      if (texture.isReady()) queueMicrotask(() => finish(true));
-    })().catch(cancel);
+      // The pinned Babylon Texture constructor calls onLoad for both a
+      // decoded texture and a ready cache hit. Do not settle on an early probe.
+    })().catch(error => finish(false, 'fetch/create: ' + String(error?.message || error).slice(0, 180)));
   });
 }
-async function arenaSurfaceMap(scene, spec, role, signal) {
+async function arenaSurfaceMap(scene, spec, role, signal, attempts) {
   const name = spec.stem + '-' + role;
   const compressed = assetUrl('ktx2/' + name + '.ktx2');
   if (compressed && !signal.aborted && ktx2Cfg()) {
-    const ready = await arenaTextureAttempt(scene, compressed, true, role, spec.repeat, signal);
+    const ready = await arenaTextureAttempt(scene, compressed, true, role, spec.repeat, signal, attempts);
     if (ready) return ready;
+  } else if (compressed && !signal.aborted) {
+    attempts.push({ role, format: 'ktx2', result: 'decoder-unavailable' });
   }
-  return arenaTextureAttempt(scene, assetUrl('tex/' + name + '.jpg'), false, role, spec.repeat, signal);
+  return arenaTextureAttempt(scene, assetUrl('tex/' + name + '.jpg'), false, role, spec.repeat, signal, attempts);
 }
 function applyArenaSurface(arena, material, id, quality) {
   const spec = ARENA_SURFACES[id];
   if (!spec || !arena.isArena || arena.raid || !(material instanceof B3.StandardMaterial)) return;
   const scene = arena.scene, controller = new AbortController(), signal = controller.signal;
   arena._arenaMaterialCancel = () => controller.abort();
+  const attempts = arena._arenaMaterialAttempts = [];
   arena._arenaMaterialTask = (async () => {
     const [albedo, normal] = await Promise.all([
-      arenaSurfaceMap(scene, spec, 'alb', signal),
-      spec.normalProfiles.includes(quality) ? arenaSurfaceMap(scene, spec, 'nrm', signal) : null,
+      arenaSurfaceMap(scene, spec, 'alb', signal, attempts),
+      spec.normalProfiles.includes(quality) ? arenaSurfaceMap(scene, spec, 'nrm', signal, attempts) : null,
     ]);
     if (signal.aborted || !arena.alive || scene.isDisposed || !albedo) {
       if (!scene.isDisposed) { albedo?.dispose(); normal?.dispose(); }

@@ -386,11 +386,14 @@ if(OUT&&(has('--hero-light-ab')||(lightRelease&&process.env.GITHUB_EVENT_NAME===
 // MAT-02: release-specific paired real battle frames in existing 3D jobs.
 // Manual --arena-material-ab is available for future catalog work.
 async function arenaMaterialEvidence() {
-  const rows = [], profiles = PHONE ? [['med',844,390],['low',667,375]] : [['high',960,600]];
+  const rows = [], failures = [], profiles = PHONE ? [['med',844,390],['low',667,375]] : [['high',960,600]];
+  const mean = a => a.reduce((n,x)=>n+x,0)/a.length;
   const median = a => a.slice().sort((x,y)=>x-y)[Math.floor(a.length/2)];
   const output = path.dirname(OUT);
   try {
     for (const [quality,width,height] of profiles) {
+      const row={quality,width,height,variants:[]};
+      rows.push(row);
       const ctx = await browser.createBrowserContext(), p = await ctx.newPage(), pageErrors=[];
       let mode='normal', requests=[], held=[];
       try {
@@ -440,7 +443,8 @@ async function arenaMaterialEvidence() {
           const state=await Promise.race([a._arenaMaterialTask||Promise.resolve('not-scoped'),new Promise((_,reject)=>setTimeout(()=>reject(Error('Optional material deadline')),55000))]);
           return {state,profile:gfx(a.small).level,albedo:m?.diffuseTexture?.name||null,normal:m?.bumpTexture?.name||null,
             normalLevel:m?.bumpTexture?.level||null,repeat:m?.diffuseTexture?.uScale||null,ready:!!m?.diffuseTexture?.isReady(),
-            ground:a.ground.material.diffuseTexture?.name,rocks:m?a.scene.meshes.filter(x=>x.material===m).length:0,lightmap:!!a.ground.material.lightmapTexture};
+            ground:a.ground.material.diffuseTexture?.name,rocks:m?a.scene.meshes.filter(x=>x.material===m).length:0,lightmap:!!a.ground.material.lightmapTexture,
+            attempts:a._arenaMaterialAttempts||[]};
         });
         const exitBattle=async()=>{
           const result=await p.evaluate(async()=>{
@@ -454,7 +458,7 @@ async function arenaMaterialEvidence() {
           return result;
         };
         await launchArena('canyon');
-        const loaded=await status();
+        const loaded=row.loaded=await status();
         if(loaded.state!=='textured'||loaded.profile!==quality||!loaded.ready||!loaded.albedo?.includes('.ktx2')||loaded.rocks!==12||loaded.repeat!==3||
             (quality==='low'?loaded.normal!==null:(!loaded.normal?.includes('.ktx2')||Math.abs(loaded.normalLevel-.40)>.001))||
             !loaded.ground||loaded.ground.includes('arena-rock-2-'))throw Error('Approved map binding '+JSON.stringify(loaded));
@@ -465,7 +469,7 @@ async function arenaMaterialEvidence() {
           await a.scene.whenReadyAsync();host.stop();
           const m=a._arenaRockMaterial;window.__mat02={a,host,m,alb:m.diffuseTexture,nrm:m.bumpTexture,ground:a.ground.material.diffuseTexture,lightmap:a.ground.material.lightmapTexture};
         });
-        const variants=[];
+        const variants=row.variants;
         for(const label of ['candidate','baseline','control-return']){
           const metrics=await p.evaluate(async label=>{
             const {a,m,alb,nrm,ground,lightmap}=window.__mat02,s=a.scene,gl=a.engine._gl;
@@ -473,15 +477,21 @@ async function arenaMaterialEvidence() {
             await Promise.race([s.whenReadyAsync(),new Promise((_,reject)=>setTimeout(()=>reject(Error('Shader readiness timeout')),30000))]);
             for(let i=0;i<4;i++){s.render();gl.finish();}
             const samples=[];
-            for(let i=0;i<7;i++){window.__arenaMatStats={draws:0,passes:0,pixels:0,seg:false};const t=performance.now();s.render();gl.finish();samples.push({...window.__arenaMatStats,ms:performance.now()-t});}
+            // All profiles refresh shadows every 2 frames. Measure six full
+            // periods, not an odd median whose value depends on phase.
+            for(let i=0;i<12;i++){window.__arenaMatStats={draws:0,passes:0,pixels:0,seg:false};const t=performance.now();s.render();gl.finish();samples.push({...window.__arenaMatStats,ms:performance.now()-t});}
             if(a.ground.material.diffuseTexture!==ground||a.ground.material.lightmapTexture!==lightmap)throw Error('Ground changed');
             const meshes=s.meshes.length,vertices=s.meshes.reduce((n,x)=>n+x.getTotalVertices(),0),indices=s.meshes.reduce((n,x)=>n+x.getTotalIndices(),0);
             const texturePixels=s.textures.reduce((n,t)=>n+t.getSize().width*t.getSize().height,0);
             const extraPixels=[alb,nrm].filter(Boolean).reduce((n,t)=>n+t.getSize().width*t.getSize().height,0);
             return {samples,meshes,vertices,indices,texturePixels,extraPixels,rt:s.customRenderTargets.length};
           },label);
-          const row={label,...metrics};for(const k of ['draws','passes','pixels','ms'])row[k]=median(metrics.samples.map(s=>s[k]));
-          variants.push(row);
+          const variant={label,...metrics,peak:{}};
+          for(const k of ['draws','passes','pixels']){
+            const samples=metrics.samples.map(s=>s[k]);variant[k]=mean(samples);variant.peak[k]=Math.max(...samples);
+          }
+          variant.ms=median(metrics.samples.map(s=>s.ms));
+          variants.push(variant);
           if(label!=='control-return'){
             const frame=await p.evaluate(()=>{
               const a=window.__mat02.a,gl=a.engine._gl;a.scene.render();gl.finish();
@@ -496,12 +506,15 @@ async function arenaMaterialEvidence() {
           }
         }
         const cand=variants[0],baseline=variants[1],control=variants[2];
-        for(const k of ['draws','passes','pixels'])if(!cand[k]||cand[k]>baseline[k]*1.10||control[k]>baseline[k]*1.10)throw Error('Arena resource budget '+quality+'/'+k);
+        for(const k of ['draws','passes','pixels']){
+          if(!cand[k]||!baseline[k]||cand[k]>baseline[k]*1.10||control[k]>baseline[k]*1.10||
+             cand.peak[k]>baseline.peak[k]*1.10||control.peak[k]>baseline.peak[k]*1.10)
+            throw Error('Arena resource budget '+quality+'/'+k+' '+JSON.stringify(variants.map(v=>({label:v.label,mean:v[k],peak:v.peak[k],samples:v.samples.map(s=>s[k])}))));
+        }
         for(const k of ['meshes','vertices','indices','rt'])if(cand[k]!==baseline[k]||control[k]!==baseline[k])throw Error('Arena geometry/targets changed '+k);
         if(cand.extraPixels>(cand.texturePixels-cand.extraPixels)*.10)throw Error('Arena texture pixel budget');
         await p.evaluate(()=>{window.__mat02.host.start();delete window.__mat02;});
-        const lifecycle=await exitBattle(), row={quality,width,height,loaded,variants,lifecycle};
-        rows.push(row);
+        row.lifecycle=await exitBattle();
         // One phone case covers genuine KTX2 failure, complete missing asset,
         // scope isolation, and departure while both map requests are pending.
         if(quality==='med'){
@@ -518,6 +531,13 @@ async function arenaMaterialEvidence() {
              !['alb','nrm'].every(role=>['ktx2','jpg'].every(ext=>row.jpegRequests.some(u=>u.includes('arena-rock-2-'+role+'.')&&u.endsWith('.'+ext)))))
             throw Error('JPEG fallback failed '+JSON.stringify({result:row.jpeg,requests:row.jpegRequests}));
           await exitBattle();
+          // Repeat the exact original regression AFTER the JPEG has decoded.
+          mode='missing';requestStart=requests.length;await launchArena('canyon');row.warmMissing=await status();
+          row.warmMissingRequests=requests.slice(requestStart);
+          if(row.warmMissing.state!=='fallback'||row.warmMissing.albedo||row.warmMissing.normal||
+             !['alb','nrm'].every(role=>['ktx2','jpg'].every(ext=>row.warmMissingRequests.some(u=>u.includes('arena-rock-2-'+role+'.')&&u.endsWith('.'+ext)))))
+            throw Error('Warm base fallback failed '+JSON.stringify({result:row.warmMissing,requests:row.warmMissingRequests}));
+          await exitBattle();
           mode='normal';const count=requests.length;await launchArena('giedi');row.scope=await status();
           if(row.scope.state!=='not-scoped'||requests.length!==count)throw Error('Material leaked into another arena');
           await exitBattle();
@@ -529,8 +549,12 @@ async function arenaMaterialEvidence() {
           for(const req of held.splice(0))await req.abort().catch(()=>{});
         }
         if(pageErrors.length)throw Error('Browser errors '+pageErrors.join('; '));
+      } catch(error) {
+        row.error=String(error?.message||error);
+        failures.push(quality+': '+row.error);
       } finally {for(const req of held)await req.abort().catch(()=>{});await ctx.close();}
     }
+    if(failures.length)throw Error(failures.join('; '));
   } finally {fs.writeFileSync(path.join(output,'smoke-arena-mat-'+(PHONE?'phone':'desktop')+'.json'),JSON.stringify(rows,null,2));}
 }
 const matRelease=JSON.parse(fs.readFileSync(path.resolve(HERE,'../../version.json'),'utf8')).v===189;
