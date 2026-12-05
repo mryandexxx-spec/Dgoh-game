@@ -5,6 +5,7 @@
 // снимка определяется числом кадров, а не скоростью машины. Снимки: лагерь, окно героя, арена (бой заморожен
 // до первого хода), портрет Baker. Печатает долю отличающихся пикселей (|Δ| > 8 в любом канале) и макс. Δ.
 import fs from 'node:fs';
+import assert from 'node:assert/strict';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -87,4 +88,119 @@ for (const k of Object.keys(a)) {
   if (r.diff) fs.writeFileSync(path.join(OUT, `${k}-diff${PHONE ? '-phone' : ''}.png`), Buffer.from(r.diff.split(',')[1], 'base64'));
   console.log(`${k}: ${r.size ? 'размеры ' + r.size : `отличается ${(r.frac * 100).toFixed(3)}% пикселей, макс Δ ${r.max}`}`);
 }
-await browser.close();
+// GFX-ENGINE-04A: real static-prop A/B on the two affected arenas.
+// Run only the existing same-profile phone arena A/B job, not general 3D CI.
+// Keep the original camp, hero, arena and Baker comparisons above intact.
+async function staticPropsShots(html, tag, quality) {
+  const page = await browser.newPage(), errors = [];
+  const srv = await serve(path.dirname(path.resolve(html)));
+  page.on('pageerror', e => errors.push(e.message));
+  try {
+    await page.setViewport({ width: quality === 'low' ? 667 : 844, height: quality === 'low' ? 375 : 390,
+      deviceScaleFactor: 3, isMobile: true, hasTouch: true, isLandscape: true });
+    await page.setRequestInterception(true);
+    page.on('request', r => /^(file|data|blob):|^http:\/\/127\.0\.0\.1:/.test(r.url()) ? r.continue() : r.abort());
+    await page.evaluateOnNewDocument((save, gfx) => {
+      let a = 12345;
+      Math.random = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+      const data = JSON.parse(save), now = new Date();
+      const y = now.getFullYear(), m = String(now.getMonth()+1).padStart(2,'0'), d = String(now.getDate()).padStart(2,'0');
+      data.login = {m:y+'-'+m,n:1,last:y+'-'+m+'-'+d};
+      localStorage.setItem('dune-goh-v1', JSON.stringify(data));
+      localStorage.setItem('dune-gfx', JSON.stringify({p:gfx,auto:0}));
+      localStorage.setItem('dune-cine-off','true');
+      window.__DGOH_PERF_NO_BAKE__ = true;
+      try { Object.defineProperty(navigator,'serviceWorker',{value:undefined}); } catch {}
+      window.__staticDraws = 0;
+      for (const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) if(C)
+        for (const key of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced']) {
+          const fn = C.prototype[key]; if(typeof fn === 'function') C.prototype[key] = function(...args) { window.__staticDraws++; return fn.apply(this,args); };
+        }
+    }, LATE, quality);
+    await page.goto(srv.url(path.basename(html)), {waitUntil:'load'});
+    await page.waitForFunction(()=>{try{const p=start.writerLifecycle();return p.armed&&!p.blocked&&p.writer.status==='owned';}catch{return false;}},{timeout:30000});
+    await page.evaluate(async()=>{await loadB3();});
+    await sleep(2500);
+    const results = {};
+    for (const arena of ['giedi','arrakeen']) {
+      await page.evaluate(arena=>{
+        closeInfo(true);closeOverlay();S.skipDlg=true;
+        launch({mode:'camp',dlg:false,scene:arena,i:0,title:'Static props A/B',desert:false,
+          squad:['leto','paul','jessica','duncan','gurney'],enemy:['baron','feyd','rabban','piter','trooper'].map(id=>enemyProg(id,85,false))});
+        clearTimeout(BT.timer);BT.auto=false;
+        const u=BT.B.units.find(x=>x.def.id==='paul');BT.waiting=u;BT.B.active=u;BT.B.actor=u.uid;ensureCur(BT.B,u);renderBattle();
+      },arena);
+      await page.waitForFunction(()=>BT?.arena?.scene?.getFrameId()>0&&Object.values(BT.arena.units).filter(o=>['paul','jessica'].includes(o.def.id)).every(o=>o.root._clipRest&&o.root.getChildMeshes().filter(m=>m.skeleton).every(m=>(m.material.diffuseTexture||m.material.albedoTexture)?.isReady())),{timeout:30000});
+      await page.evaluate(async()=>{await BT.arena.scene.whenReadyAsync();});
+      await sleep(1000);
+      const snap = await page.evaluate(arena=>{
+        if(document.querySelector('.ui03-calendar-overlay'))throw Error('Calendar obscures static props A/B');
+        const a=BT.arena, s=a.scene, host=curHost(), gl=s.getEngine()._gl;
+        if(!host?.running || BT.B.units.length!==10 || a.key!==arena)throw Error('Wrong static props scene');
+        host.stop();
+        // Measure the exact same real materials and vertex streams. Original
+        // boxes are non-parented bx behind z=-25; merged boxes have explicit provenance.
+        const props=s.meshes.filter(m=>m.metadata?.staticPropBatch || (m.name==='bx'&&!m.parent&&m.position.z < -25&&m.getTotalIndices()===36));
+        const grouped={}, casters=new Set(a.shadows?.getShadowMap()?.renderList||[]);
+        let sourceBoxes=0,batches=0;
+        for(const m of props){
+          if(m.parent||m.skeleton||m.isPickable||!m.receiveShadows||casters.has(m))throw Error('Invalid static prop ownership');
+          const mat=m.material, kind=mat.disableLighting?'window':'building';
+          const batch=m.metadata?.staticPropBatch;
+          if(batch&&(batch.kind!==(arena==='giedi'?'towers':'city')||batch.count<2||m.getTotalIndices()!==batch.count*36))throw Error('Invalid batch provenance');
+          sourceBoxes+=batch?.count||1;if(batch)batches++;
+          const g=grouped[kind] ||= {indices:0,vertices:0,material:JSON.stringify({class:mat.getClassName(),color:(mat.diffuseColor||mat.albedoColor)?.asArray(),emissive:mat.emissiveColor?.asArray(),alpha:mat.alpha,disableLighting:mat.disableLighting}),positions:[]};
+          g.indices+=m.getTotalIndices();g.vertices+=m.getTotalVertices();
+          const p=m.getVerticesData(B3.VertexBuffer.PositionKind), world=m.computeWorldMatrix(true);
+          for(let i=0;i<p.length;i+=3){const v=B3.Vector3.TransformCoordinates(new B3.Vector3(p[i],p[i+1],p[i+2]),world);g.positions.push([Math.fround(v.x),Math.fround(v.y),Math.fround(v.z)]);}
+        }
+        for(const g of Object.values(grouped))g.positions.sort((a,b)=>a[0]-b[0]||a[1]-b[1]||a[2]-b[2]);
+        for(let i=0;i<8;i++){s.render();gl.finish();}
+        const draws=[];
+        for(let i=0;i<12;i++){const before=window.__staticDraws;s.render();gl.finish();draws.push(window.__staticDraws-before);}
+        draws.sort((a,b)=>a-b);
+        return {sourceBoxes,batches,propMeshes:props.length,grouped,draws:draws[6],meshes:s.meshes.length,
+          textures:s.textures.length,materials:s.materials.length,renderTargets:s.customRenderTargets.length,shadowCasters:casters.size,renderer:s.getEngine().getGlInfo().renderer};
+      },arena);
+      await page.screenshot({path:path.join(OUT,'static-'+arena+'-'+tag+'-'+quality+'.jpg'),type:'jpeg',quality:88});
+      results[arena]=snap;
+      await page.evaluate(()=>{curHost().start();clearTimeout(BT.timer);leaveBattle();closeInfo(true);closeOverlay();});
+    }
+    assert.deepEqual(errors,[],'Static props browser errors');
+    return results;
+  } finally { await page.close(); await srv.close(); }
+}
+
+async function compareStaticProps() {
+  const quality=GFX[0];
+  const a=await staticPropsShots(A,'A',quality), b=await staticPropsShots(B,'B',quality), summary={};
+  for(const arena of ['giedi','arrakeen']){
+    const x=a[arena], y=b[arena];
+    assert.equal(x.sourceBoxes,y.sourceBoxes,'Lost source box: '+arena);
+    if(arena==='giedi')assert.equal(x.sourceBoxes,170,'Expected original Giedi towers/windows');
+    assert(x.sourceBoxes>=46,'Expected real city geometry');
+    for(const k of ['window','building']){
+      const u=x.grouped[k],v=y.grouped[k];
+      assert(u&&v,'Missing material group '+arena+' '+k);
+      assert.equal(v.indices,u.indices);assert.equal(v.vertices,u.vertices);assert.equal(v.material,u.material);
+      assert.equal(v.positions.length,u.positions.length);
+      for(let i=0;i<u.positions.length;i++)for(let j=0;j<3;j++)
+        assert(Math.abs(u.positions[i][j]-v.positions[i][j])<.0002,'World vertex changed '+arena+' '+k);
+    }
+    assert(y.batches>0,'Expected actual static batches: '+arena);
+    // Initial migration must materially reduce scene cost. Future A/B runs
+    // with an already batched baseline retain no-growth and geometry checks.
+    if(!x.batches){assert(y.propMeshes<x.propMeshes*.65,'Insufficient box batching '+arena);
+      if(arena==='giedi')assert(y.draws<=x.draws*.95,'Giedi draw reduction below 5%');}
+    assert(y.draws<=x.draws*1.02,'Draw growth '+arena);
+    for(const k of ['textures','materials','renderTargets','shadowCasters'])assert(y[k]<=x[k],'Resource growth '+arena+' '+k);
+    const compact=q=>({...q,grouped:Object.fromEntries(Object.entries(q.grouped).map(([k,v])=>[k,{indices:v.indices,vertices:v.vertices,material:v.material}]))});
+    summary[arena]={before:compact(x),after:compact(y),drawDeltaPercent:100*(y.draws/x.draws-1)};
+  }
+  fs.writeFileSync(path.join(OUT,'static-props-'+quality+'.json'),JSON.stringify(summary,null,2));
+  console.log('STATIC_PROPS_RESULT '+JSON.stringify(summary));
+}
+
+try {
+  if(PHONE&&!ONLY_HERO&&GFX[0]===GFX[1]&&['med','low'].includes(GFX[0]))await compareStaticProps();
+} finally { await browser.close(); }
