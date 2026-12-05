@@ -1,0 +1,60 @@
+name: GFX-ENGINE-07 adaptive R1 (research only)
+on:
+  push:
+    branches: [research/gfx-engine-07-adaptive-r1]
+    paths:
+      - .github/workflows/gfx-engine-07-adaptive-r1.yml
+      - dev/tests/smoke/perf-gfx-engine-07.mjs
+permissions:
+  contents: read
+concurrency:
+  group: gfx-engine-07-adaptive-r1
+  cancel-in-progress: false
+jobs:
+  motion:
+    if: github.ref == 'refs/heads/research/gfx-engine-07-adaptive-r1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Confirm exact isolated research diff and syntax
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '08281e20ac7fa781635cb9e9a37b279f63a7bc4c'
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/gfx-engine-07-adaptive-r1.yml dev/tests/smoke/perf-gfx-engine-07.mjs)"
+          node --check tests/smoke/perf-gfx-engine-07.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: dev/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: node tools/check-bundle.mjs dist/pwa/app.js
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+        with:
+          chrome-version: stable
+      - name: Actual MED LOW resolution and pacing
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist/gfx-engine-07-adaptive-r1
+          git rev-parse HEAD HEAD^ | tee dist/gfx-engine-07-adaptive-r1/commits.txt
+          "$CHROME_PATH" --version | tee dist/gfx-engine-07-adaptive-r1/browser.txt
+          node tests/smoke/perf-gfx-engine-07.mjs dist/pwa/index.html dist/gfx-engine-07-adaptive-r1 | tee dist/gfx-engine-07-adaptive-r1/run.log
+      - name: Upload real resolution frames and pacing data
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gfx-engine-07-adaptive-r1
+          path: dev/dist/gfx-engine-07-adaptive-r1/
+          retention-days: 7
+          if-no-files-found: error
