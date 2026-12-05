@@ -334,10 +334,10 @@ function poseModelClip(o, now, t, sp, stage) {
   // Reset source bind transforms at transitions: some clips omit channels.
   // Otherwise a previous action can leave an arm / pelvis in the wrong pose.
   const rest = o.root._clipRest;
-  if (rest && ['leto', 'jessica', 'paul'].includes(o.def?.id) && o.root._lastClip && (o.root._lastClip !== clipName || idleSlot !== null && o.root._lastIdleSlot !== idleSlot)) {
+  if (globalThis.__gfxEngine06Lab !== 'target' && rest && ['leto', 'jessica', 'paul'].includes(o.def?.id) && o.root._lastClip && (o.root._lastClip !== clipName || idleSlot !== null && o.root._lastIdleSlot !== idleSlot)) {
     o.root._clipBlend = { start: now, from: Object.values(rest).map(({node}) => ({
       node, p: node.position.clone(), s: node.scaling.clone(), q: node.rotationQuaternion?.clone() || B3.Quaternion.Identity()
-    })), duration: o.def?.id === 'paul' && idleSlot !== null ? 280 : 100 };
+    })), duration: o.def?.id === 'paul' && idleSlot !== null ? 280 : globalThis.__gfxEngine06Lab === 'phase' && ['Approach', 'Attack', 'special', 'ult', 'Return'].includes(name) ? Math.max(33, 100 / Math.max(1, sp)) : 100 };
   }
   o.root._lastIdleSlot = idleSlot;
   if (rest && o.root._lastClip !== clipName) {
@@ -389,7 +389,8 @@ function poseModelClip(o, now, t, sp, stage) {
   }
   const blend = o.root._clipBlend;
   if (blend) {
-    const k = Math.max(0, Math.min(1, (now - blend.start) / (blend.duration || 100)));
+    const raw = Math.max(0, Math.min(1, (now - blend.start) / (blend.duration || 100)));
+    const k = globalThis.__gfxEngine06Lab === 'phase' ? raw * raw * (3 - 2 * raw) : raw;
     for (const {node, p, q, s} of blend.from) {
       B3.Vector3.LerpToRef(p, node.position, k, node.position);
       B3.Vector3.LerpToRef(s, node.scaling, k, node.scaling);
