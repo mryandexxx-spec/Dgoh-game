@@ -38,11 +38,14 @@ function arenaTextureAttempt(scene, url, compressed, role, repeat, signal) {
   return new Promise(resolve => {
     if (!url || signal.aborted || scene.isDisposed) { resolve(null); return; }
     const controller = new AbortController();
-    let texture = null, done = false;
+    let texture = null, objectUrl = null, done = false;
+    const releaseUrl = () => { if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; } };
     const finish = ok => {
       if (done) return; done = true;
       clearTimeout(timer); signal.removeEventListener('abort', cancel); controller.abort();
-      if (!ok || signal.aborted || scene.isDisposed) { if (texture && !scene.isDisposed) texture.dispose(); resolve(null); return; }
+      if (!ok || signal.aborted || scene.isDisposed || !texture || !texture.isReady() || texture.getSize().width !== 512 || texture.getSize().height !== 512) {
+        if (texture && !scene.isDisposed) texture.dispose(); releaseUrl(); resolve(null); return;
+      }
       texture.uScale = texture.vScale = repeat;
       texture.wrapU = texture.wrapV = B3.Texture.WRAP_ADDRESSMODE;
       texture.anisotropicFilteringLevel = 4;
@@ -55,18 +58,27 @@ function arenaTextureAttempt(scene, url, compressed, role, repeat, signal) {
     void (async () => {
       const options = { noMipmap: false, invertY: true, samplingMode: B3.Texture.TRILINEAR_SAMPLINGMODE,
         onLoad: () => queueMicrotask(() => finish(true)), onError: () => queueMicrotask(cancel) };
+      // Both formats use an explicit cancellable request. A cached image in the
+      // browser's image decoder cannot masquerade as a successful failed fetch.
+      const response = await fetch(url, { signal: controller.signal });
+      if (!response.ok) throw Error('Arena map HTTP ' + response.status);
       if (compressed) {
-        const response = await fetch(url, { signal: controller.signal });
-        if (!response.ok) throw Error('Arena KTX2 HTTP ' + response.status);
         if (url.endsWith('.txt')) {
           const raw = atob((await response.text()).trim()), bytes = new Uint8Array(raw.length);
           for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
           options.buffer = bytes;
         } else options.buffer = new Uint8Array(await response.arrayBuffer());
         options.forcedExtension = '.ktx2';
+      } else {
+        const bytes = await response.arrayBuffer();
+        if (done || signal.aborted || scene.isDisposed) { cancel(); return; }
+        objectUrl = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+        options.forcedExtension = '.jpg';
       }
-      if (done || signal.aborted || scene.isDisposed) { cancel(); return; }
-      texture = new B3.Texture(url, scene, options);
+      if (done || signal.aborted || scene.isDisposed) { releaseUrl(); cancel(); return; }
+      texture = new B3.Texture(objectUrl || url, scene, options);
+      texture.name = url;
+      if (objectUrl) texture.onDisposeObservable.addOnce(releaseUrl);
       texture.isBlocking = false;
       if (texture.isReady()) queueMicrotask(() => finish(true));
     })().catch(cancel);

@@ -444,9 +444,11 @@ async function arenaMaterialEvidence() {
         });
         const exitBattle=async()=>{
           const result=await p.evaluate(async()=>{
-            const a=BT.arena,engine=a.engine;leaveBattle();closeInfo(true);closeOverlay();view='lobby';render();
+            const a=BT.arena,engine=a.engine;
+            const owned=a.scene.textures.filter(t=>String(t.name||'').includes('arena-rock-2-')).map(t=>t.getInternalTexture()).filter(Boolean);
+            leaveBattle();closeInfo(true);closeOverlay();view='lobby';render();
             const settled=await Promise.race([a._arenaMaterialTask||Promise.resolve('not-scoped'),new Promise((_,reject)=>setTimeout(()=>reject(Error('Cancellation timeout')),5000))]);
-            return {settled,disposed:!a.alive&&a.scene.isDisposed,remaining:engine.getLoadedTexturesCache().filter(t=>String(t.url||'').includes('arena-rock-2-')).length};
+            return {settled,disposed:!a.alive&&a.scene.isDisposed,remaining:engine.getLoadedTexturesCache().filter(t=>owned.includes(t)||String(t.url||'').includes('arena-rock-2-')).length};
           });
           if(!result.disposed||result.remaining!==0)throw Error('Arena texture ownership '+JSON.stringify(result));
           return result;
@@ -503,11 +505,18 @@ async function arenaMaterialEvidence() {
         // One phone case covers genuine KTX2 failure, complete missing asset,
         // scope isolation, and departure while both map requests are pending.
         if(quality==='med'){
-          mode='jpeg';await launchArena('canyon');row.jpeg=await status();
-          if(row.jpeg.state!=='textured'||!row.jpeg.albedo?.includes('.jpg')||!row.jpeg.normal?.includes('.jpg'))throw Error('JPEG fallback failed');
+          // Cold JPEG path first; verify all four failed requests really occurred.
+          mode='missing';let requestStart=requests.length;await launchArena('canyon');row.missing=await status();
+          row.missingRequests=requests.slice(requestStart);
+          if(row.missing.state!=='fallback'||row.missing.albedo||row.missing.normal||
+             !['alb','nrm'].every(role=>['ktx2','jpg'].every(ext=>row.missingRequests.some(u=>u.includes('arena-rock-2-'+role+'.')&&u.endsWith('.'+ext)))))
+            throw Error('Base fallback failed '+JSON.stringify({result:row.missing,requests:row.missingRequests}));
           await exitBattle();
-          mode='missing';await launchArena('canyon');row.missing=await status();
-          if(row.missing.state!=='fallback'||row.missing.albedo||row.missing.normal)throw Error('Base fallback failed');
+          mode='jpeg';requestStart=requests.length;await launchArena('canyon');row.jpeg=await status();
+          row.jpegRequests=requests.slice(requestStart);
+          if(row.jpeg.state!=='textured'||!row.jpeg.albedo?.includes('.jpg')||!row.jpeg.normal?.includes('.jpg')||
+             !['alb','nrm'].every(role=>['ktx2','jpg'].every(ext=>row.jpegRequests.some(u=>u.includes('arena-rock-2-'+role+'.')&&u.endsWith('.'+ext)))))
+            throw Error('JPEG fallback failed '+JSON.stringify({result:row.jpeg,requests:row.jpegRequests}));
           await exitBattle();
           mode='normal';const count=requests.length;await launchArena('giedi');row.scope=await status();
           if(row.scope.state!=='not-scoped'||requests.length!==count)throw Error('Material leaked into another arena');
