@@ -12,6 +12,8 @@ const baseTiles=process.argv.includes('--base-tiles'),quality=process.env.MAT03_
 assert.ok(['med','low','high'].includes(quality));fs.mkdirSync(out,{recursive:true});
 const browser=await puppeteer.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
 const srv=await serve(path.dirname(html));const all=[];
+const only=process.env.MAT03_CASES?.split(',').filter(Boolean)||Object.keys(catalog.cases);
+assert.ok(only.length&&new Set(only).size===only.length&&only.every(k=>Object.hasOwn(catalog.cases,k)),'Invalid case selection');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const width=quality==='med'?844:quality==='low'?667:960,height=quality==='med'?390:quality==='low'?375:600;
 async function setup(p,errors){
@@ -53,6 +55,21 @@ async function capture(p,stem){
  fs.writeFileSync(path.join(out,stem+'-canvas.jpg'),Buffer.from(frame,'base64'));
  await p.screenshot({path:path.join(out,stem+'.jpg'),type:'jpeg',quality:90});
 }
+// Cache identity is observed, not retained through an extra strong GPU reference.
+async function cacheProof(p){
+ return p.evaluate(()=>{
+  const L=window.__matLab,{scene,engine}=L;
+  L.ids ||= new WeakMap(); L.serial ||= 0;
+  const id=t=>{if(!t)return null;if(!L.ids.has(t))L.ids.set(t,++L.serial);return L.ids.get(t);};
+  const owners=new Map();
+  for(const s of engine.scenes)for(const t of s.textures){
+   const it=t.getInternalTexture?.();if(!it)continue;
+   const k=id(it);if(!owners.has(k))owners.set(k,[]);
+   owners.get(k).push({scene:s.uniqueId,name:t.name,texture:t.uniqueId,ready:t.isReady()});
+  }
+  return engine.getLoadedTexturesCache().map(t=>({id:id(t),url:t.url||'',source:t.source,width:t.width,height:t.height,ready:t.isReady,refs:t._references??null,owners:owners.get(id(t))||[]})).sort((a,b)=>a.id-b.id);
+ });
+}
 async function metric(p){
  return p.evaluate(async()=>{
   const L=window.__matLab,{scene,gl,engine}=L;
@@ -88,7 +105,8 @@ try{
   }finally{await c.close();}
  }else{
   const failures=[];
-  for(const [key,variants] of Object.entries(catalog.cases)){
+  for(const key of only){
+   const variants=catalog.cases[key];
    const row={key,quality,width,height,variants:[],errors:[]};all.push(row);
    const context=await browser.createBrowserContext(),p=await context.newPage(),errors=[];
    try{
@@ -126,7 +144,22 @@ try{
      return targets.map(t=>({slot:t.slot,count:t.meshes.length,lightmap:!!t.old.lightmap,color:t.old.color.toHexString(),originalRepeat:t.old.diffuse?.uScale||null}));
     },{key,quality,variants});
     const stem=quality+'-'+key;
-    row.baseline=await metric(p);await capture(p,stem+'-baseline');
+    // First qualify a no-change control. Drain pending renderer allocations
+    // and record all identities across complete shadow refresh periods.
+    // A genuinely unstable baseline remains HOLD; no count tolerance.
+    row.prewarm=[];
+    let prior=null, stable=false;
+    for(let i=0;i<4;i++){
+     const m=await metric(p), cache=await cacheProof(p);
+     row.prewarm.push({metric:m,cache});
+     const signature=JSON.stringify(cache.map(x=>[x.id,x.ready,x.width,x.height]));
+     if(prior===signature){stable=true;break;}
+     prior=signature;
+    }
+    if(!stable)throw Error('Unstable untouched baseline cache');
+    await capture(p,stem+'-baseline');
+    row.baseline=await metric(p);row.baselineCache=await cacheProof(p);
+    if(JSON.stringify(row.baselineCache.map(x=>[x.id,x.ready,x.width,x.height]))!==prior)throw Error('Baseline capture changed cache identities');
     for(const [label,specs] of Object.entries(variants)){
      const result={label,specs,attempts:[],hold:[]};row.variants.push(result);
      try{
@@ -150,7 +183,7 @@ try{
        }
        return attempts;
       },{specs,quality});
-      result.metric=await metric(p);await capture(p,stem+'-'+label);
+      result.metric=await metric(p);result.candidateCache=await cacheProof(p);await capture(p,stem+'-'+label);
       const b=row.baseline,t=result.metric;
       for(const k of ['draws','peakDraws','passes','peakPasses','pixels','peakPixels','texturePixels'])if(t[k]>b[k]*1.10)result.hold.push(k);
       for(const k of ['meshes','vertices','indices','renderTargets'])if(t[k]!==b[k])result.hold.push(k);
@@ -158,7 +191,10 @@ try{
      }catch(e){result.error=String(e?.message||e);result.hold.push('candidate-error');}
      finally{
       await restore(p);
-      result.control=await metric(p);
+      result.control=await metric(p);result.controlCache=await cacheProof(p);
+      const old=new Map(row.baselineCache.map(x=>[x.id,x])),now=new Map(result.controlCache.map(x=>[x.id,x]));
+      result.cacheDelta={lost:[...old.values()].filter(x=>!now.has(x.id)),added:[...now.values()].filter(x=>!old.has(x.id))};
+      if(result.cacheDelta.lost.length||result.cacheDelta.added.length)result.hold.push('restore-cache-identities');
       for(const k of ['textures','cachedTextures','texturePixels','meshes','vertices','indices','renderTargets'])if(result.control[k]!==row.baseline[k])result.hold.push('restore-'+k);
       for(const k of ['draws','peakDraws','passes','peakPasses','pixels','peakPixels'])if(result.control[k]>row.baseline[k]*1.10)result.hold.push('control-'+k);
      }
@@ -176,7 +212,7 @@ try{
    finally{await context.close();fs.writeFileSync(path.join(out,'results.json'),JSON.stringify(all,null,2));console.log('MAT03_RESULT '+JSON.stringify(row));}
    if(row.errors.length)failures.push(key+': '+row.errors.join('; '));
   }
-  assert.equal(all.length,14);
+  assert.equal(all.length,only.length);
   if(failures.length)throw Error(failures.join('\n'));
  }
 }finally{await browser.close();await srv.close();}
