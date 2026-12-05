@@ -41,7 +41,7 @@ function loadKtx2() {
   const tr = ['decoder.js', 'msc_basis_transcoder.js', 'msc_basis_transcoder.wasm'].map(n => assetUrl('ktx2/' + n));
   if (tr.some(u => !u) || typeof WebAssembly !== 'object' || typeof Worker !== 'function') return Promise.resolve();
   return Promise.all(tr.map(u => fetch(u).then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error(u + ': HTTP ' + r.status)))))
-    .then(([, , w]) => { if (!WebAssembly.validate(new Uint8Array(w))) throw new Error('msc_basis_transcoder.wasm не прошёл проверку'); }).then(() => Promise.allSettled(Object.keys(ASSET).filter(n => /^ktx2\/.*\.ktx2$/.test(n)).map(n => {
+    .then(([, , w]) => { if (!WebAssembly.validate(new Uint8Array(w))) throw new Error('msc_basis_transcoder.wasm не прошёл проверку'); }).then(() => Promise.allSettled(Object.keys(ASSET).filter(n => /^ktx2\/.*\.ktx2$/.test(n) && !n.startsWith('ktx2/arena-')).map(n => {
     const jpg = assetUrl(n.replace(/^ktx2\/(.*)\.ktx2$/, 'tex/$1.jpg'));
     return jpg ? assetBytes(n).then(b => { KTX2[jpg] = b; }) : null;
   }))).then(rs => { const bad = rs.filter(r => r.status === 'rejected'); if (bad.length) console.warn('KTX2: не загружено ' + bad.length + ', будут JPEG', bad[0].reason); },

@@ -409,4 +409,4 @@ function poseModelClip(o, now, t, sp, stage) {
   if (o.anim && o.anim.clipPose) o.anim.clipPose(o, now, t, sp, name, u, stage);
 }
 
-export { MODEL_CACHE, b64bytes, modelData, MODEL_MAT, makeModel3, tex3, poseModelClip };
+export { MODEL_CACHE, b64bytes, modelData, MODEL_MAT, makeModel3, tex3, poseModelClip, ktx2Cfg };
