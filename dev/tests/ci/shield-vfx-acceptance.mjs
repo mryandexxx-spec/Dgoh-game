@@ -1,62 +1,37 @@
-// A tiny headless contract for the visual-only shield VFX. No Babylon renderer required.
+// Visual-only shield film state and lifecycle. No Babylon renderer required.
 import assert from 'node:assert/strict';
-import { shieldQuality, shieldOpacity, syncShieldBubble, acceptShieldRipple } from '../../src/render3d/vfx/shield-rules.js';
+import { shieldAmount, createShieldState, recordShieldState, sampleShieldState, clearShieldState } from '../../src/render3d/vfx/shield-rules.js';
 
-assert.deepEqual(shieldQuality({ ssao: true, shadowQ: 'medium' }), { fresnel: true, rings: 2 });
-assert.deepEqual(shieldQuality({ ssao: false, shadowQ: 'medium' }), { fresnel: false, rings: 2 });
-assert.deepEqual(shieldQuality({ ssao: false, shadowQ: 'low' }), { fresnel: false, rings: 1 });
-for (const x of [0, -1, NaN, Infinity]) assert.equal(shieldOpacity(x, 5, 1, 1), 0);
-for (const time of [0, 2.6, 10, Infinity]) {
-  const a = shieldOpacity(.7, time, 1, 0), b = shieldOpacity(.7, time, 1, 1);
-  assert.ok(a > 0 && a < .2 && b > a && b < .5);
-}
-assert.equal(shieldOpacity(.7, 2, 1, 0), shieldOpacity(.7, 2, 1, 0), 'visual pulse is deterministic');
-const unit = { root: { isDisposed: () => false }, dead: false, boss: false, shield: 100, shieldK: 1, cooldown: 0 };
-const transitions = [];
-const bubble = unit.bubble = {
-  material: { alpha: 0, opacityFresnelParameters: { power: 2.2 } },
-  setEnabled: on => transitions.push(on),
-  isDisposed: () => false
-};
-// Fresnel must never leave a visible mesh for a zero-alpha shield.
-// It is not sufficient to set material.alpha=0.
-unit.shieldK = 0;
-assert.equal(syncShieldBubble(unit, 1.2), false);
-assert.deepEqual(transitions, [false], 'initial zero shield disables Fresnel mesh');
-assert.equal(bubble.material.alpha, 0);
-unit.shieldK = .7;
-assert.equal(syncShieldBubble(unit, 1.2), true);
-assert.ok(bubble.material.alpha > 0);
-assert.deepEqual(transitions, [false, true], 'shield reapplied makes bubble visible again');
-syncShieldBubble(unit, 1.3);
-assert.equal(transitions.length, 2, 'frame updates do not re-toggle mesh');
-unit.dead = true;
-assert.equal(syncShieldBubble(unit, 1.4, 1), false);
-assert.equal(bubble.material.alpha, 0);
-assert.deepEqual(transitions, [false, true, false], 'death disables Fresnel even during hit flash');
-unit.dead = false;
-unit.shieldK = 0;
-assert.equal(syncShieldBubble(unit, 1.5, 1), false, 'no ghost shield after death');
-unit.shieldK = 1;
-assert.equal(syncShieldBubble(unit, 1.6), true, 'revive with shield re-enables');
-unit.root.isDisposed = () => true;
-assert.equal(syncShieldBubble(unit, 1.7), false, 'wave switch/disposal hides shield');
-assert.equal(bubble.material.alpha, 0);
-assert.deepEqual(transitions, [false, true, false, true, false]);
-unit.root.isDisposed = () => false;
-unit.shieldK = 1;
-assert.equal(syncShieldBubble(unit, 1.8), true);
-assert.equal(acceptShieldRipple(unit, 1000), true);
-assert.equal(acceptShieldRipple(unit, 1100), false, 'rapid hits are visually rate-limited');
-assert.equal(acceptShieldRipple(unit, 1200), true);
-assert.equal(unit.shield, 100, 'visual code must not mutate shield values');
-assert.equal(unit.cooldown, 0, 'visual code must not change cooldowns');
-unit.shieldK = 0;
-assert.equal(acceptShieldRipple(unit, 1300), false, 'no ripple after shield break');
-unit.shieldK = 1;
-unit.dead = true;
-assert.equal(acceptShieldRipple(unit, 1500), false);
-unit.dead = false;
-unit.root.isDisposed = () => true;
-assert.equal(acceptShieldRipple(unit, 1600), false);
-console.log('PASS shield VFX: Fresnel mesh lifecycle, death, depletion, revive, ripple dedupe and gameplay isolation');
+const unit={alive:true,shield:100,maxShield:100,cooldown:3,hp:500};
+assert.equal(shieldAmount(unit),1);
+for(const value of [0,-1,NaN,Infinity]) assert.equal(shieldAmount({...unit,shield:value}),0);
+assert.equal(shieldAmount({...unit,shield:200}),1);
+assert.equal(shieldAmount({...unit,alive:false}),0);
+assert.equal(shieldAmount({...unit,maxShield:0}),0);
+const s=createShieldState(1,true), other=createShieldState(.8,true);
+const arrays=[s.params,s.point,s.art,s.film];
+const step=(now,reduced=false)=>sampleShieldState(s,now,1,2,3,1.9,.2,reduced);
+const observe=(ratio,alive,now,contactAt=now,contact=false,reduced=false)=>recordShieldState(s,ratio,alive,now,contactAt,contact,1,0,reduced);
+const close=(a,b)=>assert(Math.abs(a-b)<1e-10);
+assert(step(1000));close(s.params[0],.85);assert.equal(s.art[1],0,'initial field steady');
+observe(.8,true,1000,1200,true);step(1199);assert.equal(s.params[1],0,'no early hit pulse');
+step(1200);close(s.params[1],.86);close(s.params[2],.12);assert.equal(other.hitAt,-Infinity,'actor state independent');
+observe(.7,true,1201,1300,true);assert.equal(s.hitAt,1200,'bounded rapid-hit rate');
+step(1425);assert(s.params[1]>0&&s.params[1]<.86&&s.params[2]>.12);
+step(1650);assert.equal(s.params[1],0);
+observe(.15,true,1800);step(1800);assert(s.params[0]>.3&&s.params[0]<.85,'weak field still readable');
+observe(0,true,1810,1950,true);step(1949);assert.equal(s.params[0],0);assert.equal(s.art[1],0);
+assert(step(1950));assert.equal(s.params[3],1);assert(s.art[1]>0,'bounded break pulse');
+observe(1,true,1960);step(1960);assert.equal(s.breakAt,-Infinity);assert.equal(s.hitAt,-Infinity);assert.equal(s.params[3],0);assert(s.art[1]>0,'new acquisition cancels old break');
+step(2300);close(s.params[0],.85);assert.equal(s.art[1],0);
+observe(0,true,2310);assert.equal(step(2310),false,'dispel clears without fake break');
+observe(1,true,2400);observe(.6,true,2450,3000,true);
+observe(0,false,2500);assert.equal(step(3000),false,'death cancels pending hit');
+observe(1,true,3100);step(3100);assert.equal(s.hitAt,-Infinity);assert.equal(s.params[1],0);
+observe(.8,true,3500,3500,true);step(3500,true);assert.equal(s.params[1],0);assert.equal(s.art[1],0);assert(s.params[0]>0,'reduced motion retains static field');
+step(3501);assert.equal(s.params[1],0,'reduced-motion cancellation is terminal');
+observe(0,true,3600,3600,true);step(3600);assert(s.art[1]>0);assert.equal(step(3920),false,'break expires');
+clearShieldState(s);assert.equal(step(4000),false);assert.equal(s.ratio,0);
+for(let i=0;i<arrays.length;i++)assert.equal([s.params,s.point,s.art,s.film][i],arrays[i],'uniform arrays reused');
+assert.deepEqual(unit,{alive:true,shield:100,maxShield:100,cooldown:3,hp:500});
+console.log('PASS shield film: live state, delayed contact, acquire/break, cancellation, reduced motion, isolation and bounded uniforms');
