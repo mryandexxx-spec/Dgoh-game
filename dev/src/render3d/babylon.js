@@ -21,6 +21,9 @@ import { SpotLight } from '@babylonjs/core/Lights/spotLight.js';
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator.js';
 import { GlowLayer } from '@babylonjs/core/Layers/glowLayer.js';
 import '@babylonjs/core/Layers/effectLayerSceneComponent.js';
+// Research branch only: compare material-local and geometric shield contours.
+import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase.js';
+import '@babylonjs/core/Rendering/outlineRenderer.js';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
 import { FresnelParameters } from '@babylonjs/core/Materials/fresnelParameters.js';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial.js';
@@ -63,7 +66,7 @@ const MeshBuilder = { CreateBox, CreateCylinder, CreateDisc, CreateGround, Creat
 
 const B3 = {
   Engine, EngineStore, Constants, Scene, Vector3, Quaternion, Matrix, Color3, Color4, Axis, Curve3, Viewport, Skeleton, Bone,
-  UniversalCamera, DirectionalLight, HemisphericLight, PointLight, SpotLight, ShadowGenerator, GlowLayer, StandardMaterial, PBRMaterial, FresnelParameters,
+  UniversalCamera, DirectionalLight, HemisphericLight, PointLight, SpotLight, ShadowGenerator, GlowLayer, StandardMaterial, PBRMaterial, FresnelParameters, MaterialPluginBase,
   Effect, ImageProcessingConfiguration, Texture, DynamicTexture, RenderTargetTexture, CubeTexture, KhronosTextureContainer2, Mesh, TransformNode, VertexData,
   VertexBuffer, ParticleSystem, DefaultRenderingPipeline, SSAO2RenderingPipeline, DepthOfFieldEffectBlurLevel, ReflectionProbe, MeshBuilder, Ray,
 };
