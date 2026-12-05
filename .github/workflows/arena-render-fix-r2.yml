@@ -1,0 +1,60 @@
+name: ARENA-RENDER-FIX R2 grade isolation (research only)
+on:
+  push:
+    branches: [research/arena-render-fix-r2]
+    paths:
+      - .github/workflows/arena-render-fix-r2.yml
+      - dev/tests/smoke/arena-render-fix-r2.mjs
+permissions:
+  contents: read
+concurrency:
+  group: arena-render-fix-r2
+  cancel-in-progress: false
+jobs:
+  lighting:
+    if: github.ref == 'refs/heads/research/arena-render-fix-r2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Confirm unchanged game and diagnostic syntax
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 'e30a41d518f635b6f2b8381cbff9c72779fff5bc'
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/arena-render-fix-r2.yml dev/tests/smoke/arena-render-fix-r2.mjs)"
+          node --check tests/smoke/arena-render-fix-r2.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: dev/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: node tools/check-bundle.mjs dist/pwa/app.js
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+        with:
+          chrome-version: stable
+      - name: Isolated render pipeline probes
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist/arena-render-fix-r2
+          git rev-parse HEAD HEAD^ | tee dist/arena-render-fix-r2/commits.txt
+          "$CHROME_PATH" --version | tee dist/arena-render-fix-r2/browser.txt
+          node tests/smoke/arena-render-fix-r2.mjs dist/pwa/index.html dist/arena-render-fix-r2 | tee dist/arena-render-fix-r2/run.log
+      - name: Upload evidence for art review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arena-render-fix-r2
+          path: dev/dist/arena-render-fix-r2/
+          retention-days: 7
+          if-no-files-found: error
