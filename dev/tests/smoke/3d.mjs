@@ -383,6 +383,153 @@ if(OUT&&(has('--hero-light-ab')||(lightRelease&&process.env.GITHUB_EVENT_NAME===
   await page.close();
   try{await heroLightEvidence();}catch(e){errors.push('ROSTER-LIGHT-01 A/B: '+String(e.message));}
 }
+// MAT-02: release-specific paired real battle frames in existing 3D jobs.
+// Manual --arena-material-ab is available for future catalog work.
+async function arenaMaterialEvidence() {
+  const rows = [], profiles = PHONE ? [['med',844,390],['low',667,375]] : [['high',960,600]];
+  const median = a => a.slice().sort((x,y)=>x-y)[Math.floor(a.length/2)];
+  const output = path.dirname(OUT);
+  try {
+    for (const [quality,width,height] of profiles) {
+      const ctx = await browser.createBrowserContext(), p = await ctx.newPage(), pageErrors=[];
+      let mode='normal', requests=[], held=[];
+      try {
+        await p.setViewport({width,height,deviceScaleFactor:3,isMobile:PHONE,hasTouch:PHONE,isLandscape:true});
+        await p.emulateTimezone('Europe/Moscow'); await p.setCacheEnabled(false);
+        await p.setRequestInterception(true);
+        p.on('request',r=>{
+          const u=r.url(), rock=u.includes('/arena-rock-2-');
+          if(rock){requests.push(u);if(mode==='delay'){held.push(r);return;}
+            if(mode==='missing'||(mode==='jpeg'&&u.includes('.ktx2')))return r.abort().catch(()=>{});
+          }
+          return (/^(file|data|blob):|^http:\/\/127\.0\.0\.1:/.test(u)?r.continue():r.abort()).catch(()=>{});
+        });
+        p.on('pageerror',e=>pageErrors.push(e.message));
+        await p.evaluateOnNewDocument((save,quality)=>{
+          const s=JSON.parse(save),now=new Date(),y=now.getFullYear(),m=String(now.getMonth()+1).padStart(2,'0'),d=String(now.getDate()).padStart(2,'0');
+          s.login={m:y+'-'+m,n:1,last:y+'-'+m+'-'+d};
+          localStorage.setItem('dune-goh-v1',JSON.stringify(s));localStorage.setItem('dune-gfx',JSON.stringify({p:quality,auto:0}));localStorage.setItem('dune-cine-off','true');
+          try{Object.defineProperty(navigator,'serviceWorker',{value:undefined});}catch{}
+          let seed=12345;Math.random=()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return(seed>>>0)/4294967296;};
+          window.__arenaMatStats={draws:0,passes:0,pixels:0,seg:false};
+          for(const C of [window.WebGLRenderingContext,window.WebGL2RenderingContext])if(C){
+            const pr=C.prototype,vp=pr.viewport,bf=pr.bindFramebuffer;
+            pr.viewport=function(x,y,w,h){this.__matArea=w*h;window.__arenaMatStats.seg=false;return vp.call(this,x,y,w,h);};
+            pr.bindFramebuffer=function(t,f){if(t!==0x8CA8)window.__arenaMatStats.seg=false;return bf.call(this,t,f);};
+            for(const n of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced']){
+              const f=pr[n];if(!f)continue;
+              pr[n]=function(...args){const s=window.__arenaMatStats;s.draws++;if(!s.seg){s.seg=true;s.passes++;s.pixels+=this.__matArea||0;}return f.apply(this,args);};
+            }
+          }
+        },LATE,quality);
+        await p.goto(SRV.url(path.basename(html)),{waitUntil:'load',timeout:60000});
+        await p.waitForFunction(()=>{try{const s=start.writerLifecycle();return s.armed&&!s.blocked&&s.writer.status==='owned';}catch{return false;}},{timeout:30000});
+        if(!await p.evaluate(async()=>await loadB3()))throw Error('WebGL unavailable');
+        await sleep(500);
+        if(requests.length)throw Error('Arena maps entered 3D bootstrap');
+        const launchArena=async key=>{
+          await p.evaluate(key=>{
+            closeInfo(true);closeOverlay();S.skipDlg=true;
+            launch({mode:'camp',dlg:false,scene:key,i:0,title:'Material integration',desert:false,squad:['leto','paul','jessica','duncan','gurney'],enemy:['baron','feyd','rabban','piter','trooper'].map(id=>enemyProg(id,85,false))});
+            clearTimeout(BT.timer);BT.auto=false;const u=BT.B.units.find(x=>x.def.id==='paul');BT.waiting=u;BT.B.active=u;BT.B.actor=u.uid;ensureCur(BT.B,u);renderBattle();
+          },key);
+          await p.waitForFunction(key=>BT?.arena?.key===key&&BT.arena.scene.getFrameId()>0&&Object.keys(BT.arena.units).length===10,{timeout:45000},key);
+        };
+        const status=()=>p.evaluate(async()=>{
+          const a=BT.arena,m=a._arenaRockMaterial;
+          const state=await Promise.race([a._arenaMaterialTask||Promise.resolve('not-scoped'),new Promise((_,reject)=>setTimeout(()=>reject(Error('Optional material deadline')),55000))]);
+          return {state,profile:gfx(a.small).level,albedo:m?.diffuseTexture?.name||null,normal:m?.bumpTexture?.name||null,
+            normalLevel:m?.bumpTexture?.level||null,repeat:m?.diffuseTexture?.uScale||null,ready:!!m?.diffuseTexture?.isReady(),
+            ground:a.ground.material.diffuseTexture?.name,rocks:m?a.scene.meshes.filter(x=>x.material===m).length:0,lightmap:!!a.ground.material.lightmapTexture};
+        });
+        const exitBattle=async()=>{
+          const result=await p.evaluate(async()=>{
+            const a=BT.arena,engine=a.engine;leaveBattle();closeInfo(true);closeOverlay();view='lobby';render();
+            const settled=await Promise.race([a._arenaMaterialTask||Promise.resolve('not-scoped'),new Promise((_,reject)=>setTimeout(()=>reject(Error('Cancellation timeout')),5000))]);
+            return {settled,disposed:!a.alive&&a.scene.isDisposed,remaining:engine.getLoadedTexturesCache().filter(t=>String(t.url||'').includes('arena-rock-2-')).length};
+          });
+          if(!result.disposed||result.remaining!==0)throw Error('Arena texture ownership '+JSON.stringify(result));
+          return result;
+        };
+        await launchArena('canyon');
+        const loaded=await status();
+        if(loaded.state!=='textured'||loaded.profile!==quality||!loaded.ready||!loaded.albedo?.includes('.ktx2')||loaded.rocks!==12||loaded.repeat!==3||
+            (quality==='low'?loaded.normal!==null:(!loaded.normal?.includes('.ktx2')||Math.abs(loaded.normalLevel-.40)>.001))||
+            !loaded.ground||loaded.ground.includes('arena-rock-2-'))throw Error('Approved map binding '+JSON.stringify(loaded));
+        if(quality!=='high'&&!loaded.lightmap)throw Error('Canyon baked lightmap lost');
+        await p.waitForFunction(()=>Object.values(BT.arena.units).filter(o=>['paul','jessica'].includes(o.def.id)).every(o=>o.root._clipRest&&o.root.getChildMeshes().filter(m=>m.skeleton).every(m=>(m.material.diffuseTexture||m.material.albedoTexture)?.isReady())),{timeout:45000});
+        await p.evaluate(async()=>{
+          const a=BT.arena,host=curHost();if(!host?.running||document.querySelector('.ui03-calendar-overlay'))throw Error('Obscured arena');
+          await a.scene.whenReadyAsync();host.stop();
+          const m=a._arenaRockMaterial;window.__mat02={a,host,m,alb:m.diffuseTexture,nrm:m.bumpTexture,ground:a.ground.material.diffuseTexture,lightmap:a.ground.material.lightmapTexture};
+        });
+        const variants=[];
+        for(const label of ['candidate','baseline','control-return']){
+          const metrics=await p.evaluate(async label=>{
+            const {a,m,alb,nrm,ground,lightmap}=window.__mat02,s=a.scene,gl=a.engine._gl;
+            m.diffuseTexture=label==='baseline'?null:alb;m.bumpTexture=label==='baseline'?null:nrm;
+            await Promise.race([s.whenReadyAsync(),new Promise((_,reject)=>setTimeout(()=>reject(Error('Shader readiness timeout')),30000))]);
+            for(let i=0;i<4;i++){s.render();gl.finish();}
+            const samples=[];
+            for(let i=0;i<7;i++){window.__arenaMatStats={draws:0,passes:0,pixels:0,seg:false};const t=performance.now();s.render();gl.finish();samples.push({...window.__arenaMatStats,ms:performance.now()-t});}
+            if(a.ground.material.diffuseTexture!==ground||a.ground.material.lightmapTexture!==lightmap)throw Error('Ground changed');
+            const meshes=s.meshes.length,vertices=s.meshes.reduce((n,x)=>n+x.getTotalVertices(),0),indices=s.meshes.reduce((n,x)=>n+x.getTotalIndices(),0);
+            const texturePixels=s.textures.reduce((n,t)=>n+t.getSize().width*t.getSize().height,0);
+            const extraPixels=[alb,nrm].filter(Boolean).reduce((n,t)=>n+t.getSize().width*t.getSize().height,0);
+            return {samples,meshes,vertices,indices,texturePixels,extraPixels,rt:s.customRenderTargets.length};
+          },label);
+          const row={label,...metrics};for(const k of ['draws','passes','pixels','ms'])row[k]=median(metrics.samples.map(s=>s[k]));
+          variants.push(row);
+          if(label!=='control-return'){
+            const frame=await p.evaluate(()=>{
+              const a=window.__mat02.a,gl=a.engine._gl;a.scene.render();gl.finish();
+              const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,p=new Uint8Array(w*h*4);
+              gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,p);
+              const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d'),im=g.createImageData(w,h);
+              for(let y=0;y<h;y++)im.data.set(p.subarray((h-y-1)*w*4,(h-y)*w*4),y*w*4);g.putImageData(im,0,0);
+              return c.toDataURL('image/png').split(',')[1];
+            });
+            fs.writeFileSync(path.join(output,'smoke-arena-mat-'+quality+'-'+label+'-canvas.png'),Buffer.from(frame,'base64'));
+            await p.screenshot({path:path.join(output,'smoke-arena-mat-'+quality+'-'+label+'.png')});
+          }
+        }
+        const cand=variants[0],baseline=variants[1],control=variants[2];
+        for(const k of ['draws','passes','pixels'])if(!cand[k]||cand[k]>baseline[k]*1.10||control[k]>baseline[k]*1.10)throw Error('Arena resource budget '+quality+'/'+k);
+        for(const k of ['meshes','vertices','indices','rt'])if(cand[k]!==baseline[k]||control[k]!==baseline[k])throw Error('Arena geometry/targets changed '+k);
+        if(cand.extraPixels>(cand.texturePixels-cand.extraPixels)*.10)throw Error('Arena texture pixel budget');
+        await p.evaluate(()=>{window.__mat02.host.start();delete window.__mat02;});
+        const lifecycle=await exitBattle(), row={quality,width,height,loaded,variants,lifecycle};
+        rows.push(row);
+        // One phone case covers genuine KTX2 failure, complete missing asset,
+        // scope isolation, and departure while both map requests are pending.
+        if(quality==='med'){
+          mode='jpeg';await launchArena('canyon');row.jpeg=await status();
+          if(row.jpeg.state!=='textured'||!row.jpeg.albedo?.includes('.jpg')||!row.jpeg.normal?.includes('.jpg'))throw Error('JPEG fallback failed');
+          await exitBattle();
+          mode='missing';await launchArena('canyon');row.missing=await status();
+          if(row.missing.state!=='fallback'||row.missing.albedo||row.missing.normal)throw Error('Base fallback failed');
+          await exitBattle();
+          mode='normal';const count=requests.length;await launchArena('giedi');row.scope=await status();
+          if(row.scope.state!=='not-scoped'||requests.length!==count)throw Error('Material leaked into another arena');
+          await exitBattle();
+          mode='delay';await launchArena('canyon');
+          for(let i=0;i<100&&!held.length;i++)await sleep(20);
+          if(!held.length)throw Error('No pending map request to cancel');
+          row.cancel=await exitBattle();
+          if(row.cancel.settled!=='cancelled')throw Error('Departure did not cancel pending material');
+          for(const req of held.splice(0))await req.abort().catch(()=>{});
+        }
+        if(pageErrors.length)throw Error('Browser errors '+pageErrors.join('; '));
+      } finally {for(const req of held)await req.abort().catch(()=>{});await ctx.close();}
+    }
+  } finally {fs.writeFileSync(path.join(output,'smoke-arena-mat-'+(PHONE?'phone':'desktop')+'.json'),JSON.stringify(rows,null,2));}
+}
+const matRelease=JSON.parse(fs.readFileSync(path.resolve(HERE,'../../version.json'),'utf8')).v===189;
+if(OUT&&(has('--arena-material-ab')||(matRelease&&process.env.GITHUB_EVENT_NAME==='pull_request'&&has('--resource-strict')))){
+  if(!page.isClosed())await page.close();
+  try{await arenaMaterialEvidence();}catch(e){errors.push('MAT-02 A/B: '+String(e.message));}
+}
+
 await browser.close();
 
 const last = cycles[cycles.length - 1], first = cycles[0];
