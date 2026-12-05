@@ -94,6 +94,8 @@ class Arena3D extends GameScene {
       m.emissiveTexture = m.diffuseTexture; m.emissiveColor.set(.28, .28, .28);
       m._baseEm.copyFrom(m.emissiveColor);
     }
+    // Research branch only: attach lab material plugins before first bind.
+    if (!u.def.boss) globalThis.__shieldSilhouetteLabInstall?.(o, this);
     o.slot = u.def.boss ? [7.4, -7, true] : (() => { const s = SLOT3[u.idx] || SLOT3[0]; return [u.side === 'A' ? s[0] : -s[0], s[1], false, u.idx]; })();
     const [x, y, z] = this.slotPos(o.slot);
     o.base = V3(x, y, z); o.root.position.copyFrom(o.base);
