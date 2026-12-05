@@ -59,7 +59,9 @@ function readBattleFps() {
 }
 function setBattleFps(value) {
   if (value !== 30 && value !== 60) return;
-  try { localStorage.setItem(BATTLE_FPS_KEY, String(value)); } catch (e) {}
+  if (readBattleFps() === value) return;
+  try { localStorage.setItem(BATTLE_FPS_KEY, String(value)); } catch (e) { return; }
+  const o = readGfx(); writeGfx({ ...o, bad: 0, good: 0 });
 }
 let STORE = null; // прочитанное значение; пишется только через setGfx
 function readGfx() {
@@ -107,10 +109,12 @@ function gfxMemFallback(small = isSmall()) {
 // Возвращает 'down' | 'up' | null; новый профиль действует со следующей сцены.
 const PERF_MIN_SEC = 15;
 function gfxReport(r, small = isSmall()) {
-  const o = readGfx(); if (o.p !== 'auto' || !r || r.sec < PERF_MIN_SEC || r.capped) return null;
+  const o = readGfx(); if (o.p !== 'auto' || !r || ![r.sec, r.late, r.p95].every(Number.isFinite) || r.sec < PERF_MIN_SEC || r.capped || r.uncertain) return null;
   const bad = r.late > .15 || r.p95 > 1.6, good = r.late < .03 && r.p95 <= 1.2;
-  const n = { ...o, bad: bad ? o.bad + 1 : 0, good: good ? o.good + 1 : 0 }; let dir = null;
-  if (n.bad >= 2 && o.auto < autoMax(small)) { n.auto = o.auto + 1; n.bad = n.good = 0; dir = 'down'; }
+  const n = { ...o, bad: bad ? Math.min(9, o.bad + 1) : 0, good: good ? Math.min(99, o.good + 1) : 0 }; let dir = null;
+  // low30 is only a meaningful extra step when the profile owns the FPS limit.
+  const max = autoMax(small) - (readBattleFps() === null ? 0 : 1);
+  if (n.bad >= 2 && o.auto < max) { n.auto = o.auto + 1; n.bad = n.good = 0; dir = 'down'; }
   else if (n.good >= 6 && o.auto > 0 && !o.noUp) { n.auto = o.auto - 1; n.bad = n.good = 0; dir = 'up'; }
   writeGfx(n); return dir;
 }
