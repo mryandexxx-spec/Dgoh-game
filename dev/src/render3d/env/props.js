@@ -5,6 +5,51 @@ import { V3, basic3, col3, mat3, mk } from '../materials.js';
 import { CTX } from '../ctx.js';
 import { B3 } from '../base.js';
 import { sRng } from '../../core/rng.js';
+import { gfx } from '../quality.js';
+
+// GFX-ENGINE-04A: batch only explicit opaque, non-casting city/tower boxes.
+// Keep spatial bounds local, share the exact original material, and never
+// dispose material/texture or touch dynamic actors, shadows, or other modes.
+function batchArenaBoxes(A, kind, boxes) {
+  if (!A.isArena || A.raid || !gfx(A.small).bake) return;
+  const byMaterial = new Map(), casters = new Set(A.shadows?.getShadowMap()?.renderList || []);
+  for (const m of boxes) {
+    if (!m || m.isDisposed() || m.parent || m.skeleton || !m.material || m.material.alpha !== 1 ||
+        m.isPickable || !m.receiveShadows || casters.has(m) || !m.isEnabled() || m.getTotalIndices() !== 36) continue;
+    const cell = Math.floor(m.position.x / 32) + ':' + Math.floor(m.position.z / 32);
+    let cells = byMaterial.get(m.material);
+    if (!cells) byMaterial.set(m.material, cells = new Map());
+    let group = cells.get(cell);
+    if (!group) cells.set(cell, group = []);
+    group.push(m);
+  }
+  let serial = 0;
+  for (const [material, cells] of byMaterial) for (const group of cells.values()) {
+    if (group.length < 2) continue;
+    const vertices = group.reduce((n, m) => n + m.getTotalVertices(), 0);
+    const indices = group.reduce((n, m) => n + m.getTotalIndices(), 0);
+    let merged;
+    try {
+      // Non-destructive until the replacement is qualified. Babylon bakes
+      // the source world transforms into vertex data; all inputs are boxes.
+      merged = B3.Mesh.MergeMeshes(group, false, true);
+      if (!merged) continue;
+      if (merged.material !== material || merged.getTotalVertices() !== vertices || merged.getTotalIndices() !== indices) {
+        merged.dispose(false, false);
+        continue;
+      }
+    } catch (e) {
+      if (merged && !merged.isDisposed()) merged.dispose(false, false);
+      console.warn('Static arena batch fallback', kind, e);
+      continue;
+    }
+    merged.name = 'static-batch-' + kind + '-' + serial++;
+    merged.isPickable = false;
+    merged.receiveShadows = true;
+    merged.metadata = { staticPropBatch: { kind, count: group.length } };
+    for (const m of group) m.dispose(false, false);
+  }
+}
 
 const PROPS3 = {
   farrocks(A, E) { const m = mat3(E.sand2, { flatShading: true }); const r = sRng(11); for (let i = 0; i < 9; i++) { const a = Math.PI * (1.08 + r() * .84), d = 95 + r() * 40, rk = mk(bRock(i, 1), m, Math.cos(a) * d, -2, Math.sin(a) * d, false); rk.scaling.set(10 + r() * 16, 5 + r() * 9, 8 + r() * 12); } },
@@ -16,10 +61,10 @@ const PROPS3 = {
     const op = mk(bDisc(3.2, 24, .5), basic3('#e8b878', { fog: false }), 0, -.5, -52, false);
     for (const [x, y, z] of [[-12, 4, -10], [12, 4.5, -12], [-7, 3, 6], [8, 3, 5]]) { const L = new B3.PointLight('pl', V3(x, y, z), CTX.scene); L.diffuse = col3('#ffa860'); L.intensity = 1.4; L.range = 26; mk(bSph(.22, 10), basic3('#ffd08a'), x, y, z, false); }
   },
-  city(A) { const m = mat3('#3a2016', { roughness: 1 }), w = basic3('#ffb060'), r = sRng(17); for (let i = 0; i < 46; i++) { const x = -60 + r() * 120, z = -38 - r() * 26, hh = 2 + r() * 9, b = mk(bBox(2 + r() * 4, hh, 2 + r() * 4), m, x, hh / 2 + heightAt('dunes', x, z) - 1, z, false); if (r() < .6) mk(bBox(.3, .3, .05), w, x + (r() - .5), b.position.y + (r() - .5) * hh * .6, z + 2.1, false); } },
+  city(A) { const m = mat3('#3a2016', { roughness: 1 }), w = basic3('#ffb060'), r = sRng(17), boxes = []; for (let i = 0; i < 46; i++) { const x = -60 + r() * 120, z = -38 - r() * 26, hh = 2 + r() * 9, b = mk(bBox(2 + r() * 4, hh, 2 + r() * 4), m, x, hh / 2 + heightAt('dunes', x, z) - 1, z, false); boxes.push(b); if (r() < .6) boxes.push(mk(bBox(.3, .3, .05), w, x + (r() - .5), b.position.y + (r() - .5) * hh * .6, z + 2.1, false)); } batchArenaBoxes(A, 'city', boxes); },
   sea(A) { const sea = mk(MB().CreateGround('sea', { width: 600, height: 600 }, CTX.scene), mat3('#2a4c58', { roughness: .2, metalness: .5 }), 0, -4.5, 0, false); A.sea = sea; },
   castle(A) { const rk = mk(bRock(9, 2), mat3('#3a443e', { flatShading: true }), -34, -4, -52, false); rk.scaling.set(14, 9, 12); const m = mat3('#4a4e4c'); for (const [x, z, w, h, d] of [[-34, -52, 9, 7, 6], [-38, -50, 2.6, 13, 2.6], [-29, -54, 2.6, 15, 2.6]]) mk(bBox(w, h, d), m, x, 4 + h / 2, z, false); mk(bBox(.6, .8, .1), basic3('#ffc070'), -33, 9, -48.9, false); },
-  towers(A) { const m = mat3('#1a1212', { roughness: .6, metalness: .4 }), w = basic3('#ff4a28'), r = sRng(23); for (let i = 0; i < 34; i++) { const x = -70 + r() * 140, z = -30 - r() * 50, hh = 10 + r() * 34; mk(bBox(3 + r() * 5, hh, 3 + r() * 5), m, x, hh / 2 - 1, z, false); for (let k = 0; k < 4; k++) mk(bBox(.5, .25, .1), w, x + (r() - .5) * 2, r() * hh, z + 2.6, false); } },
+  towers(A) { const m = mat3('#1a1212', { roughness: .6, metalness: .4 }), w = basic3('#ff4a28'), r = sRng(23), boxes = []; for (let i = 0; i < 34; i++) { const x = -70 + r() * 140, z = -30 - r() * 50, hh = 10 + r() * 34; boxes.push(mk(bBox(3 + r() * 5, hh, 3 + r() * 5), m, x, hh / 2 - 1, z, false)); for (let k = 0; k < 4; k++) boxes.push(mk(bBox(.5, .25, .1), w, x + (r() - .5) * 2, r() * hh, z + 2.6, false)); } batchArenaBoxes(A, 'towers', boxes); },
   palace(A) {
     const st = mat3('#8a6a3a', { roughness: .7 }), gold = mat3('#d4aa50', { metalness: .6, roughness: .35 }), red = mat3('#8a2a24', { side: 'double' });
     for (let i = -3; i <= 3; i++) { if (Math.abs(i) < 1) continue; const x = i * 4.6; mk(bCyl(.55, .65, 10, 14), st, x, 5, -10); mk(bBox(1.6, .5, 1.6), gold, x, 10.2, -10); }
