@@ -19,8 +19,8 @@ import { B3, SLOT3, cvSize } from '../base.js';
 import { FX } from '../../data/fx.js';
 import { GameScene } from '../game-scene.js';
 import { WorldHudLayout } from '../world-hud.js';
-import { syncShieldBubble } from '../vfx/shield-rules.js';
-import { configureShieldBubble, shieldImpactFX } from '../vfx/shield-impact.js';
+import { shieldAmount } from '../vfx/shield-rules.js';
+import { attachShieldField, observeShieldField, updateShieldField, detachShieldField } from '../vfx/shield-impact.js';
 
 // ---------- arena ----------
 // GameScene: create = конструктор (канвас ставится в хост заранее — раскладка рейда меряет его), wake в конце конструктора;
@@ -52,13 +52,13 @@ class Arena3D extends GameScene {
   }
   update() { this.loop(); }
   onDetach() { this.dispose(); }
-  onDispose() { if (this._hro) this._hro.disconnect(); this._hro = null; if (this.worldHud) this.worldHud.dispose(); this.worldHud = null; }
+  onDispose() { for (const o of Object.values(this.units)) detachShieldField(o); if (this._hro) this._hro.disconnect(); this._hro = null; if (this.worldHud) this.worldHud.dispose(); this.worldHud = null; }
   contextLost() { if (!this.alive) return; this.lost = true; if (this.onLost) setTimeout(() => this.onLost && this.onLost(), 0); }
   setupFX() {
     const S = this.scene, Q = gfx(this.small);
     // emissive bloom for windows, eyes, rings, worm glow
     if (Q.glow) { this.glow = new B3.GlowLayer('glow', S, { mainTextureRatio: Q.glowRatio, blurKernelSize: Q.glowKernel }); this.glow.intensity = .55;
-    this.glow.addExcludedMesh(this.sky); if (this.ground) this.glow.addExcludedMesh(this.ground); for (const o of Object.values(this.units)) if (o.bubble) this.glow.addExcludedMesh(o.bubble); for (const mesh of S.meshes) if (mesh.metadata?.duncanNoGlow) this.glow.addExcludedMesh(mesh); if (Q.glowSel) glowOnly(this.glow); }   // небо и земля исключены выше, как в HIGH
+    this.glow.addExcludedMesh(this.sky); if (this.ground) this.glow.addExcludedMesh(this.ground); for (const mesh of S.meshes) if (mesh.metadata?.duncanNoGlow) this.glow.addExcludedMesh(mesh); if (Q.glowSel) glowOnly(this.glow); }   // небо и земля исключены выше, как в HIGH
     const tx = glowTex({ scene: S });
     const sp = this.sparks = new B3.ParticleSystem('sparks', 600, S); sp.particleTexture = tx; sp.emitter = V3(0, -50, 0); sp.minEmitBox = V3(-.15, -.2, -.15); sp.maxEmitBox = V3(.15, .2, .15);
     sp.direction1 = V3(-2.5, 1, -2.5); sp.direction2 = V3(2.5, 4, 2.5); sp.gravity = V3(0, -9, 0); sp.minLifeTime = .2; sp.maxLifeTime = .45; sp.minSize = .04; sp.maxSize = .1; sp.minEmitPower = 1; sp.maxEmitPower = 2.2;
@@ -102,7 +102,8 @@ class Arena3D extends GameScene {
     o.legend = !!u.def.legendary && !u.def.boss; if (o.legend) { o.root.scaling.scaleInPlace(1.5 / 1.08); o.h *= 1.5 / 1.08; }
     o.tierC = col3(u.relic ? RELIC_COL : TIER_COL[u.gear || 1] || '#e8913f');
     o.side = u.side; o.uid = u.uid; o.phase = Math.random() * 6;
-    if (!o.boss) { o.bubble = add(o.root, mk(bSph(1, 24), basic3('#3f8ee0', { add: true, alpha: 0 }), 0, .98, 0, false)); o.bubble.scaling.set(.55, 1.08, .55); o.bubble.material.disableDepthWrite = true; configureShieldBubble(o.bubble.material, gfx(this.small)); o.bubble.setEnabled(false); o.bubble._shieldVisible = false; }
+    o.shieldK = shieldAmount(u);
+    if (!o.boss) attachShieldField(o, o.shieldK, u.alive, performance.now());
     const r0 = o.boss ? 2.8 : o.legend ? .78 : .52, th = o.boss ? .4 : o.legend ? .2 : .15;
     o.ring = mk(MB().CreateTorus('ring', { diameter: 2 * r0, thickness: th, tessellation: 48 }, CTX.scene), basic3('#e8913f', { alpha: 0 }), x, y + .05, z, false); o.ring.scaling.y = .08; o.ring.material.disableDepthWrite = true;
     if (this.raid && u.def.boss) o.ring.scaling.set(1.9, .08, 1.9);
@@ -115,6 +116,7 @@ class Arena3D extends GameScene {
     for (const u of oldEnemies) {
       const o = this.units[u.uid];
       if (!o) continue;
+      detachShieldField(o);
       if (o.root) o.root.dispose(false, false);
       if (o.ring) o.ring.dispose(false, false);
       if (o.pool) o.pool.dispose(false, false);
@@ -123,9 +125,7 @@ class Arena3D extends GameScene {
     this._actKey = null;
     this.actMs = 0;
     for (const u of newEnemies) this.addUnit(u);
-    if (this.glow) for (const u of newEnemies) {
-      const o = this.units[u.uid]; if (o && o.bubble) this.glow.addExcludedMesh(o.bubble);
-    }
+
   }
   slotPos([sx, sz, boss, idx]) {
     if (this.raid) {
@@ -203,17 +203,20 @@ class Arena3D extends GameScene {
       const dl = this.hitDelay[u.uid] || 0;
       if (u.revivedNow) { u.revivedNow = false; o.dead = true; o.deathT = now + dl; o.rise = now + dl + 1500; }
       if (!u.alive && !o.dead) { o.dead = true; o.deathT = now + dl; }
+      const nextShield = shieldAmount(u);
+      let shieldContact = false;
       for (const e of B.events) if (e.uid === u.uid) {
+        if (e.kind === 'shield' || (nextShield < o.shieldK && /^(dmg|crit|raw)$/.test(e.kind))) shieldContact = true;
         if (['jessica', 'paul'].includes(o.def?.id) && e.kind === 'miss' && ['Уклон', 'Предвидение'].includes(e.text)) o.dodgeT = now + dl;
         if (/dmg|crit|raw|shield|poison/.test(e.kind)) { o.hitT = now + dl; o.hitCrit = e.kind === 'crit'; if (!o.boss) this.at(now + dl, () => this.sparkFX(o, e.kind === 'crit' ? 2 : e.kind === 'shield' ? 0 : 1)); }
-        if (e.kind === 'shield' && !o.boss) { if (['leto', 'paul'].includes(o.def?.id)) o.parryT = now + dl; this.at(now + dl, () => shieldImpactFX(this, o)); }
+        if (e.kind === 'shield' && !o.boss && ['leto', 'paul'].includes(o.def?.id)) o.parryT = now + dl;
         if (e.kind === 'heal') { o.healT = now + dl; this.at(now + dl, () => this.healFX(o)); }
         if (e.kind === 'crit') this.at(now + dl, () => { this.shakeT = performance.now(); });
       }
       o.active = B.active === u; o.tgt = targets.has(u.uid); o.charm = !!u.charmed;
       if (['leto', 'jessica', 'paul'].includes(o.def?.id) && B.over === o.side && u.alive && !o.victoryT) o.victoryT = now;
-      o.shieldK = u.alive && u.maxShield > 0 && u.shield > 0 ? u.shield / u.maxShield : 0;
-      if (o.bubble) syncShieldBubble(o, now / 1000);
+      o.shieldK = nextShield;
+      observeShieldField(o, now, now + dl, shieldContact);
       o.stealth = !!u.fx.stealth; o.phaseN = u.phase || 1;
     }
     if (B.flash === 'worm' || B.flash === 'wormSmall' || B.flash === 'holtz' || B.flash === 'gl') this.shakeT = now;
@@ -419,7 +422,7 @@ class Arena3D extends GameScene {
     const tgSelf = [o], tgAll = allies;
     if (ab.heal) on(ab.tgt === 'self' ? tgSelf : tgAll, x => this.healFX(x));
     if (want('defUp')) on(fx.some(f => f[0] === 'defUp' && f[2] === 'allies') ? tgAll : tgSelf, x => this.domeFX(x, '#5aa8ff'));
-    if (ab.shieldSelf) this.domeFX(o, '#8fd8ff', 1.4, true);
+    // Shield acquisition is driven by the authoritative ratio transition, not a dome FX.
     if (want('evaUp')) on(fx.some(f => f[0] === 'evaUp' && f[2] === 'allies') ? tgAll : tgSelf, x => this.swirlFX(x, '#c8f0ff'));
     if (want('counter')) on(tgSelf, x => this.swirlFX(x, '#ffb060'));
     if (want('taunt')) this.tauntFX(o);
@@ -430,11 +433,11 @@ class Arena3D extends GameScene {
     if (deb.length && !ab.dt) on(ab.tgt === 'enemies' ? foes : foes.slice(0, 1), x => this.miasmaFX(x, deb.includes('poison') ? '#7ad36a' : deb.includes('fear') ? '#b07aff' : '#ff7a5a'));
     if (ab.tm && ab.tm.enemies < 0) on(foes, x => this.ringFX(x, '#8a7aff', .5));
   }
-  domeFX(x, c, k = 1, shieldBound = false) {
-    if (!x?.root || x.dead || x.root.isDisposed?.() || (shieldBound && !(x.shieldK > 0))) return;
+  domeFX(x, c, k = 1) {
+    if (!x?.root || x.dead || x.root.isDisposed?.()) return;
     withCtx({ scene: this.scene }, () => { const p = x.root.position, d = this.fx('dome' + k, () => bSph(.95 * k, 24, 1, .5), c, 0, p.x, p.y, p.z); d.scaling.y = 1.3; d.material.backFaceCulling = false;
     this.fade(d, 1300, (m, kk) => {
-      if (x.dead || x.root.isDisposed?.() || (shieldBound && !(x.shieldK > 0))) {
+      if (x.dead || x.root.isDisposed?.()) {
         m.material.alpha = 0; m.setEnabled(false); return;
       }
       m.position.copyFrom(x.root.position);
@@ -637,7 +640,7 @@ class Arena3D extends GameScene {
         }
         const hk = o.hitT && now >= o.hitT ? Math.max(0, 1 - (now - o.hitT) / 260) : 0, hl = o.healT && now >= o.healT ? Math.max(0, 1 - (now - o.healT) / 500) : 0;
         for (const m of o.mats) { const b0 = m._baseEm; m.emissiveColor.set(b0.r + hk * .9 + hl * .05, b0.g + hk * .35 + hl * .5, b0.b + hk * .2 + hl * .1); m.alpha = o.stealth ? .38 : 1; }
-        if (o.bubble) syncShieldBubble(o, t, hk);
+        updateShieldField(o, now);
       }
       const rm = o.ring.material, pul = Math.sin(t * 6);
       if (!rm._emOwn) { rm.emissiveColor = rm.emissiveColor.clone(); rm._emOwn = 1; }
