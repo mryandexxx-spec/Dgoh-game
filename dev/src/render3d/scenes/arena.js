@@ -349,7 +349,15 @@ class Arena3D extends GameScene {
       for (const sc of [1, 1.3]) { const m = this.fx('flash', () => bSph(.09, 10), '#ffffff', .001, L.x, L.y, L.z); m.scaling.y = sc; this.fade(m, 200, () => {}); } });
       this.smokeFX(null); } catch (e) { errLog('warm-fx', e); }
   }
-  fxFree(m) { if (m.isDisposed()) return; m.setEnabled(false); (this.fxp[m._fxk] ||= []).push(m); }
+  fxFree(m) {
+    if (m.isDisposed()) return;
+    const L = this.fxp[m._fxk] ||= [];
+    // Bound the retained melee buffers even after a burst of overlapping strikes.
+    // Active slots are never capped or stolen. Other FX pool keys are unchanged.
+    const limit = m._fxk === 'slashSingle' ? 8 : m._fxk === 'slashArea' ? 2 : Infinity;
+    if (L.length >= limit) { m.dispose(false, true); return; }
+    m.setEnabled(false); L.push(m);
+  }
   wpos(node, local) { node.computeWorldMatrix(true); return B3.Vector3.TransformCoordinates(local || V3(), node.getWorldMatrix()); }
   muzzleFX(o, a) {
     withCtx({ scene: this.scene }, () => { const from = this.wpos(o.wpn, o.root._muzzle), c = a.dt === 'laser' ? '#7fe0ff' : a.dt === 'poison' ? '#9ae06a' : '#ffd890';
@@ -361,10 +369,15 @@ class Arena3D extends GameScene {
     });
   }
   slashFX(p, yaw, aoe) {
-    withCtx({ scene: this.scene }, () => { const arc = aoe ? 1 : .42, r = aoe ? 1.6 : .9;
-    const pts = []; for (let i = 0; i <= 24; i++) { const a = -arc * Math.PI + i / 24 * arc * Math.PI * 2; pts.push(V3(Math.sin(a) * r, 1.1 + (aoe ? 0 : (i / 24 - .5) * .9), Math.cos(a) * r)); }
-    const m = MB().CreateTube('sl', { path: pts, radiusFunction: i => .05 * Math.sin(i / 24 * Math.PI) + .005, tessellation: 6 }, CTX.scene); m.material = basic3('#e8f4ff', { add: true, alpha: .9 }); m.position.copyFrom(aoe ? p.subtract(V3(0, 0, 0)) : p.subtract(V3(Math.sin(yaw) * .8, 0, Math.cos(yaw) * .8))); m.rotation.y = yaw; m.isPickable = false;
-    this.fade(m, 230, (mm, k) => { mm.material.alpha = .9 * (1 - k); mm.scaling.setAll(1 + k * .25); });
+    withCtx({ scene: this.scene }, () => {
+      const m = this.fx(aoe ? 'slashArea' : 'slashSingle', () => {
+        const arc = aoe ? 1 : .42, r = aoe ? 1.6 : .9;
+        const pts = []; for (let i = 0; i <= 24; i++) { const a = -arc * Math.PI + i / 24 * arc * Math.PI * 2; pts.push(V3(Math.sin(a) * r, 1.1 + (aoe ? 0 : (i / 24 - .5) * .9), Math.cos(a) * r)); }
+        return MB().CreateTube('sl', { path: pts, radiusFunction: i => .05 * Math.sin(i / 24 * Math.PI) + .005, tessellation: 6 }, CTX.scene);
+      }, '#e8f4ff', .9, p.x - (aoe ? 0 : Math.sin(yaw) * .8), p.y, p.z - (aoe ? 0 : Math.cos(yaw) * .8));
+      // mk() defaults to receiving shadows; the original emissive tube did not.
+      m.receiveShadows = false; m.rotation.y = yaw;
+      this.fade(m, 230, (mm, k) => { mm.material.alpha = .9 * (1 - k); mm.scaling.setAll(1 + k * .25); });
     });
   }
   voiceFX(o, a) {

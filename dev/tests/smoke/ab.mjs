@@ -91,6 +91,109 @@ for (const k of Object.keys(a)) {
 // GFX-ENGINE-04A: real static-prop A/B on the two affected arenas.
 // Run only the existing same-profile phone arena A/B job, not general 3D CI.
 // Keep the original camp, hero, arena and Baker comparisons above intact.
+// 05B: use the actual mounted arena, pose hook, mesh buffers and fade scheduler.
+// The stress burst is a controlled presentation test, not a balance simulation.
+async function slashShots(page, tag, quality) {
+  // A queued hostKick or renderBattle() can restart the real EngineHost
+  // between CDP calls. Own the manual rendering window explicitly and
+  // restore the instance method in finally; never modify production host code.
+  await page.evaluate(()=>{
+    const host=curHost();
+    if(!host||!host.isCur(BT.arena))throw Error('Wrong host for controlled slash A/B');
+    host.stop();
+    window.__slashHostPause={host,start:host.start,own:Object.prototype.hasOwnProperty.call(host,'start')};
+    host.start=()=>{};
+  });
+  try {
+  const attack = await page.evaluate(async () => {
+    const a=BT.arena, host=curHost();
+    if(host!==window.__slashHostPause.host||host.running)throw Error('Expected stopped host for controlled slash A/B');
+    const u=BT.B.units.find(x=>x.def.id==='paul'), o=a.units[u.uid];
+    if(!o.root._clipRest)throw Error('Expected actual Paul model');
+    BT.speed=1; BT.auto=false; BT.waiting=u; BT.B.active=u; BT.B.actor=u.uid;
+    for(const v of BT.B.units){v.hp=v.maxHp=1e7;v.shield=v.maxShield=1e6;}
+    ensureCur(BT.B,u); renderBattle(); doAct(u,'basic',BT.cur); clearTimeout(BT.timer);
+    if(!o.act||o.act.kind!=='melee')throw Error('Paul basic did not enter the real melee pose');
+    o.act.t0=performance.now()-unmapK(.54,o.act)*o.act.dur;
+    a._loop();
+    // A cold slash material may compile asynchronously. Draw its actual
+    // pose once ready, without advancing the presentation fade scheduler.
+    await a.scene.whenReadyAsync();
+    if(host.running)throw Error('Host restarted during controlled attack');
+    a.scene.render(); a.engine._gl.finish();
+    const slash=(a.tr||[]).filter(t=>t.mesh.name==='sl');
+    if(!o.act?.fx||!slash.length||slash.some(t=>t.mesh.isDisposed()||!t.mesh.isEnabled()))throw Error('Real pose did not emit slash');
+    window.__slashSlots=slash.map(t=>t.mesh);
+    return {emitted:slash.length,clip:o.root._clip,actor:o.def.id};
+  });
+  await page.screenshot({path:path.join(OUT,'slash-attack-'+tag+'-'+quality+'.jpg'),type:'jpeg',quality:90});
+  const result=await page.evaluate(()=>{
+    const a=BT.arena, s=a.scene, refs=window.__slashSlots;
+    if(curHost()!==window.__slashHostPause.host||curHost().running)throw Error('Host restarted during controlled slash probe');
+    const active=()=> (a.tr||[]).filter(t=>t.mesh.name==='sl');
+    const expire=()=>{
+      for(const t of active())t.t0=performance.now()-t.life-1;
+      a._loop();
+      if(active().length)throw Error('Slash fade failed to finish');
+    };
+    // Finish the controlled pose before exercising the primitive itself.
+    const o=Object.values(a.units).find(o=>o.def.id==='paul');o.act=null;
+    expire();
+    const oldCounts={meshes:s.meshes.length,materials:s.materials.length};
+    const p=V3(0,0,0), yaw=.71;
+    function emit(aoe, y=yaw) {
+      a.slashFX(p,y,aoe);
+      const t=active().at(-1), m=t?.mesh;
+      if(!m||m.isDisposed()||!m.isEnabled()||t.life!==230||m.material.alpha!==.9||m.isPickable||m.receiveShadows||m.rotationQuaternion||m.scaling.asArray().some(v=>v!==1))throw Error('Slash slot did not reset');
+      if(Math.abs(m.rotation.y-y)>1e-8||Math.abs(m.position.x-(aoe?0:-Math.sin(y)*.8))>1e-8||Math.abs(m.position.z-(aoe?0:-Math.cos(y)*.8))>1e-8||m.position.y!==0)throw Error('Slash transform changed');
+      refs.push(m);return t;
+    }
+    function geometry(t) {
+      const m=t.mesh, mat=m.material;
+      return {positions:Array.from(m.getVerticesData(B3.VertexBuffer.PositionKind)),indices:Array.from(m.getIndices()),
+        normals:Array.from(m.getVerticesData(B3.VertexBuffer.NormalKind)),emissive:mat.emissiveColor.asArray(),
+        alphaMode:mat.alphaMode,alpha:mat.alpha,receiveShadows:m.receiveShadows,backFaceCulling:mat.backFaceCulling};
+    }
+    const probe=[];
+    for(let i=0;i<3;i++){
+      const x=emit(false),y=emit(false,-yaw),z=emit(true);
+      const live=[x.mesh,y.mesh,z.mesh];
+      if(new Set(live).size!==3||new Set(live.map(m=>m.material)).size!==3)throw Error('Overlapping slashes shared active state');
+      if(i===0){probe.push(geometry(x),geometry(z));}
+      x.upd(x.mesh,.5);
+      if(Math.abs(x.mesh.material.alpha-.45)>1e-8||x.mesh.scaling.asArray().some(v=>Math.abs(v-1.125)>1e-8)||y.mesh.material.alpha!==.9||z.mesh.material.alpha!==.9)throw Error('Independent fade changed');
+      expire();
+      if(live.some(m=>!m.isDisposed()&&m.isEnabled()))throw Error('Expired slash still draws');
+    }
+    const repeatDistinct=new Set(refs).size, pooled=refs.some(m=>m._fxk==='slashSingle');
+    // Simulate a delayed frame with more overlapping hits than the idle cap:
+    // no strike may be dropped, and the surplus must be disposed on expiry.
+    const burst=[];
+    for(let i=0;i<10;i++)burst.push(emit(false,i*.3).mesh);
+    for(let i=0;i<3;i++)burst.push(emit(true,i*.3).mesh);
+    if(new Set(burst).size!==13||new Set(burst.map(m=>m.material)).size!==13)throw Error('Burst lost or aliased an active slash');
+    expire();
+    const idleSingle=(a.fxp?.slashSingle||[]),idleArea=(a.fxp?.slashArea||[]);
+    const alive=Array.from(new Set(refs)).filter(m=>!m.isDisposed());
+    if(pooled){
+      if(idleSingle.length!==8||idleArea.length!==2||alive.length!==10||alive.some(m=>m.isEnabled())||repeatDistinct>3)throw Error('Slash pool reuse or cap failed');
+    }else if(alive.length!==0)throw Error('Baseline slash was not disposed');
+    const counts={meshes:s.meshes.length,materials:s.materials.length};
+    if(counts.meshes>oldCounts.meshes+10||counts.materials>oldCounts.materials+10)throw Error('Unexpected retained slash resources');
+    return {pooled,repeatDistinct,idleSingle:idleSingle.length,idleArea:idleArea.length,retained:alive.length,probe,oldCounts,counts};
+  });
+  return {attack,...result};
+  } finally {
+    await page.evaluate(()=>{
+      const pause=window.__slashHostPause;
+      if(pause){
+        if(pause.own)pause.host.start=pause.start;else delete pause.host.start;
+        delete window.__slashHostPause;
+      }
+    });
+  }
+}
+
 async function staticPropsShots(html, tag, quality) {
   const page = await browser.newPage(), errors = [];
   const srv = await serve(path.dirname(path.resolve(html)));
@@ -163,8 +266,15 @@ async function staticPropsShots(html, tag, quality) {
           textures:s.textures.length,materials:s.materials.length,renderTargets:s.customRenderTargets.length,shadowCasters:casters.size,renderer:s.getEngine().getGlInfo().renderer};
       },arena);
       await page.screenshot({path:path.join(OUT,'static-'+arena+'-'+tag+'-'+quality+'.jpg'),type:'jpeg',quality:88});
+      if(arena==='giedi')snap.slash=await slashShots(page,tag,quality);
       results[arena]=snap;
-      await page.evaluate(()=>{curHost().start();clearTimeout(BT.timer);leaveBattle();closeInfo(true);closeOverlay();});
+      await page.evaluate(()=>{
+        curHost().start();clearTimeout(BT.timer);leaveBattle();closeInfo(true);closeOverlay();
+        if(window.__slashSlots){
+          if(window.__slashSlots.some(m=>!m.isDisposed()))throw Error('Slash mesh survived arena disposal');
+          delete window.__slashSlots;
+        }
+      });
     }
     assert.deepEqual(errors,[],'Static props browser errors');
     return results;
@@ -194,6 +304,18 @@ async function compareStaticProps() {
       if(arena==='giedi')assert(y.draws<=x.draws*.95,'Giedi draw reduction below 5%');}
     assert(y.draws<=x.draws*1.02,'Draw growth '+arena);
     for(const k of ['textures','materials','renderTargets','shadowCasters'])assert(y[k]<=x[k],'Resource growth '+arena+' '+k);
+    if(arena==='giedi'){
+      assert(x.slash&&y.slash,'Missing real melee A/B');
+      assert.deepEqual(y.slash.probe,x.slash.probe,'Slash geometry/material changed');
+      assert(y.slash.pooled,'Candidate did not use pooled slash');
+      assert.equal(y.slash.attack.emitted,x.slash.attack.emitted,'Real attack slash count changed');
+      if(!x.slash.pooled)assert(y.slash.repeatDistinct<x.slash.repeatDistinct*.5,'Insufficient repeated slash allocation reduction');
+      const report=q=>{const {probe,...rest}=q;return rest;};
+      const slash={before:report(x.slash),after:report(y.slash)};
+      fs.writeFileSync(path.join(OUT,'slash-'+quality+'.json'),JSON.stringify(slash,null,2));
+      console.log('SLASH_POOL_RESULT '+JSON.stringify(slash));
+      delete x.slash;delete y.slash;
+    }
     const compact=q=>({...q,grouped:Object.fromEntries(Object.entries(q.grouped).map(([k,v])=>[k,{indices:v.indices,vertices:v.vertices,material:v.material}]))});
     summary[arena]={before:compact(x),after:compact(y),drawDeltaPercent:100*(y.draws/x.draws-1)};
   }
