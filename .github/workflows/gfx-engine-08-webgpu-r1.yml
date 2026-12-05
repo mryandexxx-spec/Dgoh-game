@@ -1,0 +1,70 @@
+name: GFX-ENGINE-08 WebGPU R1 (research only)
+on:
+  push:
+    branches: [research/gfx-engine-08-webgpu-r1]
+    paths:
+      - .github/workflows/gfx-engine-08-webgpu-r1.yml
+      - dev/tests/smoke/perf-gfx-engine-08-webgpu.mjs
+permissions:
+  contents: read
+concurrency:
+  group: gfx-engine-08-webgpu-r1
+  cancel-in-progress: false
+jobs:
+  compare:
+    if: github.ref == 'refs/heads/research/gfx-engine-08-webgpu-r1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Confirm exact isolated research diff and syntax
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '2fbc9519ff05a34be947cc3e6fa1a9532d7c89e6'
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/gfx-engine-08-webgpu-r1.yml dev/tests/smoke/perf-gfx-engine-08-webgpu.mjs)"
+          node --check tests/smoke/perf-gfx-engine-08-webgpu.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: dev/package-lock.json
+      - run: npm ci
+      - name: Build unmodified WebGL control
+        run: |
+          npm run build -- --target pwa --out dist/gfx08-webgl
+          node tools/check-bundle.mjs dist/gfx08-webgl/pwa/app.js
+      - name: Build temporary native WebGPU candidate
+        run: |
+          set -euo pipefail
+          node tests/smoke/perf-gfx-engine-08-webgpu.mjs --prepare
+          git diff --stat
+          npm run build -- --target pwa --out dist/gfx08-webgpu
+          node tools/check-bundle.mjs dist/gfx08-webgpu/pwa/app.js
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+        with:
+          chrome-version: stable
+      - name: Compare actual game on isolated backends
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist/gfx-engine-08-webgpu-r1
+          git rev-parse HEAD HEAD^ | tee dist/gfx-engine-08-webgpu-r1/commits.txt
+          "$CHROME_PATH" --version | tee dist/gfx-engine-08-webgpu-r1/browser.txt
+          wc -c dist/gfx08-web{gl,gpu}/pwa/babylon3d.js | tee dist/gfx-engine-08-webgpu-r1/chunk-bytes.txt
+          node tests/smoke/perf-gfx-engine-08-webgpu.mjs dist/gfx-engine-08-webgpu-r1 | tee dist/gfx-engine-08-webgpu-r1/run.log
+      - name: Upload diagnostics and actual frames (never deploy)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gfx-engine-08-webgpu-r1
+          path: dev/dist/gfx-engine-08-webgpu-r1/
+          retention-days: 7
+          if-no-files-found: warn
