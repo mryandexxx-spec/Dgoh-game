@@ -54,7 +54,7 @@ function batchArenaBoxes(A, kind, boxes) {
 const PROPS3 = {
   farrocks(A, E) { const m = mat3(E.sand2, { flatShading: true }); const r = sRng(11); for (let i = 0; i < 9; i++) { const a = Math.PI * (1.08 + r() * .84), d = 95 + r() * 40, rk = mk(bRock(i, 1), m, Math.cos(a) * d, -2, Math.sin(a) * d, false); rk.scaling.set(10 + r() * 16, 5 + r() * 9, 8 + r() * 12); } },
   mesas(A, E) { const m = mat3(E.night ? '#3a2c34' : '#7a4434', { flatShading: true, roughness: 1 }); const r = sRng(13); for (let i = 0; i < 14; i++) { const a = Math.PI * (1.05 + r() * .9), d = 48 + r() * 50, rk = mk(bRock(i + 20, 1), m, Math.cos(a) * d, -1, Math.sin(a) * d, false); rk.scaling.set(7 + r() * 12, 7 + r() * 12, 7 + r() * 10); } },
-  canyon(A) { const m = mat3('#a85a34', { flatShading: true, roughness: 1 }); for (const sx of [-1, 1]) for (let k = 0; k < 6; k++) { const rk = mk(bRock(k * 7 + (sx > 0 ? 3 : 0), 2), m, sx * (22 + k % 2 * 3), 6, -60 + k * 18); rk.scaling.set(7, 16 + (k * 5) % 7, 11); } },
+  canyon(A) { const m = mat3('#a85a34', { flatShading: true, roughness: 1 }); if (A.isArena && !A.raid && A.key === 'canyon') A._arenaRockMaterial = m; for (const sx of [-1, 1]) for (let k = 0; k < 6; k++) { const rk = mk(bRock(k * 7 + (sx > 0 ? 3 : 0), 2), m, sx * (22 + k % 2 * 3), 6, -60 + k * 18); rk.scaling.set(7, 16 + (k * 5) % 7, 11); } },
   cave(A) {
     const m = mat3('#7a5638', { roughness: 1, flatShading: true }); m.backFaceCulling = false;
     m.twoSidedLighting = true; const dome = mk(bRock(4, 3), m, 0, 4, -8, false); dome.scaling.set(46, 22, 38);

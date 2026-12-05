@@ -61,10 +61,31 @@ try{
       // on a normal render. One native tap only; never retry a purchase.
       await page.mouse.click(hit.x,hit.y);
     };
-    // Startup auto-calendar is an actual overlay, even if the shop DOM exists
-    // underneath. Let ordinary boot finish, then dismiss via its real button.
-    await page.waitForFunction(()=>{try{const s=(0,eval)('start.writerLifecycle()');return s.armed&&!s.blocked&&s.writer.status==='owned'}catch{return false}},{timeout:35000});
-    if(await page.$('.ui03-close[data-iclose]')) await click('.ui03-close[data-iclose]');
+    // A rendered lobby and an owned writer are not an interactive startup:
+    // splashOff removes the splash asynchronously and boot may schedule the
+    // login calendar. Wait for both real conditions before routing ANY case.
+    // Keep the fixture, rewards, pointer checks and native close unchanged.
+    await page.waitForFunction(()=>{
+      try{
+        const s=(0,eval)('start.writerLifecycle()');
+        if(!s.armed||s.blocked||s.writer.status!=='owned'||document.getElementById('splash'))return false;
+        if(!document.querySelector('.lobby .resbox .hud-water'))return false;
+        return !(0,eval)('loginCan()')||!!document.querySelector('.ui03-calendar-overlay .ui03-close[data-iclose]');
+      }catch{return false}
+    },{timeout:35000});
+    const startup=await page.evaluate(()=>({
+      splash:!!document.getElementById('splash'),
+      calendar:!!document.querySelector('.ui03-calendar-overlay'),
+      loginAvailable:(0,eval)('loginCan()')
+    }));
+    assert.equal(startup.splash,false,'startup splash still mounted');
+    if(startup.loginAvailable)assert.equal(startup.calendar,true,'scheduled login calendar missing');
+    if(startup.calendar){
+      await click('.ui03-calendar-overlay .ui03-close[data-iclose]');
+      await page.waitForFunction(()=>!document.querySelector('.ui03-calendar-overlay'),{timeout:10000});
+    }
+    assert.equal(await page.evaluate(()=>!!document.querySelector('#splash,.ui03-calendar-overlay')),false,'startup overlay still mounted');
+    console.log('PASS ART-BOOT',id,width+'x'+height,JSON.stringify(startup));
     // Close any old info/detail presentation before routing, just like shoptab.
     await run('closeInfo(true);closeOverlay()');
     const scrollTap=async selector=>{
