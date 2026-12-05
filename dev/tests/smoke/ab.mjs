@@ -194,49 +194,136 @@ async function slashShots(page, tag, quality) {
   }
 }
 
-// ARENA-RENDER-FIX: inspect the actual mounted pipeline, not a filter
-// applied to screenshots. Capture natural shields first; only the separately
-// named Giedi diagnostic hides bubbles, without changing any battle state.
+// ARENA-RENDER-FIX: retain grade checks and capture the actual shield
+// representation on both the deployed baseline and the candidate.
 async function captureArenaGrade(page,tag,quality,arena) {
   const name='grade-'+arena+'-'+tag+'-'+quality;
   await page.evaluate(arena=>{
     const a=BT.arena,host=curHost();
     if(!a||a.key!==arena||!host?.isCur(a)||BT.B.units.length!==10||document.querySelector('.ui03-calendar-overlay'))throw Error('Incorrect grade fixture');
-    const bubbles=Object.values(a.units).filter(o=>o.bubble).map(o=>({o,b:o.bubble,enabled:o.bubble.isEnabled(),alpha:o.bubble.material.alpha,k:o.shieldK,visible:o.bubble._shieldVisible}));
-    if(bubbles.filter(x=>x.enabled&&x.alpha>0).length<5)throw Error('Expected normal active shields');
+    const actors=Object.values(a.units).filter(o=>!o.boss);
+    const fields=actors.filter(o=>o.shieldField).map(o=>({o,s:o.shieldField.state,k:o.shieldK,params:[...o.shieldField.state.params],art:[...o.shieldField.state.art]}));
+    const bubbles=actors.filter(o=>o.bubble).map(o=>({o,b:o.bubble,enabled:o.bubble.isEnabled(),alpha:o.bubble.material.alpha,k:o.shieldK,visible:o.bubble._shieldVisible}));
+    const style=fields.length?'film':'bubble';
+    if(style==='film'&&(fields.length!==actors.length||bubbles.length))throw Error('Missing actor field or legacy sphere');
+    const shieldCount=()=>style==='film'?fields.filter(x=>x.s.ratio>0&&x.s.params[0]>0&&!x.o.dead).length:bubbles.filter(x=>x.b.isEnabled()&&x.b.material.alpha>0).length;
+    if(shieldCount()<5)throw Error('Expected normal active shields');
     const state=()=>JSON.stringify(BT.B.units.map(u=>({uid:u.uid,hp:u.hp,shield:u.shield,dead:u.dead})));
     const camera=()=>JSON.stringify({p:a.camera.position.asArray(),r:a.camera.rotation.asArray(),fov:a.camera.fov,target:a.camera.getTarget().asArray()});
     const oldStart=host.start,own=Object.prototype.hasOwnProperty.call(host,'start');
     host.stop();host.start=()=>{};
-    window.__arenaGrade={a,host,oldStart,own,bubbles,state,camera,combat:state(),view:camera()};
+    const restore=()=>{for(const x of bubbles)x.b.setEnabled(x.enabled);for(const x of fields){x.s.params.splice(0,4,...x.params);x.s.art.splice(0,4,...x.art);}};
+    window.__arenaGrade={a,host,oldStart,own,bubbles,fields,style,shieldCount,restore,state,camera,combat:state(),view:camera()};
   },arena);
   try{
     const snap=await page.evaluate(async()=>{
       const L=window.__arenaGrade,{a,host}=L,s=a.scene,ip=s.imageProcessingConfiguration,hemi=s.lights.find(l=>l.name==='hemi');
       if(curHost()!==host||host.running||!ip||!hemi)throw Error('Lost controlled grade scene');
       await s.whenReadyAsync();
-      s.render();a.engine._gl.finish();
-      return {standard:ip.toneMappingType===B3.ImageProcessingConfiguration.TONEMAPPING_STANDARD,tone:ip.toneMappingEnabled,exposure:ip.exposure,contrast:ip.contrast,vignette:ip.vignetteEnabled,post:s.postProcessesEnabled,applyByPost:ip.applyByPostProcess,hemi:hemi.diffuse.asArray(),ground:hemi.groundColor.asArray(),intensity:hemi.intensity,baked:!!a.ground.material.lightmapTexture,shields:L.bubbles.filter(x=>x.b.isEnabled()).length,camera:JSON.parse(L.view)};
+      s.resetCachedMaterial();s.render();a.engine._gl.finish();
+      return {standard:ip.toneMappingType===B3.ImageProcessingConfiguration.TONEMAPPING_STANDARD,tone:ip.toneMappingEnabled,exposure:ip.exposure,contrast:ip.contrast,vignette:ip.vignetteEnabled,post:s.postProcessesEnabled,applyByPost:ip.applyByPostProcess,hemi:hemi.diffuse.asArray(),ground:hemi.groundColor.asArray(),intensity:hemi.intensity,baked:!!a.ground.material.lightmapTexture,shields:L.shieldCount(),shieldStyle:L.style,camera:JSON.parse(L.view)};
     });
     await page.screenshot({path:path.join(OUT,name+'.jpg'),type:'jpeg',quality:90});
     if(arena==='giedi'){
       await page.evaluate(()=>{
         const L=window.__arenaGrade;for(const x of L.bubbles)x.b.setEnabled(false);
-        L.a.scene.render();L.a.engine._gl.finish();
+        for(const x of L.fields){x.s.params[0]=x.s.params[1]=x.s.art[1]=0;}
+        L.a.scene.resetCachedMaterial();L.a.scene.render();L.a.engine._gl.finish();
       });
       await page.screenshot({path:path.join(OUT,name+'-no-shield-diagnostic.jpg'),type:'jpeg',quality:90});
     }
     await page.evaluate(()=>{
-      const L=window.__arenaGrade;
-      for(const x of L.bubbles)x.b.setEnabled(x.enabled);
-      if(L.state()!==L.combat||L.camera()!==L.view||L.bubbles.some(x=>x.o.shieldK!==x.k||x.b._shieldVisible!==x.visible||x.b.material.alpha!==x.alpha))throw Error('Grade capture changed battle state');
+      const L=window.__arenaGrade;L.restore();
+      if(L.state()!==L.combat||L.camera()!==L.view||L.bubbles.some(x=>x.o.shieldK!==x.k||x.b._shieldVisible!==x.visible||x.b.material.alpha!==x.alpha)||L.fields.some(x=>x.o.shieldK!==x.k||x.s.params.some((v,i)=>v!==x.params[i])||x.s.art.some((v,i)=>v!==x.art[i])))throw Error('Grade capture changed battle state');
     });
     return snap;
   }finally{
     await page.evaluate(()=>{
       const L=window.__arenaGrade;if(!L)return;
-      try{for(const x of L.bubbles)x.b.setEnabled(x.enabled);}
+      try{L.restore();}
       finally{if(L.own)L.host.start=L.oldStart;else delete L.host.start;delete window.__arenaGrade;L.host.start();}
+    });
+  }
+}
+
+// Real production bindings, real battle hit() event and observed state changes.
+// Controlled test state is confined to this battle, immediately left afterward.
+async function shieldLiveShots(page,quality) {
+  const report=[];
+  await page.evaluate(()=>{
+    const a=BT.arena,B=BT.B,host=curHost(),att=B.units.find(u=>u.def.id==='paul'),target=B.units.find(u=>u.side==='B'&&u.def.id==='baron');
+    if(!host?.isCur(a)||!att||!target||!a.units[target.uid]?.shieldField)throw Error('Missing actual film fixture');
+    const o=a.units[target.uid],other=Object.values(a.units).find(v=>v!==o&&v.shieldField&&v.shieldK>0);
+    if(!other)throw Error('Missing second shielded actor');
+    host.stop();
+    const start=host.start,own=Object.prototype.hasOwnProperty.call(host,'start');
+    const origNow=performance.now,ownNow=Object.prototype.hasOwnProperty.call(performance,'now');
+    let clock=origNow.call(performance);
+    host.start=()=>{};performance.now=()=>clock;
+    for(const v of Object.values(a.units))v.act=null;
+    B.actor=null;B.events=[];B.shots=[];
+    target.hp=target.maxHp=1e7;target.maxShield=1e6;target.eva=0;att.dmg=10000;
+    delete target.fx.evaUp;delete target.fx.foresight;
+    const sync=()=>{a.sync(B,new Set());B.events=[];};
+    const advance=ms=>{clock+=ms;};
+    sync();
+    window.__shieldLive={a,B,host,start,own,origNow,ownNow,att,target,o,other,sync,advance};
+  });
+  async function capture(label,action){
+    const row=await page.evaluate(async({label,action})=>{
+      const L=window.__shieldLive,{a,B,target,o,other,att,sync,advance}=L;
+      const s=o.shieldField.state,otherState=other.shieldField.state;
+      const beforeOther=otherState.ratio;
+      if(action==='acquire'){
+        target.shield=0;sync();a._loop();
+        if(s.params[0]||s.params[1]||s.art[1])throw Error('Phantom field after zero');
+        target.shield=target.maxShield;sync();advance(80);
+      }else if(action==='steady'){advance(400);}
+      else if(action==='hit'){
+        const old=target.shield;
+        B.events=[];B.shots=[];hit(B,att,target,'fast',1);
+        if(!B.events.some(e=>e.uid===target.uid&&e.kind==='shield')||!(target.shield>0&&target.shield<old))throw Error('Actual shield hit not observed');
+        sync();advance(75);
+      }else if(action==='wave'){advance(140);}
+      else if(action==='weak'){advance(500);target.shield=target.maxShield*.15;sync();}
+      else if(action==='break'){
+        target.shield=1;sync();B.events=[];B.shots=[];hit(B,att,target,'fast',100);
+        if(target.shield!==0||!B.events.some(e=>e.uid===target.uid&&e.kind==='shield'))throw Error('Actual shield depletion not observed');
+        sync();advance(65);
+      }else if(action==='restore'){target.shield=target.maxShield;sync();advance(80);}
+      else if(action==='death'){target.alive=false;target.hp=0;sync();}
+      else if(action==='revive'){target.alive=true;target.hp=target.maxHp;target.revivedNow=true;sync();advance(1700);}
+      else if(action==='zero'){advance(500);target.shield=0;sync();}
+      const hp=target.hp,shield=target.shield,cooldowns=JSON.stringify(target.cd);
+      a._loop();await a.scene.whenReadyAsync();a.scene.resetCachedMaterial();a.scene.render();a.engine._gl.finish();
+      if(target.hp!==hp||target.shield!==shield||JSON.stringify(target.cd)!==cooldowns||otherState.ratio!==beforeOther)throw Error('Shield rendering mutated gameplay or another actor');
+      if(o.bubble||Object.values(a.units).some(v=>v.bubble))throw Error('Legacy bubble remains');
+      if((a.tr||[]).some(t=>t.mesh._fxk==='shieldRipple'||t.mesh._fxk==='dome1.4'))throw Error('Legacy shield-only FX remains');
+      if((action==='acquire'||action==='restore')&&!(s.params[0]>0&&s.art[1]>0&&s.params[3]===0&&s.hitAt===-Infinity))throw Error('Missing acquisition or stale contact');
+      if((action==='hit'||action==='wave')&&!(s.params[1]>0&&s.params[0]>0))throw Error('Missing actual contact pulse');
+      if(action==='break'&&!(s.params[0]===0&&s.params[3]===1&&s.art[1]>0))throw Error('Missing depletion pulse');
+      if((action==='zero'||action==='death')&&(s.params[0]||s.params[1]||s.art[1]))throw Error('Field not cleared');
+      if((action==='steady'||action==='weak'||action==='revive')&&!(s.params[0]>0))throw Error('Missing living field');
+      for(const mesh of o.shieldField.meshes)if(mesh.isEnabled()&&mesh.subMeshes.some(sm=>!mesh.material.isReadyForSubMesh(mesh,sm)))throw Error('Actual film shader not ready');
+      return {label,ratio:s.ratio,params:[...s.params],art:[...s.art],shield,hp,materials:new Set(o.shieldField.meshes.map(m=>m.material)).size};
+    },{label,action});
+    await page.screenshot({path:path.join(OUT,'shield-live-'+quality+'-'+label+'.jpg'),type:'jpeg',quality:90});report.push(row);
+  }
+  try{
+    for(const state of ['acquire','steady','hit','wave','weak','break','restore','death','revive','zero'])await capture(state,state);
+    await page.evaluate(()=>{
+      const L=window.__shieldLive,{a,target,o}=L,field=o.shieldField,meshes=[...field.meshes];
+      a.switchWave([target],[]);
+      if(o.shieldField!==null||field.state.params[0]||field.state.params[1]||field.state.art[1]||meshes.some(m=>!m.isDisposed())||a.units[target.uid])throw Error('Old shield survived wave removal');
+    });
+    fs.writeFileSync(path.join(OUT,'shield-live-'+quality+'.json'),JSON.stringify(report,null,2));
+    console.log('SHIELD_LIVE_RESULT '+JSON.stringify(report));
+  }finally{
+    await page.evaluate(()=>{
+      const L=window.__shieldLive;if(!L)return;
+      if(L.ownNow)performance.now=L.origNow;else delete performance.now;
+      if(L.own)L.host.start=L.start;else delete L.host.start;
+      delete window.__shieldLive;L.host.start();
     });
   }
 }
@@ -302,6 +389,7 @@ async function staticPropsShots(html, tag, quality, gradeOnly=false) {
       await sleep(1000);
       const grade=await captureArenaGrade(page,tag,quality,arena);
       if(gradeOnly||arena==='canyon'){
+        if(tag==='B'&&arena==='giedi'&&grade.shieldStyle==='film')await shieldLiveShots(page,quality);
         results[arena]={grade};
         await page.evaluate(()=>{clearTimeout(BT.timer);leaveBattle();closeInfo(true);closeOverlay();});
         continue;
@@ -338,6 +426,7 @@ async function staticPropsShots(html, tag, quality, gradeOnly=false) {
       await page.screenshot({path:path.join(OUT,'static-'+arena+'-'+tag+'-'+quality+'.jpg'),type:'jpeg',quality:88});
       if(arena==='giedi')snap.slash=await slashShots(page,tag,quality);
       results[arena]={...snap,grade};
+      if(tag==='B'&&arena==='giedi'&&grade.shieldStyle==='film')await shieldLiveShots(page,quality);
       await page.evaluate(()=>{
         curHost().start();clearTimeout(BT.timer);leaveBattle();closeInfo(true);closeOverlay();
         if(window.__slashSlots){
@@ -356,6 +445,7 @@ async function compareStaticProps() {
   const a=await staticPropsShots(A,'A',quality), b=await staticPropsShots(B,'B',quality), summary={};
   const grades={};
   for(const arena of ['giedi','arrakeen','canyon'])grades[arena]=compareGrade(a[arena].grade,b[arena].grade,arena);
+  if(Object.values(grades).some(({before})=>before.shieldStyle==='bubble'))assert(Object.values(grades).every(({after})=>after.shieldStyle==='film'),'Candidate shield film not installed');
   for(const arena of ['giedi','arrakeen']){
     const x=a[arena], y=b[arena];
     assert.equal(x.sourceBoxes,y.sourceBoxes,'Lost source box: '+arena);
@@ -397,7 +487,7 @@ async function compareStaticProps() {
   console.log('ARENA_GRADE_RESULT '+JSON.stringify(grades));
   // Shared tone curve also affects HIGH. One existing MED job owns the
   // HIGH comparison only when the actual deployed grade changes.
-  if(quality==='med'&&Object.values(grades).some(({before,after})=>before.standard!==after.standard||before.contrast!==after.contrast||before.vignette!==after.vignette||JSON.stringify(before.hemi)!==JSON.stringify(after.hemi))){
+  if(quality==='med'&&Object.values(grades).some(({before,after})=>before.shieldStyle!==after.shieldStyle||before.standard!==after.standard||before.contrast!==after.contrast||before.vignette!==after.vignette||JSON.stringify(before.hemi)!==JSON.stringify(after.hemi))){
     const ha=await staticPropsShots(A,'A','high',true),hb=await staticPropsShots(B,'B','high',true);
     const high=Object.fromEntries(['giedi','canyon'].map(key=>[key,compareGrade(ha[key].grade,hb[key].grade,key)]));
     fs.writeFileSync(path.join(OUT,'arena-grade-high.json'),JSON.stringify(high,null,2));
