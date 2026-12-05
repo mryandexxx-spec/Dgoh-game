@@ -1,0 +1,60 @@
+name: GFX-ENGINE-05C R2 material-local art (research only)
+on:
+  push:
+    branches: [research/gfx-engine-05c-shields-r2]
+    paths:
+      - .github/workflows/gfx-engine-05c-shields-r2.yml
+      - dev/tests/smoke/gfx-engine-05c-shields-r2.mjs
+permissions:
+  contents: read
+concurrency:
+  group: gfx-engine-05c-shields-r2
+  cancel-in-progress: false
+jobs:
+  lighting:
+    if: github.ref == 'refs/heads/research/gfx-engine-05c-shields-r2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Confirm exact isolated research diff and syntax
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '6d6f2800407fed6f746fcc67d31fb8d1df930ad1'
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/gfx-engine-05c-shields-r2.yml dev/src/render3d/babylon.js dev/src/render3d/scenes/arena.js dev/tests/smoke/gfx-engine-05c-shields-r2.mjs)"
+          node --check tests/smoke/gfx-engine-05c-shields-r2.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: dev/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: node tools/check-bundle.mjs dist/pwa/app.js
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+        with:
+          chrome-version: stable
+      - name: Real animated shield comparison
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist/gfx-engine-05c-shields-r2
+          git rev-parse HEAD HEAD^ | tee dist/gfx-engine-05c-shields-r2/commits.txt
+          "$CHROME_PATH" --version | tee dist/gfx-engine-05c-shields-r2/browser.txt
+          node tests/smoke/gfx-engine-05c-shields-r2.mjs dist/pwa/index.html dist/gfx-engine-05c-shields-r2 | tee dist/gfx-engine-05c-shields-r2/run.log
+      - name: Upload evidence for art review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gfx-engine-05c-shields-r2
+          path: dev/dist/gfx-engine-05c-shields-r2/
+          retention-days: 7
+          if-no-files-found: error
