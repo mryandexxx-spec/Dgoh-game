@@ -41,6 +41,72 @@ try{
    renderBattle();
    if(!BT.arena.units[u.uid].root._clipRest)throw Error('Need real local-TRS authored model');
   });
+
+  // GFX-ENGINE-07A: execute the compiled production scheduler under a
+  // deterministic clock without a second Engine, rAF or fake game state.
+  const pacing=await page.evaluate(()=>{
+   const real=curHost(),priorGfx=readGfx().p,priorFps=localStorage.getItem('dune-battle-fps');
+   const oldNow=Object.getOwnPropertyDescriptor(performance,'now');
+   let clock=10000;
+   const check=(ok,msg)=>{if(!ok)throw Error('adaptive pacing: '+msg);};
+   const rows=[];
+   function make(hz,target,mode='active'){
+    clock=10000;setGfx('auto');setBattleFps(target);
+    let rendered=0;const dom={isConnected:true},owner={isArena:true,mode:()=>mode,frame:()=>{rendered++;}};
+    const h=Object.create(Object.getPrototypeOf(real));
+    Object.assign(h,{cur:{owner,host:dom},cv:{parentNode:dom},modeN:{},lastR:0,frames:0,drawN:0,draws:0,ring:{t:new Float64Array(128),iv:new Float32Array(128),ct:new Float32Array(128),n:0,i:0}});
+    h.resetPacing();h.perfBegin(owner);
+    return {h,owner,hz,tick(ms=1000/hz){clock+=ms;const before=rendered;h.frame();check(rendered-before<=1,'multiple renders per tick');return rendered-before;},count:()=>rendered,setMode:x=>{mode=x;}};
+   }
+   function run(t,seconds){for(let i=0;i<seconds*t.hz;i++)t.tick();}
+   try{
+    Object.defineProperty(performance,'now',{configurable:true,value:()=>clock});
+    for(const hz of [30,60,90,120])for(const target of [30,60]){
+     const t=make(hz,target,'idle');run(t,5);t.setMode('active');
+     const n=t.count();run(t,20);
+     const fps=(t.count()-n)/20,report=t.h.perfEnd(t.owner);
+     check(Math.abs(fps-Math.min(hz,target))<.2,'target cadence '+hz+'/'+target+' actual '+fps);
+     check(report&&report.sec>=15,'missing active report');
+     if(hz===30&&target===60)check(report.capped||report.uncertain,'30Hz cap mistaken for overload');
+     else check(!report.capped&&!report.uncertain,'false cap '+hz+'/'+target);
+     rows.push({hz,target,fps,report});
+    }
+    const overloaded=make(60,60);
+    for(let i=0;i<600;i++)overloaded.tick(i%2?40:60);
+    const bad=overloaded.h.perfEnd(overloaded.owner);
+    check(bad&&bad.late>.15&&!bad.capped&&!bad.uncertain,'irregular slow frames not recognized');
+    check(gfxReport(bad,true)===null&&gfxReport(bad,true)==='down','two-bad hysteresis');
+    check(gfxStep(true)==='low','wrong effective low');
+    check(gfxReport(bad,true)===null&&gfxReport(bad,true)===null&&gfxStep(true)==='low','explicit FPS phantom low30');
+    const good={sec:20,late:0,p95:1.1};
+    for(let i=0;i<5;i++)check(gfxReport(good,true)===null,'premature upgrade');
+    check(gfxReport(good,true)==='up'&&gfxStep(true)==='med','six-good hysteresis');
+    gfxReport(bad,true);check(readGfx().bad===1,'missing bad streak');
+    setBattleFps(30);check(readGfx().bad===0&&readGfx().good===0,'FPS change did not reset streak');
+    check(gfxReport({...bad,uncertain:true},true)===null&&readGfx().bad===0,'ambiguous report counted');
+    setGfx('high');check(gfxReport(bad,true)===null&&gfxStep(true)==='high','manual profile overridden');
+    setGfx('auto');gfxMemFallback(true);for(let i=0;i<7;i++)check(gfxReport(good,true)===null,'memory lock bypassed');
+    check(readGfx().noUp&&gfxStep(true)==='low','memory fallback changed');
+    const mix=make(60,60);run(mix,18);setBattleFps(30);run(mix,18);
+    check(mix.h.perfEnd(mix.owner)===null,'mixed FPS contaminated report');
+    const pref=make(60,60);run(pref,18);setGfx('med');setGfx('auto');run(pref,18);
+    check(pref.h.perfEnd(pref.owner)===null,'changed profile contaminated report');
+    const gap=make(120,60);run(gap,5);gap.tick(500);check(gap.tick(8.333)===0,'catch-up burst after long gap');
+    const oldHidden=Object.getOwnPropertyDescriptor(document,'hidden');
+    const hidden=make(60,60);run(hidden,5);const before=hidden.h.pa.n;
+    try{Object.defineProperty(document,'hidden',{configurable:true,value:true});run(hidden,5);check(hidden.h.pa.n===before,'hidden frames counted');}
+    finally{if(oldHidden)Object.defineProperty(document,'hidden',oldHidden);else delete document.hidden;}
+    hidden.h.resetPacing();const n=hidden.h.pa.n;run(hidden,.5);check(hidden.h.pa.n===n,'wake warmup counted');
+    return {rows,overload:bad,mixed:true,manual:true,hysteresis:true,memoryLock:true,wake:true};
+   }finally{
+    if(oldNow)Object.defineProperty(performance,'now',oldNow);else delete performance.now;
+    if(priorFps===null)localStorage.removeItem('dune-battle-fps');else localStorage.setItem('dune-battle-fps',priorFps);
+    setGfx(priorGfx);
+   }
+  });
+  assert.equal(pacing.rows.length,8);
+  fs.writeFileSync(path.join(out,'pacing-'+width+'.json'),JSON.stringify(pacing,null,2));
+  console.log('PASS adaptive pacing '+width+' '+JSON.stringify(pacing));
   const samples=[];
   const check=async label=>{
    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
