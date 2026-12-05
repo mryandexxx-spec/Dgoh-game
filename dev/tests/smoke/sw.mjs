@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { serve } from '../lib/serve.mjs';
 
@@ -114,11 +115,65 @@ if (C) {   // 4. B → C: изменён один ассет
   check(Object.keys(stC).includes('dune-goh-' + vC) && !LOG.some(([, c]) => c === 404), `B→C: оболочка dune-goh-${vC}, без 404`);
 }
 
+// Arena material offline bytes: inspect the final candidate (C when supplied),
+// never the published baseline A. Do not warm KTX2/decoder here: they must already
+// be in the normal non-lazy cache. JPEG fallback is intentionally fetched on demand.
+const offlineDir = C || B, offlineAssets = swList(offlineDir, 'ASSETS'), offlineLazy = new Set(swList(offlineDir, 'LAZY'));
+const arenaStems = ['arena-rock-2', 'arena-rocky-ground', 'arena-layered-rock', 'arena-industrial-concrete', 'arena-industrial-panel'];
+const offlineFiles = [];
+function expectOfflineFile(pattern, label, lazy) {
+  const found = offlineAssets.filter(p => pattern.test(p));
+  check(found.length === 1, 'candidate SW declares exactly one ' + label);
+  if (found.length !== 1) return;
+  const file = found[0], bytes = fs.readFileSync(path.join(offlineDir, file)), sha256 = createHash('sha256').update(bytes).digest('hex');
+  check(file.includes('.' + sha256.slice(0, 8) + '.') && offlineLazy.has(file) === lazy, 'candidate content hash and lazy role: ' + file);
+  offlineFiles.push({ path: file, bytes: bytes.length, sha256, lazy });
+}
+for (const stem of arenaStems) for (const role of ['alb', 'nrm']) for (const [kind, ext] of [['ktx2', 'ktx2'], ['tex', 'jpg']])
+  expectOfflineFile(new RegExp('^assets/' + kind + '/' + stem + '-' + role + '\\.[0-9a-f]{8}\\.' + ext + '$'), stem + '-' + role + '.' + ext, ext === 'jpg');
+check(offlineFiles.length === 20, 'candidate includes all 20 arena map files (five materials)');
+for (const [stem, ext] of [['decoder', 'js'], ['msc_basis_transcoder', 'js'], ['msc_basis_transcoder', 'wasm']])
+  expectOfflineFile(new RegExp('^assets/ktx2/' + stem + '\\.[0-9a-f]{8}\\.' + ext + '$'), stem + '.' + ext, false);
+check(offlineFiles.length === 23, 'candidate includes the arena maps and all three ETC1S decoder dependencies');
+const probeBytes = (p, files) => p.evaluate(async files => {
+  const cache = await caches.open('dune-goh-assets'), result = [];
+  for (const file of files) {
+    const url = new URL(file.path, location.href).href, before = !!(await cache.match(url));
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const response = await fetch(url, { cache: 'no-store', signal: controller.signal }), bytes = await response.arrayBuffer();
+      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      const sha256 = [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, '0')).join('');
+      result.push({ path: file.path, status: response.status, bytes: bytes.byteLength, sha256, ok: response.ok && bytes.byteLength === file.bytes && sha256 === file.sha256, cachedBefore: before, cachedAfter: !!(await cache.match(url)) });
+    } catch (e) { result.push({ path: file.path, ok: false, cachedBefore: before, error: String(e) }); }
+    finally { clearTimeout(timer); }
+  }
+  return result;
+}, files);
+const cachedBeforeOffline = new Set((await cacheState(pb))['dune-goh-assets'] || []);
+const nonLazyOffline = offlineFiles.filter(f => !f.lazy);
+const missingWarm = nonLazyOffline.filter(f => !cachedBeforeOffline.has(f.path)).map(f => f.path);
+check(!missingWarm.length,
+  'normal warm cache already contains every arena KTX2 and decoder dependency: ' + (nonLazyOffline.length - missingWarm.length) + '/' + nonLazyOffline.length + (missingWarm.length ? ' missing ' + missingWarm.join(', ') : ''));
+const lazyProof = await probeBytes(pb, offlineFiles.filter(f => f.lazy));
+const lazyBad = lazyProof.filter(r => !r.ok || !r.cachedAfter);
+check(lazyProof.length === 10 && !lazyBad.length, 'on-demand arena JPEG bytes/cache: ' + lazyProof.length + '/10; cached before ' + lazyProof.filter(r => r.cachedBefore).length + ', after ' + lazyProof.filter(r => r.cachedAfter).length + (lazyBad.length ? ' ' + JSON.stringify(lazyBad) : ''));
+
 // 5. нет сети: новая вкладка из кэша, 3D из кэша
 srv.dir(null);
+const offlineLogStart = LOG.length;
 const po = await open();
 const off = await po.evaluate(async () => ({ v: (document.getElementById('appver') || {}).textContent, b3: await loadB3(), duncan: !!(MODEL_DATA.duncan && MODEL_DATA.duncan.parts || MODEL_DATA.duncan), worm: !!MODEL_DATA.worm, mocap: typeof MOCAP_OK !== 'undefined' && MOCAP_OK, ktx2: typeof KTX2 === 'object' ? Object.keys(KTX2).length : -1 }));
 check(off.b3 === true && off.duncan && off.worm && off.mocap && off.ktx2 !== 0, `офлайн: ${JSON.stringify(off)}`);
+// The server now serves no files. Fetch all arena maps and decoder dependencies;
+// successful exact bodies must come from the SW asset cache, without HTTP hits.
+const offlineProof = await probeBytes(po, offlineFiles);
+const offlineBad = offlineProof.filter(r => !r.ok || !r.cachedBefore || !r.cachedAfter);
+const offlinePaths = new Set(offlineFiles.map(f => f.path));
+const offlineHits = LOG.slice(offlineLogStart).filter(([f]) => offlinePaths.has(f));
+check(offlineProof.length === 23 && !offlineBad.length && !offlineHits.length,
+  'offline arena maps + ETC1S decoder: exact bytes/cache ' + (offlineProof.length - offlineBad.length) + '/23, network hits ' + offlineHits.length + (offlineBad.length ? ' ' + JSON.stringify(offlineBad) : ''));
+
 
 // 6. первая установка в новом профиле (фаза 5, шаг 7): прежние вкладки закрыты — их 3D на SwiftShader душит воркер KTX2 (сторож 30 с);
 // отдельный сервер с max-age=600, как GitHub Pages: страница (ещё без SW) и докачка делят HTTP-кэш, поэтому повторный запрос

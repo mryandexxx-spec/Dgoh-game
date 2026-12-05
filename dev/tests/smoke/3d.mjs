@@ -383,31 +383,274 @@ if(OUT&&(has('--hero-light-ab')||(lightRelease&&process.env.GITHUB_EVENT_NAME===
   await page.close();
   try{await heroLightEvidence();}catch(e){errors.push('ROSTER-LIGHT-01 A/B: '+String(e.message));}
 }
-// MAT-02: release-specific paired real battle frames in existing 3D jobs.
-// Manual --arena-material-ab is available for future catalog work.
+// MAT-03: the accepted subset in the existing phone/desktop resource jobs.
+// Counts without owned maps are explicitly derived; Giedi MED also has a
+// separate actual all-missing witness. No request is held during art warmup.
 async function arenaMaterialEvidence() {
-  const rows = [], failures = [], profiles = PHONE ? [['med',844,390],['low',667,375]] : [['high',960,600]];
-  const mean = a => a.reduce((n,x)=>n+x,0)/a.length;
-  const median = a => a.slice().sort((x,y)=>x-y)[Math.floor(a.length/2)];
-  const output = path.dirname(OUT);
+  const rows = [], failures = [], output = path.dirname(OUT);
+  const profiles = PHONE ? [['med',844,390],['low',667,375]] : [['high',960,600]];
+  const fullKeys = PHONE ? ['cave','caladan','sietch','arrakeen','giedi','canyon'] : ['giedi','canyon'];
+  const quickKeys = PHONE ? [] : ['cave','sietch','caladan','arrakeen'];
+  const plans = {
+    canyon: [{id:'canyonRock',target:'rocks',stem:'arena-rock-2',count:12,repeat:3,normalLevel:.40}],
+    cave: [{id:'rockyGround',target:'ground',stem:'arena-rocky-ground',count:1,repeat:22,normalLevel:.30}],
+    caladan: [{id:'rockyGround',target:'ground',stem:'arena-rocky-ground',count:1,repeat:22,normalLevel:.28}],
+    sietch: [{id:'layeredRock',target:'mesas',stem:'arena-layered-rock',count:14,repeat:3,normalLevel:.38}],
+    arrakeen: [{id:'layeredRock',target:'mesas',stem:'arena-layered-rock',count:14,repeat:3,normalLevel:.38}],
+    giedi: [{id:'industrialConcrete',target:'ground',stem:'arena-industrial-concrete',count:1,repeat:12,normalLevel:.32},
+      {id:'industrialPanel',target:'towers',stem:'arena-industrial-panel',count:34,repeat:1,normalLevel:.35,tint:'#64564E'}],
+  };
+  const mean = values => values.reduce((n,x)=>n+x,0)/values.length;
+  const same = (a,b) => JSON.stringify(a) === JSON.stringify(b);
+  const insist = (condition,message) => { if (!condition) throw Error(message); };
+  // Historical common cycles: desktop 175.7 s, phone 138.8 s. Keep the
+  // existing 16-minute jobs; reserve at most 10 minutes for this evidence.
+  const started = Date.now(), limit = 10*60000;
+  fs.mkdirSync(output,{recursive:true});
+  const save = () => fs.writeFileSync(path.join(output,'smoke-arena-mat-'+(PHONE?'phone':'desktop')+'.json'),JSON.stringify(rows,null,2));
+  const bounded = async (label,work,ms=60000) => {
+    let timer;
+    try { return await Promise.race([work(),new Promise((_,reject)=>{timer=setTimeout(()=>{
+      const error=Error(label+' timed out');error.mat03Timeout=true;reject(error);
+    },ms);})]); }
+    finally { clearTimeout(timer); }
+  };
   try {
     for (const [quality,width,height] of profiles) {
-      const row={quality,width,height,variants:[]};
-      rows.push(row);
       const ctx = await browser.createBrowserContext(), p = await ctx.newPage(), pageErrors=[];
-      let mode='normal', requests=[], held=[];
+      let mode='normal', requests=[], held=[], witness=null, canyonWitness=null, profileFailed=false;
+      const mapRequest = url => url.includes('/arena-') && /\.(?:ktx2|jpg)(?:\.txt)?$/.test(url);
+      const route = request => {
+        const url=request.url();
+        if (mapRequest(url)) {
+          if (mode==='hold'||(mode==='hold-panel'&&url.includes('/arena-industrial-panel-'))) { held.push(request); return; }
+          if (mode==='missing' || (mode==='jpeg' && /\.ktx2(?:\.txt)?$/.test(url)) ||
+              (mode==='partial' && url.includes('/arena-industrial-panel-alb.')))
+            return request.abort().catch(()=>{});
+        }
+        return (/^(file|data|blob):|^http:\/\/127\.0\.0\.1:/.test(url)?request.continue():request.abort()).catch(()=>{});
+      };
+      p.on('request',request=>{
+        if(mapRequest(request.url()))requests.push({url:request.url(),mode});
+        return route(request);
+      });
+      p.on('pageerror',error=>pageErrors.push(error.message));
+      p.on('console',message=>{
+        if(message.type()!=='error')return;
+        const url=message.location()?.url||'';
+        if(mapRequest(url)&&['missing','jpeg','partial','hold','hold-panel'].includes(mode))return;
+        if(/manifest/.test(message.text()+' '+url))return;
+        pageErrors.push('console: '+message.text().slice(0,200));
+      });
+      const exitBattle = async () => bounded('Arena disposal',()=>p.evaluate(async()=>{
+        const a=BT?.arena;
+        if(!a)return null;
+        const engine=a.engine, bindings=a._arenaMaterialBindings||[];
+        const maps=[...a.scene.textures.filter(t=>String(t.name||'').includes('/arena-')),
+          ...bindings.flatMap(b=>[b.albedo,b.normal]).filter(Boolean)];
+        const owned=[...new Set(maps.map(t=>t.getInternalTexture()).filter(Boolean))];
+        const wasBound=bindings.some(b=>b.albedo&&b.material.diffuseTexture===b.albedo);
+        curHost()?.start();
+        leaveBattle();closeInfo(true);closeOverlay();view='lobby';render();
+        const settled=await Promise.race([a._arenaMaterialTask||Promise.resolve('not-scoped'),new Promise((_,reject)=>setTimeout(()=>reject(Error('Cancellation timeout')),5000))]);
+        const cache=engine.getLoadedTexturesCache();
+        const remaining=cache.filter(t=>owned.includes(t)||String(t.url||'').includes('/arena-')).length;
+        const result={settled,wasBound,disposed:!a.alive&&a.scene.isDisposed,owned:owned.length,remaining};
+        if(window.__mat03)window.__mat03.current=null;
+        if(!result.disposed||remaining)throw Error('Arena ownership '+JSON.stringify(result));
+        return result;
+      }),10000);
+      const launchArena = async (key,settle=true) => {
+        await bounded('Launch '+key,()=>p.evaluate(key=>{
+          closeInfo(true);closeOverlay();S.skipDlg=true;
+          launch({mode:'camp',dlg:false,scene:key,i:0,title:'Material integration',desert:false,
+            squad:['leto','paul','jessica','duncan','gurney'],
+            enemy:['baron','feyd','rabban','piter','trooper'].map(id=>enemyProg(id,85,false))});
+          clearTimeout(BT.timer);BT.auto=false;
+          const unit=BT.B.units.find(x=>x.def.id==='paul');
+          BT.waiting=unit;BT.B.active=unit;BT.B.actor=unit.uid;ensureCur(BT.B,unit);renderBattle();
+        },key),45000);
+        if(!settle)return;
+        await p.waitForFunction(key=>BT?.arena?.key===key&&BT.arena.scene.getFrameId()>0&&Object.keys(BT.arena.units).length===10,{timeout:45000},key);
+        const state=await bounded('Optional maps '+key,()=>p.evaluate(async()=>{
+          const a=BT.arena;
+          return await Promise.race([a._arenaMaterialTask||Promise.resolve('not-scoped'),new Promise((_,reject)=>setTimeout(()=>reject(Error('Optional material deadline')),55000))]);
+        }));
+        await p.waitForFunction(()=>Object.values(BT.arena.units).filter(o=>['paul','jessica'].includes(o.def.id))
+          .every(o=>o.root._clipRest&&o.root.getChildMeshes().filter(m=>m.skeleton)
+            .every(m=>(m.material.diffuseTexture||m.material.albedoTexture)?.isReady())),{timeout:45000});
+        await bounded('Ready '+key,()=>p.evaluate(async()=>{
+          const a=BT.arena, host=curHost();
+          if(!host?.running||document.getElementById('splash')||document.querySelector('.ui03-calendar-overlay'))throw Error('Obscured arena');
+          await a.scene.whenReadyAsync();host.stop();
+          for(let i=0;i<4;i++){a.scene.render();a.engine._gl.finish();}
+          const bindings=a._arenaMaterialBindings||[];
+          const fields=material=>({diffuseTexture:material.diffuseTexture,bumpTexture:material.bumpTexture,
+            diffuseColor:material.diffuseColor.clone(),invertNormalMapX:material.invertNormalMapX,invertNormalMapY:material.invertNormalMapY});
+          window.__mat03.current={a,host,bindings,bound:bindings.map(b=>fields(b.material)),
+            lightmaps:bindings.map(b=>b.material.lightmapTexture),groundLightmap:a.ground.material.lightmapTexture,
+            groundOriginal:a.ground.material.diffuseTexture};
+        }));
+        return state;
+      };
+      const variant = label => bounded('Variant '+label,()=>p.evaluate(async label=>{
+        const x=window.__mat03.current;
+        for(let i=0;i<x.bindings.length;i++){
+          const b=x.bindings[i], fields=label==='original'?b.original:x.bound[i], m=b.material;
+          if(!fields)throw Error('Missing material snapshot');
+          m.diffuseTexture=fields.diffuseTexture;m.bumpTexture=fields.bumpTexture;
+          m.diffuseColor.copyFrom(fields.diffuseColor);
+          m.invertNormalMapX=fields.invertNormalMapX;m.invertNormalMapY=fields.invertNormalMapY;
+        }
+        await x.a.scene.whenReadyAsync();
+      },label),45000);
+      const sample = (count,warm=4) => bounded('Resource sample',()=>p.evaluate(({count,warm})=>window.__mat03.sample(count,warm),{count,warm}),45000);
+      const cacheSignature = cache => JSON.stringify(cache);
+      const stable = async row => {
+        row.prewarm=[];
+        let last=null;
+        for(let i=0;i<4;i++){
+          const current=await sample(0);
+          row.prewarm.push({textures:current.textures,texturePixels:current.texturePixels,cache:current.cache});
+          if(last&&cacheSignature(last.cache)===cacheSignature(current.cache))return current;
+          last=current;
+        }
+        throw Error('Untouched material baseline cache did not stabilize');
+      };
+      const capture = async (row,label) => {
+        const name='smoke-arena-mat-'+quality+'-'+row.key+'-'+label;
+        const frame=await bounded('Canvas capture',()=>p.evaluate(()=>{
+          const a=window.__mat03.current.a,gl=a.engine._gl;
+          a.scene.render();gl.finish();
+          const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,pixels=new Uint8Array(w*h*4);
+          gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+          const c=document.createElement('canvas');c.width=w;c.height=h;
+          const g=c.getContext('2d'),im=g.createImageData(w,h);
+          for(let y=0;y<h;y++)im.data.set(pixels.subarray((h-y-1)*w*4,(h-y)*w*4),y*w*4);
+          g.putImageData(im,0,0);
+          return c.toDataURL('image/jpeg',.90).split(',')[1];
+        }),30000);
+        fs.writeFileSync(path.join(output,name+'-canvas.jpg'),Buffer.from(frame,'base64'));
+        await bounded('Screen capture',()=>p.screenshot({path:path.join(output,name+'.jpg'),type:'jpeg',quality:90}),30000);
+        (row.shots||(row.shots=[])).push(name+'-canvas.jpg',name+'.jpg');
+      };
+      const inspect = async (key,state,format='ktx2',partial=false) => {
+        const data=await bounded('Binding proof',()=>p.evaluate(()=>{
+          const x=window.__mat03.current,a=x.a,s=a.scene,engine=a.engine;
+          const texture=t=>t?{name:t.name,ready:t.isReady(),width:t.getSize().width,height:t.getSize().height,
+            repeat:[t.uScale,t.vScale],level:t.level,gamma:t.gammaSpace,
+            inScene:s.textures.includes(t),cached:engine.getLoadedTexturesCache().includes(t.getInternalTexture())}:null;
+          const original=t=>!t||!!(t.isReady()&&s.textures.includes(t)&&engine.getLoadedTexturesCache().includes(t.getInternalTexture()));
+          return {key:a.key,profile:gfx(a.small).level,isArena:a.isArena,raid:a.raid,
+            bindings:x.bindings.map((b,i)=>({id:b.id,target:b.target,status:b.status,
+              stem:b.spec.stem,repeat:b.spec.repeat,normalLevel:b.spec.normalLevel,
+              count:s.meshes.filter(m=>m.material===b.material).reduce((n,m)=>n+(m.metadata?.staticPropBatch?.count||1),0),
+              hasUV:s.meshes.filter(m=>m.material===b.material).every(m=>m.getVerticesData('uv')?.length>0),
+              hasLightmapUV:!b.material.lightmapTexture||s.meshes.filter(m=>m.material===b.material).every(m=>m.getVerticesData('uv2')?.length>0),
+              originalReady:original(b.original?.diffuseTexture)&&original(b.original?.bumpTexture),
+              originalColor:b.original?.diffuseColor.toHexString(),color:b.material.diffuseColor.toHexString(),
+              originalBound:b.material.diffuseTexture===b.original?.diffuseTexture&&b.material.bumpTexture===b.original?.bumpTexture,
+              originalNormalFlags:[b.original?.invertNormalMapX,b.original?.invertNormalMapY],
+              albedoBound:b.material.diffuseTexture===b.albedo,normalBound:b.material.bumpTexture===b.normal,
+              albedo:texture(b.albedo),normal:texture(b.normal),diffuse:texture(b.material.diffuseTexture),
+              bump:texture(b.material.bumpTexture),normalFlags:[b.material.invertNormalMapX,b.material.invertNormalMapY],
+              lightmapUnchanged:b.material.lightmapTexture===x.lightmaps[i]})),
+            groundLightmapUnchanged:a.ground.material.lightmapTexture===x.groundLightmap,
+            groundLightmap:!!a.ground.material.lightmapTexture,
+            groundHasUV:a.ground.getVerticesData('uv')?.length>0,
+            groundHasLightmapUV:!a.ground.material.lightmapTexture||a.ground.getVerticesData('uv2')?.length>0,
+            attempts:a._arenaMaterialAttempts||[]};
+        }));
+        insist(data.key===key&&data.profile===quality&&data.isArena&&!data.raid,'Wrong arena/profile');
+        insist(data.groundLightmapUnchanged,'Ground lightmap changed');
+        insist(data.groundHasUV&&data.groundHasLightmapUV,'Ground UV contract');
+        if(key==='canyon'&&quality!=='high')insist(data.groundLightmap,'Canyon baked lightmap lost');
+        const expected=plans[key]||[];
+        insist(data.bindings.length===expected.length,'Wrong binding count '+key);
+        for(const spec of expected){
+          const b=data.bindings.find(v=>v.id===spec.id&&v.target===spec.target);
+          insist(b&&b.stem===spec.stem&&b.count===spec.count&&b.hasUV&&b.hasLightmapUV&&b.repeat===spec.repeat&&
+            Math.abs(b.normalLevel-spec.normalLevel)<.001,'Binding/mesh contract '+key+'/'+spec.id);
+          insist(b.originalReady&&b.lightmapUnchanged,'Fallback or lightmap lost '+spec.id);
+          const failed=state==='fallback'||(partial&&spec.target==='towers');
+          if(failed){
+            insist(b.status==='fallback'&&!b.albedo&&!b.normal&&b.originalBound&&b.color===b.originalColor&&
+              same(b.normalFlags,b.originalNormalFlags),'Fallback appearance '+spec.id);
+            continue;
+          }
+          insist(b.status==='textured','Unexpected binding status '+spec.id+'/'+b.status);
+          const roles=quality==='low'?['albedo']:['albedo','normal'];
+          for(const role of roles){
+            const t=b[role],suffix=role==='albedo'?'alb':'nrm';
+            insist(t?.ready&&t.inScene&&t.cached&&t.width===512&&t.height===512&&
+              t.name.includes('/'+spec.stem+'-'+suffix+'.')&&t.name.endsWith('.'+format)&&
+              t.repeat.every(v=>v===spec.repeat)&&t.gamma===(role==='albedo'),'Map contract '+spec.id+'/'+role);
+          }
+          insist(b.albedoBound,'Albedo not bound '+spec.id);
+          if(quality==='low')insist(!b.normal&&!b.bump,'LOW must remain albedo only');
+          else insist(b.normalBound&&Math.abs(b.normal.level-spec.normalLevel)<.001&&
+            same(b.normalFlags,[false,true]),'Normal contract '+spec.id);
+          insist(b.color===(spec.tint||b.originalColor),'Material tint changed '+spec.id);
+        }
+        insist(!data.attempts.some(x=>x.result==='binding-error'),'Unexpected binding error');
+        if(quality==='low')insist(!data.attempts.some(x=>x.role==='nrm'),'LOW requested normal maps');
+        return data;
+      };
+      const budget = (row,baseline,candidate,control,drawProof=true) => {
+        const owned=new Set(candidate.ownedIds);
+        insist(candidate.ownedTextures===owned.size&&owned.size===plans[row.key].length*(quality==='low'?1:2),'Owned map count');
+        const remaining=candidate.cache.filter(t=>!owned.has(t.id));
+        insist(same(remaining,baseline.cache.filter(t=>!owned.has(t.id))),'Original cache identities changed');
+        insist(same(candidate.cache,control.cache),'Control cache identities changed');
+        for(const k of ['meshes','vertices','indices','materials','rt','geometry','materialOwners','lighting'])
+          insist(same(baseline[k],candidate[k])&&same(baseline[k],control[k]),'Scene contract changed '+k);
+        if(drawProof)for(const k of ['draws','passes','pixels']){
+          insist(baseline[k]>0&&candidate[k]<=baseline[k]*1.10&&control[k]<=baseline[k]*1.10&&
+            candidate.peak[k]<=baseline.peak[k]*1.10&&control.peak[k]<=baseline.peak[k]*1.10,'Render budget '+k);
+        }
+        const base={textures:baseline.textures-baseline.ownedTextures,
+          cachedTextures:baseline.cache.length-baseline.ownedIds.length,
+          texturePixels:baseline.texturePixels-baseline.ownedPixels};
+        insist(base.textures>0&&base.cachedTextures>0&&base.texturePixels>0,'Invalid derived baseline');
+        row.resourceBaseline={kind:'derived-excluding-exact-ready-owned-maps',...base};
+        const countException=row.key==='giedi'&&quality==='med';
+        if(countException){
+          insist(base.textures===37&&candidate.textures===41&&candidate.ownedTextures===4,'Giedi count outside approved 37 -> 41');
+          insist(witness&&witness.textures===37&&witness.texturePixels===base.texturePixels,'Missing actual Giedi cold-missing witness');
+          row.countApproval={baseline:37,candidate:41,percent:100*4/37,scope:'Giedi MED only'};
+        }else insist(candidate.textures<=base.textures*1.10,'Scene texture count budget');
+        insist(candidate.cache.length<=base.cachedTextures*1.10,'Cached texture count budget');
+        insist(candidate.texturePixels<=base.texturePixels*1.10,'Texture pixel budget');
+        insist(baseline.ownedTextures===candidate.ownedTextures&&control.ownedTextures===candidate.ownedTextures&&
+          baseline.textures===candidate.textures&&control.textures===candidate.textures,'Unexpected retained textures');
+      };
+      const one = async (key,kind,work) => {
+        insist(Date.now()-started<limit,'MAT-03 evidence deadline; remaining cases are incomplete');
+        const row={key,kind,quality,width,height,dpr:3,startedAt:new Date().toISOString()};
+        const errorStart=pageErrors.length;let fatal=null;rows.push(row);save();
+        try {
+          const remaining=limit-(Date.now()-started);
+          await bounded(quality+'/'+key+'/'+kind,()=>work(row),Math.min(quality==='high'?180000:120000,remaining));
+          insist(pageErrors.length===errorStart,'Browser errors '+pageErrors.slice(errorStart).join('; '));
+        }catch(error){row.error=String(error?.message||error);failures.push(quality+'/'+key+'/'+kind+': '+row.error);
+          if(error?.mat03Timeout||error?.name==='TimeoutError')fatal=error;}
+        finally{
+          try{const disposed=await exitBattle();if(disposed)row.lifecycle=disposed;}
+          catch(error){row.disposeError=String(error?.message||error);failures.push('disposal '+quality+'/'+key+': '+row.disposeError);}
+          for(const request of held.splice(0))await request.abort().catch(()=>{});
+          row.elapsedMs=Date.now()-Date.parse(row.startedAt);save();
+          console.log((row.error||row.disposeError?'FAIL':'PASS')+' MAT-03 '+quality+'/'+key+'/'+kind+' '+row.elapsedMs+'ms');
+        }
+        if(fatal)throw fatal;
+        return row;
+      };
+      const requestProof = (list,key) => {
+        for(const spec of plans[key])for(const role of quality==='low'?['alb']:['alb','nrm'])for(const ext of ['ktx2','jpg'])
+          insist(list.some(x=>x.url.includes('/'+spec.stem+'-'+role+'.')&&x.url.endsWith('.'+ext)),'Missing observed request '+spec.stem+'/'+role+'/'+ext);
+      };
       try {
         await p.setViewport({width,height,deviceScaleFactor:3,isMobile:PHONE,hasTouch:PHONE,isLandscape:true});
-        await p.emulateTimezone('Europe/Moscow'); await p.setCacheEnabled(false);
-        await p.setRequestInterception(true);
-        p.on('request',r=>{
-          const u=r.url(), rock=u.includes('/arena-rock-2-');
-          if(rock){requests.push(u);if(mode==='delay'){held.push(r);return;}
-            if(mode==='missing'||(mode==='jpeg'&&u.includes('.ktx2')))return r.abort().catch(()=>{});
-          }
-          return (/^(file|data|blob):|^http:\/\/127\.0\.0\.1:/.test(u)?r.continue():r.abort()).catch(()=>{});
-        });
-        p.on('pageerror',e=>pageErrors.push(e.message));
+        await p.emulateTimezone('Europe/Moscow');await p.setCacheEnabled(false);await p.setRequestInterception(true);
         await p.evaluateOnNewDocument((save,quality)=>{
           const s=JSON.parse(save),now=new Date(),y=now.getFullYear(),m=String(now.getMonth()+1).padStart(2,'0'),d=String(now.getDate()).padStart(2,'0');
           s.login={m:y+'-'+m,n:1,last:y+'-'+m+'-'+d};
@@ -419,148 +662,208 @@ async function arenaMaterialEvidence() {
             const pr=C.prototype,vp=pr.viewport,bf=pr.bindFramebuffer;
             pr.viewport=function(x,y,w,h){this.__matArea=w*h;window.__arenaMatStats.seg=false;return vp.call(this,x,y,w,h);};
             pr.bindFramebuffer=function(t,f){if(t!==0x8CA8)window.__arenaMatStats.seg=false;return bf.call(this,t,f);};
-            for(const n of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced']){
-              const f=pr[n];if(!f)continue;
-              pr[n]=function(...args){const s=window.__arenaMatStats;s.draws++;if(!s.seg){s.seg=true;s.passes++;s.pixels+=this.__matArea||0;}return f.apply(this,args);};
+            for(const name of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced']){
+              const draw=pr[name];if(!draw)continue;
+              pr[name]=function(...args){const s=window.__arenaMatStats;s.draws++;if(!s.seg){s.seg=true;s.passes++;s.pixels+=this.__matArea||0;}return draw.apply(this,args);};
             }
           }
         },LATE,quality);
         await p.goto(SRV.url(path.basename(html)),{waitUntil:'load',timeout:60000});
-        await p.waitForFunction(()=>{try{const s=start.writerLifecycle();return s.armed&&!s.blocked&&s.writer.status==='owned';}catch{return false;}},{timeout:30000});
-        if(!await p.evaluate(async()=>await loadB3()))throw Error('WebGL unavailable');
-        await sleep(500);
-        if(requests.length)throw Error('Arena maps entered 3D bootstrap');
-        const launchArena=async key=>{
-          await p.evaluate(key=>{
-            closeInfo(true);closeOverlay();S.skipDlg=true;
-            launch({mode:'camp',dlg:false,scene:key,i:0,title:'Material integration',desert:false,squad:['leto','paul','jessica','duncan','gurney'],enemy:['baron','feyd','rabban','piter','trooper'].map(id=>enemyProg(id,85,false))});
-            clearTimeout(BT.timer);BT.auto=false;const u=BT.B.units.find(x=>x.def.id==='paul');BT.waiting=u;BT.B.active=u;BT.B.actor=u.uid;ensureCur(BT.B,u);renderBattle();
-          },key);
-          await p.waitForFunction(key=>BT?.arena?.key===key&&BT.arena.scene.getFrameId()>0&&Object.keys(BT.arena.units).length===10,{timeout:45000},key);
-        };
-        const status=()=>p.evaluate(async()=>{
-          const a=BT.arena,m=a._arenaRockMaterial;
-          const state=await Promise.race([a._arenaMaterialTask||Promise.resolve('not-scoped'),new Promise((_,reject)=>setTimeout(()=>reject(Error('Optional material deadline')),55000))]);
-          return {state,profile:gfx(a.small).level,albedo:m?.diffuseTexture?.name||null,normal:m?.bumpTexture?.name||null,
-            normalLevel:m?.bumpTexture?.level||null,repeat:m?.diffuseTexture?.uScale||null,ready:!!m?.diffuseTexture?.isReady(),
-            ground:a.ground.material.diffuseTexture?.name,rocks:m?a.scene.meshes.filter(x=>x.material===m).length:0,lightmap:!!a.ground.material.lightmapTexture,
-            attempts:a._arenaMaterialAttempts||[]};
+        await p.waitForFunction(()=>{try{const s=start.writerLifecycle();return s.armed&&!s.blocked&&s.writer.status==='owned'&&
+          !document.getElementById('splash')&&!document.querySelector('.ui03-calendar-overlay');}catch{return false;}},{timeout:30000});
+        insist(await p.evaluate(async()=>await loadB3()),'WebGL unavailable');
+        insist(requests.length===0,'Arena maps entered 3D bootstrap');
+        insist(pageErrors.length===0,'Startup browser errors '+pageErrors.join('; '));
+        await p.evaluate(()=>{
+          const lab=window.__mat03={ids:new WeakMap(),serial:0,current:null};
+          lab.id=object=>{if(!object)return null;if(!lab.ids.has(object))lab.ids.set(object,++lab.serial);return lab.ids.get(object);};
+          lab.hash=data=>{
+            if(!data)return null;
+            const typed=ArrayBuffer.isView(data)?data:new Float64Array(data), bytes=new Uint8Array(typed.buffer,typed.byteOffset,typed.byteLength);
+            let h=2166136261;for(const byte of bytes)h=Math.imul(h^byte,16777619);
+            return bytes.length+':'+(h>>>0).toString(16);
+          };
+          lab.cache=engine=>{
+            const owners=new Map();
+            for(const scene of engine.scenes)for(const texture of scene.textures){
+              const internal=texture.getInternalTexture?.();if(!internal)continue;
+              const list=owners.get(internal)||[];list.push({scene:scene.uniqueId,texture:texture.uniqueId,name:texture.name,ready:texture.isReady()});owners.set(internal,list);
+            }
+            return engine.getLoadedTexturesCache().map(t=>({id:lab.id(t),url:t.url||'',source:t.source,width:t.width,height:t.height,
+              ready:t.isReady,refs:t._references,owners:(owners.get(t)||[]).sort((a,b)=>a.scene-b.scene||a.texture-b.texture)})).sort((a,b)=>a.id-b.id);
+          };
+          lab.sample=(count,warm=4)=>{
+            const x=lab.current,a=x.a,s=a.scene,gl=a.engine._gl;
+            for(let i=0;i<warm;i++){s.render();gl.finish();}
+            const samples=[];
+            for(let i=0;i<count;i++){
+              window.__arenaMatStats={draws:0,passes:0,pixels:0,seg:false};
+              const start=performance.now();s.render();gl.finish();samples.push({...window.__arenaMatStats,ms:performance.now()-start});
+            }
+            const own=[...new Set(x.bindings.flatMap(b=>[b.albedo,b.normal]).filter(Boolean))];
+            if(own.some(t=>!t.isReady()||!s.textures.includes(t)))throw Error('Owned map not ready/registered');
+            const internals=[...new Set(own.map(t=>t.getInternalTexture()).filter(Boolean))];
+            const targets=new Set(x.bindings.map(b=>b.material));
+            const meshes=[...new Set([a.ground,...s.meshes.filter(m=>targets.has(m.material))])];
+            const geometry=meshes.map(m=>({id:m.uniqueId,material:m.material.uniqueId,
+              buffers:['position','normal','uv','uv2','color'].map(k=>[k,lab.hash(m.getVerticesData(k))]),indices:lab.hash(m.getIndices())})).sort((a,b)=>a.id-b.id);
+            const vector=v=>v?.asArray?.()||null, color=c=>c?.asArray?.()||null;
+            const lighting={lights:s.lights.map(l=>({id:l.uniqueId,intensity:l.intensity,diffuse:color(l.diffuse),specular:color(l.specular),
+              position:vector(l.position),direction:vector(l.direction),ground:color(l.groundColor)})),
+              camera:{position:vector(a.camera.position),target:vector(a.camera.getTarget()),fov:a.camera.fov},
+              image:{exposure:s.imageProcessingConfiguration.exposure,contrast:s.imageProcessingConfiguration.contrast,
+                tone:s.imageProcessingConfiguration.toneMappingType,enabled:s.imageProcessingConfiguration.toneMappingEnabled}};
+            return {samples,meshes:s.meshes.length,vertices:s.meshes.reduce((n,m)=>n+m.getTotalVertices(),0),
+              indices:s.meshes.reduce((n,m)=>n+m.getTotalIndices(),0),materials:s.materials.length,rt:s.customRenderTargets.length,
+              textures:s.textures.length,texturePixels:s.textures.reduce((n,t)=>n+t.getSize().width*t.getSize().height,0),
+              ownedTextures:own.length,ownedIds:internals.map(lab.id).sort((a,b)=>a-b),
+              ownedPixels:own.reduce((n,t)=>n+t.getSize().width*t.getSize().height,0),cache:lab.cache(a.engine),
+              geometry,materialOwners:s.meshes.map(m=>[m.uniqueId,m.material?.uniqueId||null]).sort((a,b)=>a[0]-b[0]),lighting,
+              renderer:gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL||gl.RENDERER)};
+          };
         });
-        const exitBattle=async()=>{
-          const result=await p.evaluate(async()=>{
-            const a=BT.arena,engine=a.engine;
-            const owned=a.scene.textures.filter(t=>String(t.name||'').includes('arena-rock-2-')).map(t=>t.getInternalTexture()).filter(Boolean);
-            leaveBattle();closeInfo(true);closeOverlay();view='lobby';render();
-            const settled=await Promise.race([a._arenaMaterialTask||Promise.resolve('not-scoped'),new Promise((_,reject)=>setTimeout(()=>reject(Error('Cancellation timeout')),5000))]);
-            return {settled,disposed:!a.alive&&a.scene.isDisposed,remaining:engine.getLoadedTexturesCache().filter(t=>owned.includes(t)||String(t.url||'').includes('arena-rock-2-')).length};
-          });
-          if(!result.disposed||result.remaining!==0)throw Error('Arena texture ownership '+JSON.stringify(result));
+        const measured = async count => {
+          const result=await sample(count);
+          result.peak={};
+          if(count)for(const k of ['draws','passes','pixels']){const values=result.samples.map(s=>s[k]);result[k]=mean(values);result.peak[k]=Math.max(...values);}
+          if(count)result.syncMedianMs=result.samples.map(s=>s.ms).sort((a,b)=>a-b)[Math.floor(count/2)];
           return result;
         };
-        await launchArena('canyon');
-        const loaded=row.loaded=await status();
-        if(loaded.state!=='textured'||loaded.profile!==quality||!loaded.ready||!loaded.albedo?.includes('.ktx2')||loaded.rocks!==12||loaded.repeat!==3||
-            (quality==='low'?loaded.normal!==null:(!loaded.normal?.includes('.ktx2')||Math.abs(loaded.normalLevel-.40)>.001))||
-            !loaded.ground||loaded.ground.includes('arena-rock-2-'))throw Error('Approved map binding '+JSON.stringify(loaded));
-        if(quality!=='high'&&!loaded.lightmap)throw Error('Canyon baked lightmap lost');
-        await p.waitForFunction(()=>Object.values(BT.arena.units).filter(o=>['paul','jessica'].includes(o.def.id)).every(o=>o.root._clipRest&&o.root.getChildMeshes().filter(m=>m.skeleton).every(m=>(m.material.diffuseTexture||m.material.albedoTexture)?.isReady())),{timeout:45000});
-        await p.evaluate(async()=>{
-          const a=BT.arena,host=curHost();if(!host?.running||document.querySelector('.ui03-calendar-overlay'))throw Error('Obscured arena');
-          await a.scene.whenReadyAsync();host.stop();
-          const m=a._arenaRockMaterial;window.__mat02={a,host,m,alb:m.diffuseTexture,nrm:m.bumpTexture,ground:a.ground.material.diffuseTexture,lightmap:a.ground.material.lightmapTexture};
+        // A genuine missing-asset scene supplies the actual Giedi MED count
+        // before any successful JPEG decode in this context.
+        if(quality==='med')await one('giedi','cold-missing',async row=>{
+          mode='missing';const start=requests.length;
+          row.state=await launchArena('giedi');insist(row.state==='fallback','Cold missing state');
+          row.bindings=await inspect('giedi',row.state);row.requests=requests.slice(start);requestProof(row.requests,'giedi');
+          row.baseline=await stable(row);witness=row.baseline;
+          insist(witness.textures===37&&witness.ownedTextures===0,'Giedi actual original count must be 37');
         });
-        const variants=row.variants;
-        for(const label of ['candidate','baseline','control-return']){
-          const metrics=await p.evaluate(async label=>{
-            const {a,m,alb,nrm,ground,lightmap}=window.__mat02,s=a.scene,gl=a.engine._gl;
-            m.diffuseTexture=label==='baseline'?null:alb;m.bumpTexture=label==='baseline'?null:nrm;
-            await Promise.race([s.whenReadyAsync(),new Promise((_,reject)=>setTimeout(()=>reject(Error('Shader readiness timeout')),30000))]);
-            for(let i=0;i<4;i++){s.render();gl.finish();}
-            const samples=[];
-            // All profiles refresh shadows every 2 frames. Measure six full
-            // periods, not an odd median whose value depends on phase.
-            for(let i=0;i<12;i++){window.__arenaMatStats={draws:0,passes:0,pixels:0,seg:false};const t=performance.now();s.render();gl.finish();samples.push({...window.__arenaMatStats,ms:performance.now()-t});}
-            if(a.ground.material.diffuseTexture!==ground||a.ground.material.lightmapTexture!==lightmap)throw Error('Ground changed');
-            const meshes=s.meshes.length,vertices=s.meshes.reduce((n,x)=>n+x.getTotalVertices(),0),indices=s.meshes.reduce((n,x)=>n+x.getTotalIndices(),0);
-            const texturePixels=s.textures.reduce((n,t)=>n+t.getSize().width*t.getSize().height,0);
-            const extraPixels=[alb,nrm].filter(Boolean).reduce((n,t)=>n+t.getSize().width*t.getSize().height,0);
-            return {samples,meshes,vertices,indices,texturePixels,extraPixels,rt:s.customRenderTargets.length};
-          },label);
-          const variant={label,...metrics,peak:{}};
-          for(const k of ['draws','passes','pixels']){
-            const samples=metrics.samples.map(s=>s[k]);variant[k]=mean(samples);variant.peak[k]=Math.max(...samples);
-          }
-          variant.ms=median(metrics.samples.map(s=>s.ms));
-          variants.push(variant);
-          if(label!=='control-return'){
-            const frame=await p.evaluate(()=>{
-              const a=window.__mat02.a,gl=a.engine._gl;a.scene.render();gl.finish();
-              const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,p=new Uint8Array(w*h*4);
-              gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,p);
-              const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d'),im=g.createImageData(w,h);
-              for(let y=0;y<h;y++)im.data.set(p.subarray((h-y-1)*w*4,(h-y)*w*4),y*w*4);g.putImageData(im,0,0);
-              return c.toDataURL('image/png').split(',')[1];
-            });
-            fs.writeFileSync(path.join(output,'smoke-arena-mat-'+quality+'-'+label+'-canvas.png'),Buffer.from(frame,'base64'));
-            await p.screenshot({path:path.join(output,'smoke-arena-mat-'+quality+'-'+label+'.png')});
-          }
-        }
-        const cand=variants[0],baseline=variants[1],control=variants[2];
-        for(const k of ['draws','passes','pixels']){
-          if(!cand[k]||!baseline[k]||cand[k]>baseline[k]*1.10||control[k]>baseline[k]*1.10||
-             cand.peak[k]>baseline.peak[k]*1.10||control.peak[k]>baseline.peak[k]*1.10)
-            throw Error('Arena resource budget '+quality+'/'+k+' '+JSON.stringify(variants.map(v=>({label:v.label,mean:v[k],peak:v.peak[k],samples:v.samples.map(s=>s[k])}))));
-        }
-        for(const k of ['meshes','vertices','indices','rt'])if(cand[k]!==baseline[k]||control[k]!==baseline[k])throw Error('Arena geometry/targets changed '+k);
-        if(cand.extraPixels>(cand.texturePixels-cand.extraPixels)*.10)throw Error('Arena texture pixel budget');
-        await p.evaluate(()=>{window.__mat02.host.start();delete window.__mat02;});
-        row.lifecycle=await exitBattle();
-        // One phone case covers genuine KTX2 failure, complete missing asset,
-        // scope isolation, and departure while both map requests are pending.
+        mode='normal';
+        for(const key of fullKeys)await one(key,'paired-12-frame',async row=>{
+          row.state=await launchArena(key);insist(row.state==='textured','Candidate state '+row.state);
+          row.bindings=await inspect(key,row.state);
+          await variant('original');const prewarm=await stable(row);row.baseline=await measured(12);
+          insist(same(prewarm.cache,row.baseline.cache),'Measured baseline changed stabilized cache identities');
+          await capture(row,'baseline');
+          const afterCapture=await sample(0,0);insist(same(afterCapture.cache,row.baseline.cache),'Baseline capture changed cache identities');
+          await variant('candidate');row.candidate=await measured(12);await capture(row,'candidate');
+          await variant('original');row.control=await measured(12);
+          budget(row,row.baseline,row.candidate,row.control);
+          await variant('candidate');await inspect(key,'textured');
+          row.boundDisposalRequired=true;
+        });
+        for(const key of quickKeys)await one(key,'high-binding-frame',async row=>{
+          row.state=await launchArena(key);insist(row.state==='textured','HIGH quick candidate state');
+          row.bindings=await inspect(key,row.state);row.candidate=await sample(0);
+          await variant('original');row.original=await sample(0);
+          for(const k of ['geometry','materialOwners','lighting','textures','texturePixels'])
+            insist(same(row.candidate[k],row.original[k]),'HIGH quick contract changed '+k);
+          insist(same(row.candidate.cache,row.original.cache),'HIGH quick cache changed');
+          await variant('candidate');await inspect(key,'textured');row.control=await sample(0);
+          budget(row,row.original,row.candidate,row.control,false);await capture(row,'candidate');
+          row.boundDisposalRequired=true;row.coverage='bindings/profile/UV/lightmap/count/cache/frame; no repeated 12-frame A/B';
+        });
         if(quality==='med'){
-          // Cold JPEG path first; verify all four failed requests really occurred.
-          mode='missing';let requestStart=requests.length;await launchArena('canyon');row.missing=await status();
-          row.missingRequests=requests.slice(requestStart);
-          if(row.missing.state!=='fallback'||row.missing.albedo||row.missing.normal||
-             !['alb','nrm'].every(role=>['ktx2','jpg'].every(ext=>row.missingRequests.some(u=>u.includes('arena-rock-2-'+role+'.')&&u.endsWith('.'+ext)))))
-            throw Error('Base fallback failed '+JSON.stringify({result:row.missing,requests:row.missingRequests}));
-          await exitBattle();
-          mode='jpeg';requestStart=requests.length;await launchArena('canyon');row.jpeg=await status();
-          row.jpegRequests=requests.slice(requestStart);
-          if(row.jpeg.state!=='textured'||!row.jpeg.albedo?.includes('.jpg')||!row.jpeg.normal?.includes('.jpg')||
-             !['alb','nrm'].every(role=>['ktx2','jpg'].every(ext=>row.jpegRequests.some(u=>u.includes('arena-rock-2-'+role+'.')&&u.endsWith('.'+ext)))))
-            throw Error('JPEG fallback failed '+JSON.stringify({result:row.jpeg,requests:row.jpegRequests}));
-          await exitBattle();
-          // Repeat the exact original regression AFTER the JPEG has decoded.
-          mode='missing';requestStart=requests.length;await launchArena('canyon');row.warmMissing=await status();
-          row.warmMissingRequests=requests.slice(requestStart);
-          if(row.warmMissing.state!=='fallback'||row.warmMissing.albedo||row.warmMissing.normal||
-             !['alb','nrm'].every(role=>['ktx2','jpg'].every(ext=>row.warmMissingRequests.some(u=>u.includes('arena-rock-2-'+role+'.')&&u.endsWith('.'+ext)))))
-            throw Error('Warm base fallback failed '+JSON.stringify({result:row.warmMissing,requests:row.warmMissingRequests}));
-          await exitBattle();
-          mode='normal';const count=requests.length;await launchArena('giedi');row.scope=await status();
-          if(row.scope.state!=='not-scoped'||requests.length!==count)throw Error('Material leaked into another arena');
-          await exitBattle();
-          mode='delay';await launchArena('canyon');
-          for(let i=0;i<100&&!held.length;i++)await sleep(20);
-          if(!held.length)throw Error('No pending map request to cancel');
-          row.cancel=await exitBattle();
-          if(row.cancel.settled!=='cancelled')throw Error('Departure did not cancel pending material');
-          for(const req of held.splice(0))await req.abort().catch(()=>{});
+          for(const key of ['desert','court'])await one(key,'negative-scope',async row=>{
+            mode='normal';const start=requests.length;
+            row.state=await launchArena(key);insist(row.state==='not-scoped','Unexpected material scope');
+            row.bindings=await inspect(key,row.state);insist(requests.length===start,'Maps requested outside approved scope');
+          });
+          // Retain the accepted Canyon fallback contract as well as exercising
+          // the new two-binding Giedi path. No screenshots or 12-frame repeats.
+          for(const [kind,fault,state] of [['cold-missing','missing','fallback'],['jpeg','jpeg','textured'],['warm-missing','missing','fallback']]){
+            await one('canyon',kind,async row=>{
+              mode=fault;const start=requests.length;
+              row.state=await launchArena('canyon');insist(row.state===state,'Canyon fallback state '+kind);
+              row.bindings=await inspect('canyon',state,kind==='jpeg'?'jpg':'ktx2');
+              row.requests=requests.slice(start);requestProof(row.requests,'canyon');
+              row.resources=await p.evaluate(()=>{
+                const x=window.__mat03.current,s=x.a.scene;
+                const own=[...new Set(x.bindings.flatMap(b=>[b.albedo,b.normal]).filter(Boolean))];
+                return {textures:s.textures.length,texturePixels:s.textures.reduce((n,t)=>n+t.getSize().width*t.getSize().height,0),ownedTextures:own.length};
+              });
+              const b=row.bindings.bindings[0];
+              if(state==='fallback')insist(!b.diffuse&&!b.bump,'Canyon fallback must be original null/null');
+              if(kind==='cold-missing')canyonWitness=row.resources;
+              const expected=kind==='jpeg'?2:0;
+              insist(canyonWitness&&row.resources.ownedTextures===expected&&
+                row.resources.textures===canyonWitness.textures+expected&&
+                row.resources.texturePixels===canyonWitness.texturePixels+expected*512*512,'Canyon fallback resources');
+              if(state==='textured')row.boundDisposalRequired=true;
+            });
+          }
+          for(const [kind,fault,state] of [['jpeg','jpeg','textured'],['warm-missing','missing','fallback'],['partial-albedo','partial','partial']]){
+            await one('giedi',kind,async row=>{
+              mode=fault;const start=requests.length;
+              row.state=await launchArena('giedi');insist(row.state===state,'Fallback state '+kind);
+              row.bindings=await inspect('giedi',state,kind==='jpeg'?'jpg':'ktx2',kind==='partial-albedo');
+              row.requests=requests.slice(start);
+              if(kind!=='partial-albedo')requestProof(row.requests,'giedi');
+              row.resources=await sample(0);
+              const expected=kind==='jpeg'?4:kind==='partial-albedo'?2:0;
+              insist(row.resources.ownedTextures===expected&&row.resources.textures===37+expected,'Fallback retained texture count');
+              insist(witness&&row.resources.texturePixels===witness.texturePixels+expected*512*512,'Fallback texture pixel count');
+              if(kind==='partial-albedo'){
+                insist(row.bindings.attempts.some(a=>a.id==='industrialPanel'&&a.role==='nrm'&&a.result==='ready'),'Unused normal was not actually decoded');
+                insist(row.requests.some(x=>x.url.includes('/arena-industrial-panel-alb.')&&x.url.endsWith('.jpg')),'Partial JPEG failure not observed');
+                row.unusedNormalDisposed=true;
+              }
+              if(state!=='fallback')row.boundDisposalRequired=true;
+            });
+          }
+          for(const key of ['cave','caladan','cave'])await one(key,'re-entry',async row=>{
+            mode='normal';row.state=await launchArena(key);insist(row.state==='textured','Re-entry failed');
+            row.bindings=await inspect(key,row.state);row.resources=await sample(0);
+            insist(row.resources.ownedTextures===2,'Re-entry ownership count');
+            row.boundDisposalRequired=true;
+          });
+          await one('giedi','pending-cancel',async row=>{
+            mode='hold';const start=requests.length;
+            await launchArena('giedi',false);
+            for(let i=0;i<100&&held.length<4;i++)await sleep(20);
+            row.requests=requests.slice(start);
+            insist(held.length===4,'Expected four pending Giedi maps');
+            row.lifecycle=await exitBattle();
+            insist(row.lifecycle?.settled==='cancelled','Pending task did not cancel');
+          });
+          await one('giedi','mixed-bound-pending-cancel',async row=>{
+            mode='hold-panel';const start=requests.length;
+            await launchArena('giedi',false);
+            await p.waitForFunction(()=>BT?.arena?._arenaMaterialBindings?.some(b=>b.target==='ground'&&b.status==='textured'),{timeout:20000});
+            for(let i=0;i<100&&held.length<2;i++)await sleep(20);
+            row.requests=requests.slice(start);
+            insist(held.length===2,'Expected two pending panel maps');
+            row.states=await p.evaluate(()=>BT.arena._arenaMaterialBindings.map(b=>({target:b.target,status:b.status})));
+            insist(row.states.some(b=>b.target==='towers'&&b.status==='pending'),'Panel binding must remain pending');
+            row.lifecycle=await exitBattle();
+            insist(row.lifecycle?.settled==='cancelled'&&row.lifecycle.wasBound&&row.lifecycle.owned===2,'Mixed bound/pending cancellation failed');
+            row.boundDisposalRequired=true;
+          });
         }
-        if(pageErrors.length)throw Error('Browser errors '+pageErrors.join('; '));
-      } catch(error) {
-        row.error=String(error?.message||error);
-        failures.push(quality+': '+row.error);
-      } finally {for(const req of held)await req.abort().catch(()=>{});await ctx.close();}
+        for(const row of rows.filter(r=>r.quality===quality&&r.boundDisposalRequired))
+          if(!row.lifecycle?.wasBound){row.error=row.error||'Bound-map disposal not exercised';failures.push(quality+'/'+row.key+': bound disposal missing');}
+        insist(pageErrors.length===0,'Profile browser errors '+pageErrors.join('; '));
+      }catch(error){
+        profileFailed=true;
+        const message=String(error?.message||error);failures.push(quality+': '+message);
+        rows.push({quality,kind:'profile-failure',error:message});save();
+      }finally{
+        for(const request of held.splice(0))await request.abort().catch(()=>{});
+        await bounded('Profile context close',()=>ctx.close(),10000).catch(error=>{failures.push(quality+': '+error.message);});
+        save();
+      }
+      if(profileFailed&&Date.now()-started>=limit)break;
     }
+    const expected=PHONE?12:2, completed=rows.filter(r=>r.kind==='paired-12-frame'&&!r.error&&!r.disposeError).length;
+    insist(completed===expected,'Incomplete paired evidence '+completed+'/'+expected);
+    if(!PHONE)insist(rows.filter(r=>r.kind==='high-binding-frame'&&!r.error&&!r.disposeError).length===4,'Incomplete HIGH quick frames');
     if(failures.length)throw Error(failures.join('; '));
-  } finally {fs.writeFileSync(path.join(output,'smoke-arena-mat-'+(PHONE?'phone':'desktop')+'.json'),JSON.stringify(rows,null,2));}
+  }finally{save();}
 }
-const matRelease=JSON.parse(fs.readFileSync(path.resolve(HERE,'../../version.json'),'utf8')).v===189;
+const matRelease=JSON.parse(fs.readFileSync(path.resolve(HERE,'../../version.json'),'utf8')).v===190;
 if(OUT&&(has('--arena-material-ab')||(matRelease&&process.env.GITHUB_EVENT_NAME==='pull_request'&&has('--resource-strict')))){
   if(!page.isClosed())await page.close();
-  try{await arenaMaterialEvidence();}catch(e){errors.push('MAT-02 A/B: '+String(e.message));}
+  try{await arenaMaterialEvidence();}catch(e){errors.push('MAT-03 A/B: '+String(e.message));}
 }
 
 await browser.close();
@@ -586,3 +889,4 @@ await browser.close(); await SRV.close();   // фаза 5: иначе HTTP-се�
 if (has('--strict') && Object.values(crit).some(v => !v)) process.exit(1);
 
 if (has('--resource-strict') && ['один WebGL-контекст', 'нет роста meshes/textures', 'нет ошибок консоли'].some(k => !crit[k])) process.exitCode = 1;
+
