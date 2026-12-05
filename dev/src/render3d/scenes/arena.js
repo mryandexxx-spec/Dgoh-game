@@ -34,7 +34,14 @@ class Arena3D extends GameScene {
     const S = this.scene = new B3.Scene(E); S.useRightHandedSystem = true; S.skipPointerMovePicking = true; S.autoClear = true;
     this.camera = new B3.UniversalCamera('cam', V3(0, 11, 18), S); this.camera.minZ = .1; this.camera.maxZ = 1200; this.camera.inputs.clear();
     this.raid = !!B.raid; this.summons = []; this.nA = B.units.filter(x => x.side === 'A').length;
-    withCtx({ scene: S, shadows: null }, () => { buildEnv(this, key, true); CTX.shadows = this.shadows; bakeStatic(this);
+    withCtx({ scene: S, shadows: null }, () => { buildEnv(this, key, true);
+    // Giedi's horizon and ground colors were also used as near-black, red
+    // fill light. Keep the environment palette, but correct the light colors.
+    if (key === 'giedi') {
+      const hemi = S.lights.find(l => l.name === 'hemi');
+      hemi.diffuse.set(.8, .72, .68); hemi.groundColor.set(.32, .27, .25);
+    }
+    CTX.shadows = this.shadows; bakeStatic(this);
     const rp = this.probe = new B3.ReflectionProbe('rp', Q.probe.arena, S); rp.renderList.push(this.sky, this.ground); rp.position = V3(0, 2, 0); rp.refreshRate = B3.RenderTargetTexture.REFRESHRATE_RENDER_ONCE; S.environmentTexture = rp.cubeTexture;
     for (const u of B.units) this.addUnit(u);
     this.setupFX();
@@ -64,8 +71,11 @@ class Arena3D extends GameScene {
     P.fxaaEnabled = true; P.samples = this.engine.webGLVersion >= 2 ? Q.msaa : 1;
     P.bloomEnabled = Q.bloom; P.bloomThreshold = .82; P.bloomWeight = .3; P.bloomKernel = 48; P.bloomScale = .5;
     P.imageProcessingEnabled = true; const ip = P.imageProcessing;
-    ip.toneMappingEnabled = true; ip.toneMappingType = B3.ImageProcessingConfiguration.TONEMAPPING_ACES; ip.exposure = 1.12; ip.contrast = 1.12;
-    ip.vignetteEnabled = true; ip.vignetteWeight = 1.6; ip.vignetteColor = new B3.Color4(.08, .04, .02, 0); ip.vignetteStretch = .3;
+    // The existing ACES grade crushed dark actor/terrain values on all
+    // profiles. Use Babylon's standard tone curve; retain the normal grade
+    // outside Giedi, where extra contrast and vignette compounded darkness.
+    ip.toneMappingEnabled = true; ip.toneMappingType = B3.ImageProcessingConfiguration.TONEMAPPING_STANDARD; ip.exposure = 1.12; ip.contrast = this.key === 'giedi' ? 1 : 1.12;
+    ip.vignetteEnabled = this.key !== 'giedi'; ip.vignetteWeight = 1.6; ip.vignetteColor = new B3.Color4(.08, .04, .02, 0); ip.vignetteStretch = .3;
     P.chromaticAberrationEnabled = Q.chromatic; if (P.chromaticAberration) P.chromaticAberration.aberrationAmount = 6;
     P.grainEnabled = Q.grain; P.grain.intensity = 5; P.grain.animated = true;
     P.sharpenEnabled = Q.sharpen; if (P.sharpen) P.sharpen.edgeAmount = .2;

@@ -194,7 +194,70 @@ async function slashShots(page, tag, quality) {
   }
 }
 
-async function staticPropsShots(html, tag, quality) {
+// ARENA-RENDER-FIX: inspect the actual mounted pipeline, not a filter
+// applied to screenshots. Capture natural shields first; only the separately
+// named Giedi diagnostic hides bubbles, without changing any battle state.
+async function captureArenaGrade(page,tag,quality,arena) {
+  const name='grade-'+arena+'-'+tag+'-'+quality;
+  await page.evaluate(arena=>{
+    const a=BT.arena,host=curHost();
+    if(!a||a.key!==arena||!host?.isCur(a)||BT.B.units.length!==10||document.querySelector('.ui03-calendar-overlay'))throw Error('Incorrect grade fixture');
+    const bubbles=Object.values(a.units).filter(o=>o.bubble).map(o=>({o,b:o.bubble,enabled:o.bubble.isEnabled(),alpha:o.bubble.material.alpha,k:o.shieldK,visible:o.bubble._shieldVisible}));
+    if(bubbles.filter(x=>x.enabled&&x.alpha>0).length<5)throw Error('Expected normal active shields');
+    const state=()=>JSON.stringify(BT.B.units.map(u=>({uid:u.uid,hp:u.hp,shield:u.shield,dead:u.dead})));
+    const camera=()=>JSON.stringify({p:a.camera.position.asArray(),r:a.camera.rotation.asArray(),fov:a.camera.fov,target:a.camera.getTarget().asArray()});
+    const oldStart=host.start,own=Object.prototype.hasOwnProperty.call(host,'start');
+    host.stop();host.start=()=>{};
+    window.__arenaGrade={a,host,oldStart,own,bubbles,state,camera,combat:state(),view:camera()};
+  },arena);
+  try{
+    const snap=await page.evaluate(async()=>{
+      const L=window.__arenaGrade,{a,host}=L,s=a.scene,ip=s.imageProcessingConfiguration,hemi=s.lights.find(l=>l.name==='hemi');
+      if(curHost()!==host||host.running||!ip||!hemi)throw Error('Lost controlled grade scene');
+      await s.whenReadyAsync();
+      s.render();a.engine._gl.finish();
+      return {standard:ip.toneMappingType===B3.ImageProcessingConfiguration.TONEMAPPING_STANDARD,tone:ip.toneMappingEnabled,exposure:ip.exposure,contrast:ip.contrast,vignette:ip.vignetteEnabled,post:s.postProcessesEnabled,applyByPost:ip.applyByPostProcess,hemi:hemi.diffuse.asArray(),ground:hemi.groundColor.asArray(),intensity:hemi.intensity,baked:!!a.ground.material.lightmapTexture,shields:L.bubbles.filter(x=>x.b.isEnabled()).length,camera:JSON.parse(L.view)};
+    });
+    await page.screenshot({path:path.join(OUT,name+'.jpg'),type:'jpeg',quality:90});
+    if(arena==='giedi'){
+      await page.evaluate(()=>{
+        const L=window.__arenaGrade;for(const x of L.bubbles)x.b.setEnabled(false);
+        L.a.scene.render();L.a.engine._gl.finish();
+      });
+      await page.screenshot({path:path.join(OUT,name+'-no-shield-diagnostic.jpg'),type:'jpeg',quality:90});
+    }
+    await page.evaluate(()=>{
+      const L=window.__arenaGrade;
+      for(const x of L.bubbles)x.b.setEnabled(x.enabled);
+      if(L.state()!==L.combat||L.camera()!==L.view||L.bubbles.some(x=>x.o.shieldK!==x.k||x.b._shieldVisible!==x.visible||x.b.material.alpha!==x.alpha))throw Error('Grade capture changed battle state');
+    });
+    return snap;
+  }finally{
+    await page.evaluate(()=>{
+      const L=window.__arenaGrade;if(!L)return;
+      try{for(const x of L.bubbles)x.b.setEnabled(x.enabled);}
+      finally{if(L.own)L.host.start=L.oldStart;else delete L.host.start;delete window.__arenaGrade;L.host.start();}
+    });
+  }
+}
+function compareGrade(x,y,arena){
+  assert(y.standard&&y.tone&&y.post&&y.applyByPost,'Arena must use active standard tone mapping '+arena);
+  assert.equal(y.exposure,1.12,'Arena exposure changed '+arena);
+  assert.equal(y.contrast,arena==='giedi'?1:1.12,'Arena contrast '+arena);
+  assert.equal(y.vignette,arena!=='giedi','Arena vignette '+arena);
+  assert.equal(y.intensity,x.intensity,'Changed fill intensity '+arena);
+  assert.equal(y.baked,x.baked,'Changed bake path '+arena);
+  assert.equal(y.shields,x.shields,'Changed active shield count '+arena);
+  if(arena==='giedi'){
+    for(let i=0;i<3;i++){assert(Math.abs(y.hemi[i]-[.8,.72,.68][i])<1e-6,'Giedi fill color');assert(Math.abs(y.ground[i]-[.32,.27,.25][i])<1e-6,'Giedi ground fill');}
+  }else{
+    assert.deepEqual(y.hemi,x.hemi,'Changed unrelated scene fill '+arena);
+    assert.deepEqual(y.ground,x.ground,'Changed unrelated ground fill '+arena);
+  }
+  return {before:x,after:y};
+}
+
+async function staticPropsShots(html, tag, quality, gradeOnly=false) {
   const page = await browser.newPage(), errors = [];
   const srv = await serve(path.dirname(path.resolve(html)));
   page.on('pageerror', e => errors.push(e.message));
@@ -203,7 +266,7 @@ async function staticPropsShots(html, tag, quality) {
       deviceScaleFactor: 3, isMobile: true, hasTouch: true, isLandscape: true });
     await page.setRequestInterception(true);
     page.on('request', r => /^(file|data|blob):|^http:\/\/127\.0\.0\.1:/.test(r.url()) ? r.continue() : r.abort());
-    await page.evaluateOnNewDocument((save, gfx) => {
+    await page.evaluateOnNewDocument((save, gfx, gradeOnly) => {
       let a = 12345;
       Math.random = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
       const data = JSON.parse(save), now = new Date();
@@ -212,21 +275,22 @@ async function staticPropsShots(html, tag, quality) {
       localStorage.setItem('dune-goh-v1', JSON.stringify(data));
       localStorage.setItem('dune-gfx', JSON.stringify({p:gfx,auto:0}));
       localStorage.setItem('dune-cine-off','true');
-      window.__DGOH_PERF_NO_BAKE__ = true;
+      if(!gradeOnly)window.__DGOH_PERF_NO_BAKE__ = true;
       try { Object.defineProperty(navigator,'serviceWorker',{value:undefined}); } catch {}
       window.__staticDraws = 0;
       for (const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) if(C)
         for (const key of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced']) {
           const fn = C.prototype[key]; if(typeof fn === 'function') C.prototype[key] = function(...args) { window.__staticDraws++; return fn.apply(this,args); };
         }
-    }, LATE, quality);
+    }, LATE, quality, gradeOnly);
     await page.goto(srv.url(path.basename(html)), {waitUntil:'load'});
     await page.waitForFunction(()=>{try{const p=start.writerLifecycle();return p.armed&&!p.blocked&&p.writer.status==='owned';}catch{return false;}},{timeout:30000});
     await page.evaluate(async()=>{await loadB3();});
     await sleep(2500);
     const results = {};
-    for (const arena of ['giedi','arrakeen']) {
+    for (const arena of (gradeOnly?['giedi','canyon']:['giedi','arrakeen','canyon'])) {
       await page.evaluate(arena=>{
+        if(arena==='canyon')delete window.__DGOH_PERF_NO_BAKE__;
         closeInfo(true);closeOverlay();S.skipDlg=true;
         launch({mode:'camp',dlg:false,scene:arena,i:0,title:'Static props A/B',desert:false,
           squad:['leto','paul','jessica','duncan','gurney'],enemy:['baron','feyd','rabban','piter','trooper'].map(id=>enemyProg(id,85,false))});
@@ -236,6 +300,12 @@ async function staticPropsShots(html, tag, quality) {
       await page.waitForFunction(()=>BT?.arena?.scene?.getFrameId()>0&&Object.values(BT.arena.units).filter(o=>['paul','jessica'].includes(o.def.id)).every(o=>o.root._clipRest&&o.root.getChildMeshes().filter(m=>m.skeleton).every(m=>(m.material.diffuseTexture||m.material.albedoTexture)?.isReady())),{timeout:30000});
       await page.evaluate(async()=>{await BT.arena.scene.whenReadyAsync();});
       await sleep(1000);
+      const grade=await captureArenaGrade(page,tag,quality,arena);
+      if(gradeOnly||arena==='canyon'){
+        results[arena]={grade};
+        await page.evaluate(()=>{clearTimeout(BT.timer);leaveBattle();closeInfo(true);closeOverlay();});
+        continue;
+      }
       const snap = await page.evaluate(arena=>{
         if(document.querySelector('.ui03-calendar-overlay'))throw Error('Calendar obscures static props A/B');
         const a=BT.arena, s=a.scene, host=curHost(), gl=s.getEngine()._gl;
@@ -267,7 +337,7 @@ async function staticPropsShots(html, tag, quality) {
       },arena);
       await page.screenshot({path:path.join(OUT,'static-'+arena+'-'+tag+'-'+quality+'.jpg'),type:'jpeg',quality:88});
       if(arena==='giedi')snap.slash=await slashShots(page,tag,quality);
-      results[arena]=snap;
+      results[arena]={...snap,grade};
       await page.evaluate(()=>{
         curHost().start();clearTimeout(BT.timer);leaveBattle();closeInfo(true);closeOverlay();
         if(window.__slashSlots){
@@ -284,6 +354,8 @@ async function staticPropsShots(html, tag, quality) {
 async function compareStaticProps() {
   const quality=GFX[0];
   const a=await staticPropsShots(A,'A',quality), b=await staticPropsShots(B,'B',quality), summary={};
+  const grades={};
+  for(const arena of ['giedi','arrakeen','canyon'])grades[arena]=compareGrade(a[arena].grade,b[arena].grade,arena);
   for(const arena of ['giedi','arrakeen']){
     const x=a[arena], y=b[arena];
     assert.equal(x.sourceBoxes,y.sourceBoxes,'Lost source box: '+arena);
@@ -321,6 +393,16 @@ async function compareStaticProps() {
   }
   fs.writeFileSync(path.join(OUT,'static-props-'+quality+'.json'),JSON.stringify(summary,null,2));
   console.log('STATIC_PROPS_RESULT '+JSON.stringify(summary));
+  fs.writeFileSync(path.join(OUT,'arena-grade-'+quality+'.json'),JSON.stringify(grades,null,2));
+  console.log('ARENA_GRADE_RESULT '+JSON.stringify(grades));
+  // Shared tone curve also affects HIGH. One existing MED job owns the
+  // HIGH comparison only when the actual deployed grade changes.
+  if(quality==='med'&&Object.values(grades).some(({before,after})=>before.standard!==after.standard||before.contrast!==after.contrast||before.vignette!==after.vignette||JSON.stringify(before.hemi)!==JSON.stringify(after.hemi))){
+    const ha=await staticPropsShots(A,'A','high',true),hb=await staticPropsShots(B,'B','high',true);
+    const high=Object.fromEntries(['giedi','canyon'].map(key=>[key,compareGrade(ha[key].grade,hb[key].grade,key)]));
+    fs.writeFileSync(path.join(OUT,'arena-grade-high.json'),JSON.stringify(high,null,2));
+    console.log('ARENA_GRADE_HIGH_RESULT '+JSON.stringify(high));
+  }
 }
 
 try {
