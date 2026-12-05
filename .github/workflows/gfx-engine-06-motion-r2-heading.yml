@@ -1,0 +1,62 @@
+name: GFX-ENGINE-06 motion heading R2 (research only)
+on:
+  push:
+    branches: [research/gfx-engine-06-motion-r2-heading]
+    paths:
+      - .github/workflows/gfx-engine-06-motion-r2-heading.yml
+      - dev/tests/smoke/gfx-engine-06-motion-r2-heading.mjs
+      - dev/src/render3d/characters/pose-generic.js
+permissions:
+  contents: read
+concurrency:
+  group: gfx-engine-06-motion-r2-heading
+  cancel-in-progress: false
+jobs:
+  motion:
+    if: github.ref == 'refs/heads/research/gfx-engine-06-motion-r2-heading'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Confirm exact isolated research diff and syntax
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '04a3d7f0d587226299132a026779a6b4045a082d'
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/gfx-engine-06-motion-r2-heading.yml dev/src/render3d/characters/pose-generic.js dev/tests/smoke/gfx-engine-06-motion-r2-heading.mjs)"
+          node --check src/render3d/characters/pose-generic.js
+          node --check tests/smoke/gfx-engine-06-motion-r2-heading.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: dev/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: node tools/check-bundle.mjs dist/pwa/app.js
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+        with:
+          chrome-version: stable
+      - name: Actual MED LOW heading continuity and contact
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist/gfx-engine-06-motion-r2-heading
+          git rev-parse HEAD HEAD^ | tee dist/gfx-engine-06-motion-r2-heading/commits.txt
+          "$CHROME_PATH" --version | tee dist/gfx-engine-06-motion-r2-heading/browser.txt
+          node tests/smoke/gfx-engine-06-motion-r2-heading.mjs dist/pwa/index.html dist/gfx-engine-06-motion-r2-heading | tee dist/gfx-engine-06-motion-r2-heading/run.log
+      - name: Upload real pose sequence and diagnostic data
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gfx-engine-06-motion-r2-heading
+          path: dev/dist/gfx-engine-06-motion-r2-heading/
+          retention-days: 7
+          if-no-files-found: error

@@ -25,7 +25,13 @@ function poseHuman(A, o, now, t, sp) {
       const f1 = a.f1 || .34, f2 = a.f2 || .6;
       const travel = k < f1 ? ease(k / f1) : k > f2 ? 1 - ease((k - f2) / (1 - f2)) : 1;
       B3.Vector3.LerpToRef(o.base, a.to, travel, o.root.position);
-      o.root.rotation.y = Math.atan2(a.dir.x, a.dir.z);
+      const face = Math.atan2(a.dir.x, a.dir.z);
+      if (globalThis.__gfxEngine06HeadingLab === 'heading') {
+        // Research only: turn during travel; exact original facing at strike.
+        const delta = Math.atan2(Math.sin(face - o.face), Math.cos(face - o.face));
+        const weight = k < f1 * .5 ? ease(k / (f1 * .5)) : k > f2 + (1 - f2) * .5 ? ease((1 - k) / ((1 - f2) * .5)) : 1;
+        o.root.rotation.y = weight === 1 ? face : o.face + delta * weight;
+      } else o.root.rotation.y = face;
       if (!a.fx && k >= unmapK(o.def.id === 'jessica' ? .475 : .52, a)) {
         a.fx = 1;
         // Jessica's palm contact uses the arena's existing impact spark.
