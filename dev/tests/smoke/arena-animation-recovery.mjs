@@ -108,6 +108,73 @@ try{
   assert.deepEqual(errors,[]);
   fs.writeFileSync(path.join(out,`result-${width}-${p}.json`),JSON.stringify({samples,errors},null,2));
   console.log('PASS real authored combat + auto x4 + animation/HUD/light recovery '+width+' '+p);
+
+  // GFX-ENGINE-06A: actual resolver -> Arena.sync -> existing authored pose
+  // path. Freeze only presentation for exact frame sampling, no fake action.
+  await page.evaluate(()=>{
+   clearTimeout(BT.timer);leaveBattle();closeInfo(true);closeOverlay();S.skipDlg=true;
+   launch({mode:'camp',dlg:false,scene:'canyon',i:0,title:'Heading continuity',desert:false,
+    squad:['leto','paul','jessica','duncan','gurney'],enemy:['baron','feyd','rabban','piter','trooper'].map(id=>enemyProg(id,85,false))});
+   clearTimeout(BT.timer);BT.auto=false;
+   for(const u of BT.B.units){u.maxHp=u.hp=1e7;u.maxShield=u.shield=0;}
+   renderBattle();
+  });
+  await page.waitForFunction(()=>BT?.arena?.scene?.getFrameId()>0&&['leto','paul','jessica'].every(id=>Object.values(BT.arena.units).find(o=>o.def.id===id)?.root._clipRest),{timeout:30000});
+  await page.evaluate(async()=>{await BT.arena.scene.whenReadyAsync();});
+  const headings=await page.evaluate(()=>{
+   const a=BT.arena,host=curHost();if(!host?.isCur(a))throw Error('wrong arena host');
+   host.stop();const start=host.start,own=Object.prototype.hasOwnProperty.call(host,'start');host.start=()=>{};
+   const yawDist=(x,y)=>Math.abs(Math.atan2(Math.sin(x-y),Math.cos(x-y)));
+   const req=(ok,msg)=>{if(!ok)throw Error(msg);};
+   const state=()=>JSON.stringify(BT.B.units.map(u=>({uid:u.uid,hp:u.hp,shield:u.shield,alive:u.alive,tm:u.tm})));
+   const capture=()=>{const gl=a.engine._gl,w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,pix=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pix);
+    const c=document.createElement('canvas');c.width=w;c.height=h;const cx=c.getContext('2d'),im=cx.createImageData(w,h);
+    for(let y=0;y<h;y++)im.data.set(pix.subarray((h-1-y)*w*4,(h-y)*w*4),y*w*4);cx.putImageData(im,0,0);return c.toDataURL('image/jpeg',.9);};
+   const rows=[];
+   try{
+    for(const id of ['leto','paul','jessica'])for(const speed of [1,4]){
+     const u=BT.B.units.find(x=>x.def.id===id),o=a.units[u.uid];
+     req(o.root._clipRest,'missing actual rig '+id);
+     BT.speed=speed;BT.auto=false;BT.waiting=u;BT.B.active=u;BT.B.actor=u.uid;u.cd={};
+     const targets=ensureCur(BT.B,u).filter(x=>a.units[x.uid]);
+     const angle=x=>{const d=a.units[x.uid].base.subtract(o.base);return yawDist(Math.atan2(d.x,d.z),o.face);};
+     targets.sort((x,y)=>angle(y)-angle(x));req(targets.length&&angle(targets[0])>.15,'no off-axis legal target '+id);
+     BT.cur=targets[0].uid;renderBattle();doAct(u,'basic',BT.cur);clearTimeout(BT.timer);
+     const action=o.act;req(action&&action.ab===o.def.basic&&action.kind==='melee','real basic missing '+id);
+     const {t0,dur}=action,f1=action.f1||.34,f2=action.f2||.6,face=Math.atan2(action.dir.x,action.dir.z),delta=yawDist(face,o.face);
+     req(delta>.15,'resolved target not off-axis '+id);
+     o.hitT=o.dodgeT=o.parryT=o.victoryT=0;
+     const before=state(),oldSlash=a.slashFX;let slashes=0;
+     a.slashFX=function(pos,yaw,aoe){req(yawDist(yaw,face)<1e-6,'slash direction changed');slashes++;return oldSlash.call(this,pos,yaw,aoe);};
+     let prev=o.face,maxStep=0;const images={},marks={start:0,turnIn:f1*.25,contact:(f1+f2)*.5,turnOut:f2+(1-f2)*.75,arrival:1.00001};
+     const times=new Set(Object.values(marks));const dt=1000/(innerWidth<700?30:60)/dur;
+     for(let k=0;k<1;k+=dt)times.add(k);
+     try{
+      for(const k of [...times].sort((x,y)=>x-y)){
+       poseHuman(a,o,t0+k*dur,(t0+k*dur)/1000,speed);
+       const yaw=o.root.rotation.y,travel=k<f1?ease(k/f1):k>f2?1-ease((k-f2)/(1-f2)):1;
+       const pos=B3.Vector3.Lerp(o.base,action.to,travel);
+       req(B3.Vector3.Distance(pos,o.root.position)<1e-5,'root travel changed '+id);
+       req(Number.isFinite(yaw)&&o.R.hand.rotationQuaternion.asArray().every(Number.isFinite),'invalid pose '+id);
+       if(k>=f1&&k<=f2)req(yawDist(yaw,face)<1e-6,'strike heading changed '+id);
+       if(k===0||k>=1)req(yawDist(yaw,o.face)<1e-6,'formation heading changed '+id);
+       maxStep=Math.max(maxStep,yawDist(yaw,prev));prev=yaw;
+       for(const [label,v] of Object.entries(marks))if(k===v){a.scene.render();a.engine._gl.finish();images[label]=capture();}
+      }
+      req(maxStep<delta*.85,'heading snap not reduced '+id+' x'+speed);
+      req(!o.act&&o.root._clip==='Idle','action did not settle '+id);
+      req(slashes===(id==='jessica'?0:1),'wrong slash count '+id);
+      req(state()===before,'presentation modified battle state '+id);
+      rows.push({id,speed,deltaDeg:delta*180/Math.PI,maxStepDeg:maxStep*180/Math.PI,slashes,images});
+     }finally{a.slashFX=oldSlash;}
+    }
+    return rows;
+   }finally{if(own)host.start=start;else delete host.start;host.start();clearTimeout(BT.timer);}
+  });
+  for(const row of headings){for(const [label,img] of Object.entries(row.images))fs.writeFileSync(path.join(out,'heading-'+width+'-'+row.id+'-x'+row.speed+'-'+label+'.jpg'),Buffer.from(img.split(',')[1],'base64'));delete row.images;}
+  assert.equal(headings.length,6);
+  fs.writeFileSync(path.join(out,'heading-'+width+'.json'),JSON.stringify(headings,null,2));
+  console.log('PASS actual authored heading continuity '+width+' '+JSON.stringify(headings));
   await page.close();
  }
 }finally{await browser.close();await srv.close();}
