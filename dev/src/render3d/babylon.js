@@ -39,6 +39,9 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer.js';
 import { ParticleSystem } from '@babylonjs/core/Particles/particleSystem.js';
+// Research only: pinned WebGL2 transform-feedback backend.
+import { GPUParticleSystem } from '@babylonjs/core/Particles/gpuParticleSystem.js';
+import '@babylonjs/core/Particles/webgl2ParticleSystem.js';
 import '@babylonjs/core/Particles/particleSystemComponent.js';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline.js';
 import { SSAO2RenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline.js';
@@ -65,7 +68,7 @@ const B3 = {
   Engine, EngineStore, Constants, Scene, Vector3, Quaternion, Matrix, Color3, Color4, Axis, Curve3, Viewport, Skeleton, Bone,
   UniversalCamera, DirectionalLight, HemisphericLight, PointLight, SpotLight, ShadowGenerator, GlowLayer, StandardMaterial, PBRMaterial, FresnelParameters,
   Effect, ImageProcessingConfiguration, Texture, DynamicTexture, RenderTargetTexture, CubeTexture, KhronosTextureContainer2, Mesh, TransformNode, VertexData,
-  VertexBuffer, ParticleSystem, DefaultRenderingPipeline, SSAO2RenderingPipeline, DepthOfFieldEffectBlurLevel, ReflectionProbe, MeshBuilder, Ray,
+  VertexBuffer, ParticleSystem, GPUParticleSystem, DefaultRenderingPipeline, SSAO2RenderingPipeline, DepthOfFieldEffectBlurLevel, ReflectionProbe, MeshBuilder, Ray,
 };
 globalThis.__B3 = B3;   // для 3D-смоука (EngineStore.Instances) и render3d/base.js
 
