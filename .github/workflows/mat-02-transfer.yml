@@ -17,12 +17,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Confirm isolated exact transfer-only commit
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '2fbc9519ff05a34be947cc3e6fa1a9532d7c89e6'
-          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/mat-02-transfer.yml'
+          test "$(git rev-parse HEAD^)" = '23f44345f2144f6c723956e4d5100bdc5509365a'
+          test "$(git rev-parse HEAD^^)" = '2fbc9519ff05a34be947cc3e6fa1a9532d7c89e6'
+          test "$(git diff --name-only HEAD^^ HEAD)" = '.github/workflows/mat-02-transfer.yml'
           test "$(git ls-remote origin refs/heads/feat/mat-02-canyon-rock | cut -f1)" = "$(git rev-parse HEAD)"
       - name: Download exact approved R3 archive
         uses: actions/download-artifact@v4
@@ -35,7 +36,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/mat01/tiles"
+          TILE_DIR="$RUNNER_TEMP/mat01/mat-01-evidence/tiles"
+          test -d "$TILE_DIR"
+          cd "$TILE_DIR"
           sha256sum -c <<'HASHES'
           33001b8becc1b0b66eecd7fab886258631609b9912533bf8d5e4a4967e592180  mat01-rock-alb.jpg
           be8070c33170fad3e08ec56f9fb92f438c8ddfe98eec6bddaf38b31ae8455834  mat01-rock-nrm.jpg
@@ -44,12 +47,11 @@ jobs:
           HASHES
           cd "$GITHUB_WORKSPACE"
           for role in alb nrm; do
-            install -m 644 "$RUNNER_TEMP/mat01/tiles/mat01-rock-$role.jpg" "dev/assets/tex/arena-rock-2-$role.jpg"
-            install -m 644 "$RUNNER_TEMP/mat01/tiles/mat01-rock-$role.ktx2" "dev/assets/ktx2/arena-rock-2-$role.ktx2"
+            install -m 644 "$TILE_DIR/mat01-rock-$role.jpg" "dev/assets/tex/arena-rock-2-$role.jpg"
+            install -m 644 "$TILE_DIR/mat01-rock-$role.ktx2" "dev/assets/ktx2/arena-rock-2-$role.ktx2"
           done
           git add -- dev/assets/tex/arena-rock-2-{alb,nrm}.jpg dev/assets/ktx2/arena-rock-2-{alb,nrm}.ktx2
-          git rm -- .github/workflows/mat-02-transfer.yml
-          test "$(git diff --cached --name-only)" = "$(printf '%s\n' .github/workflows/mat-02-transfer.yml dev/assets/ktx2/arena-rock-2-alb.ktx2 dev/assets/ktx2/arena-rock-2-nrm.ktx2 dev/assets/tex/arena-rock-2-alb.jpg dev/assets/tex/arena-rock-2-nrm.jpg)"
+          test "$(git diff --cached --name-only)" = "$(printf '%s\n' dev/assets/ktx2/arena-rock-2-alb.ktx2 dev/assets/ktx2/arena-rock-2-nrm.ktx2 dev/assets/tex/arena-rock-2-alb.jpg dev/assets/tex/arena-rock-2-nrm.jpg)"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'assets(MAT-02): transfer exact approved Canyon rock maps'
