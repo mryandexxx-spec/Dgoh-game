@@ -49,10 +49,10 @@ def poly(asset):
         maps[role]=(url,data)
     return maps,None
 for name,provider,asset,mean,contrast in [
-    ("sand","ambient","Ground092A",224,.60),
+    ("sand","poly","aerial_beach_01",222,1.10),
     ("rock","poly","rock_2",222,.75),
-    ("concrete","poly","granular_concrete",222,.72),
-    ("metal","ambient","Metal037",232,.65),
+    ("concrete","ambient","Concrete033",218,1.45),
+    ("metal","ambient","MetalPlates001",215,1.15),
 ]:
     maps,archive = (ambient if provider=="ambient" else poly)(asset)
     for role,(url,source) in maps.items():

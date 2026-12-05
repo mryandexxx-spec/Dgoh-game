@@ -46,12 +46,12 @@ try{
    const props=scene.meshes.filter(m=>!m.parent&&!m.skeleton&&!m.isPickable&&same(m.material)&&(key==='canyon'?m.name==='rk':m.name==='bx'||m.metadata?.staticPropBatch?.kind==='towers'));
    if(!props.length)throw Error('No matching static props '+key);
    const materials=[...new Set(props.map(m=>m.material))];
-   const targets=[{m:sc.ground.material,meshes:[sc.ground],name:key==='canyon'?'sand':'concrete',repeat:key==='canyon'?45:36},...materials.map(m=>({m,meshes:props.filter(x=>x.material===m),name:key==='canyon'?'rock':'metal',repeat:key==='canyon'?3:4}))];
+   const targets=[{m:sc.ground.material,meshes:[sc.ground],name:key==='canyon'?'sand':'concrete',repeat:key==='canyon'?18:12},...materials.map(m=>({m,meshes:props.filter(x=>x.material===m),name:key==='canyon'?'rock':'metal',repeat:key==='canyon'?3:1}))];
    for(const t of targets){
     if(!(t.m instanceof B3.StandardMaterial))throw Error('Unexpected base class');
     if(t.meshes.some(m=>!m.isVerticesDataPresent(B3.VertexBuffer.UVKind)))throw Error('No UV');
     if(scene.meshes.some(m=>m.material===t.m&&!t.meshes.includes(m)))throw Error('Material used outside target');
-    t.old={diffuse:t.m.diffuseTexture,bump:t.m.bumpTexture,normalX:t.m.invertNormalMapX,normalY:t.m.invertNormalMapY,lightmap:t.m.lightmapTexture};
+    t.old={diffuse:t.m.diffuseTexture,bump:t.m.bumpTexture,normalX:t.m.invertNormalMapX,normalY:t.m.invertNormalMapY,lightmap:t.m.lightmapTexture,color:t.m.diffuseColor.clone()};
    }
    host.stop();
    const geom=()=>scene.meshes.map(m=>[m.uniqueId,m.getTotalVertices(),m.getTotalIndices()]);
@@ -63,7 +63,7 @@ try{
    const state=await page.evaluate(async({variant,quality})=>{
     const L=window.__matLab,{scene,gl,targets}=L;
     const restore=()=>{
-     for(const t of targets){t.m.diffuseTexture=t.old.diffuse;t.m.bumpTexture=t.old.bump;t.m.invertNormalMapX=t.old.normalX;t.m.invertNormalMapY=t.old.normalY;}
+     for(const t of targets){t.m.diffuseTexture=t.old.diffuse;t.m.bumpTexture=t.old.bump;t.m.invertNormalMapX=t.old.normalX;t.m.invertNormalMapY=t.old.normalY;t.m.diffuseColor.copyFrom(t.old.color);}
      for(const tex of L.loaded.splice(0))tex.dispose();
     };
     restore();
@@ -81,7 +81,9 @@ try{
      };
      for(const t of targets){
       t.m.diffuseTexture=await load(t,'alb');
-      if(quality==='med'){t.m.bumpTexture=await load(t,'nrm');t.m.bumpTexture.level=t.name==='metal'?.28:.40;t.m.invertNormalMapX=false;t.m.invertNormalMapY=true;}
+      // Lift only the existing tower surface tint, not scene lights or ground vertex colors.
+      if(t.name==='metal')t.m.diffuseColor.copyFrom(B3.Color3.FromHexString('#534541'));
+      if(quality==='med'){t.m.bumpTexture=await load(t,'nrm');t.m.bumpTexture.level=t.name==='metal'?.40:.40;t.m.invertNormalMapX=false;t.m.invertNormalMapY=true;}
      }
     }
     await Promise.race([scene.whenReadyAsync(),new Promise((_,reject)=>setTimeout(()=>reject(Error('compile timeout')),40000))]);

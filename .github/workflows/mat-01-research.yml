@@ -22,14 +22,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
       - name: Confirm research-only scope
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 'c8981c486fd72fd559f9f9d57b28ef12f2797659'
-          test "$(git rev-parse HEAD^^)" = '2fbc9519ff05a34be947cc3e6fa1a9532d7c89e6'
-          test "$(git diff --name-only HEAD^^ HEAD)" = "$(printf '%s\n' .github/workflows/mat-01-research.yml dev/tests/smoke/mat-01-acquire.py dev/tests/smoke/mat-01-arena-lab.mjs)"
+          test "$(git rev-parse HEAD^)" = 'f70be060e49d5b1b52929d52065a03ef47107835'
+          test "$(git rev-parse HEAD^^^)" = '2fbc9519ff05a34be947cc3e6fa1a9532d7c89e6'
+          test "$(git diff --name-only HEAD^^^ HEAD)" = "$(printf '%s\n' .github/workflows/mat-01-research.yml dev/tests/smoke/mat-01-acquire.py dev/tests/smoke/mat-01-arena-lab.mjs)"
           node --check tests/smoke/mat-01-arena-lab.mjs
           python3 -m py_compile tests/smoke/mat-01-acquire.py
       - uses: actions/setup-node@v4
@@ -48,14 +48,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist/mat-01
-          git rev-parse HEAD HEAD^^ > dist/mat-01/commits.txt
+          git rev-parse HEAD HEAD^^^ > dist/mat-01/commits.txt
           python tests/smoke/mat-01-acquire.py | tee dist/mat-01/acquire.log
           node tools/encode-ktx2.mjs
           mkdir -p dist/pwa/mat-lab dist/mat-01/tiles
           cp assets/tex/mat01-*.jpg assets/ktx2/mat01-*.ktx2 dist/mat-01/tiles/
           cp dist/mat-01/tiles/* dist/pwa/mat-lab/
           (cd dist/mat-01/tiles && sha256sum * > ../tile-sha256.txt)
-          git rev-parse HEAD HEAD^^ > dist/mat-01/commits.txt
+          git rev-parse HEAD HEAD^^^ > dist/mat-01/commits.txt
       - uses: browser-actions/setup-chrome@v1
         id: chrome
         with:
