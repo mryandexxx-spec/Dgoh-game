@@ -94,9 +94,20 @@ for (const k of Object.keys(a)) {
 // 05B: use the actual mounted arena, pose hook, mesh buffers and fade scheduler.
 // The stress burst is a controlled presentation test, not a balance simulation.
 async function slashShots(page, tag, quality) {
-  const attack = await page.evaluate(() => {
+  // A queued hostKick or renderBattle() can restart the real EngineHost
+  // between CDP calls. Own the manual rendering window explicitly and
+  // restore the instance method in finally; never modify production host code.
+  await page.evaluate(()=>{
+    const host=curHost();
+    if(!host||!host.isCur(BT.arena))throw Error('Wrong host for controlled slash A/B');
+    host.stop();
+    window.__slashHostPause={host,start:host.start,own:Object.prototype.hasOwnProperty.call(host,'start')};
+    host.start=()=>{};
+  });
+  try {
+  const attack = await page.evaluate(async () => {
     const a=BT.arena, host=curHost();
-    if(host.running)throw Error('Expected stopped host for controlled slash A/B');
+    if(host!==window.__slashHostPause.host||host.running)throw Error('Expected stopped host for controlled slash A/B');
     const u=BT.B.units.find(x=>x.def.id==='paul'), o=a.units[u.uid];
     if(!o.root._clipRest)throw Error('Expected actual Paul model');
     BT.speed=1; BT.auto=false; BT.waiting=u; BT.B.active=u; BT.B.actor=u.uid;
@@ -105,6 +116,11 @@ async function slashShots(page, tag, quality) {
     if(!o.act||o.act.kind!=='melee')throw Error('Paul basic did not enter the real melee pose');
     o.act.t0=performance.now()-unmapK(.54,o.act)*o.act.dur;
     a._loop();
+    // A cold slash material may compile asynchronously. Draw its actual
+    // pose once ready, without advancing the presentation fade scheduler.
+    await a.scene.whenReadyAsync();
+    if(host.running)throw Error('Host restarted during controlled attack');
+    a.scene.render(); a.engine._gl.finish();
     const slash=(a.tr||[]).filter(t=>t.mesh.name==='sl');
     if(!o.act?.fx||!slash.length||slash.some(t=>t.mesh.isDisposed()||!t.mesh.isEnabled()))throw Error('Real pose did not emit slash');
     window.__slashSlots=slash.map(t=>t.mesh);
@@ -113,6 +129,7 @@ async function slashShots(page, tag, quality) {
   await page.screenshot({path:path.join(OUT,'slash-attack-'+tag+'-'+quality+'.jpg'),type:'jpeg',quality:90});
   const result=await page.evaluate(()=>{
     const a=BT.arena, s=a.scene, refs=window.__slashSlots;
+    if(curHost()!==window.__slashHostPause.host||curHost().running)throw Error('Host restarted during controlled slash probe');
     const active=()=> (a.tr||[]).filter(t=>t.mesh.name==='sl');
     const expire=()=>{
       for(const t of active())t.t0=performance.now()-t.life-1;
@@ -166,6 +183,15 @@ async function slashShots(page, tag, quality) {
     return {pooled,repeatDistinct,idleSingle:idleSingle.length,idleArea:idleArea.length,retained:alive.length,probe,oldCounts,counts};
   });
   return {attack,...result};
+  } finally {
+    await page.evaluate(()=>{
+      const pause=window.__slashHostPause;
+      if(pause){
+        if(pause.own)pause.host.start=pause.start;else delete pause.host.start;
+        delete window.__slashHostPause;
+      }
+    });
+  }
 }
 
 async function staticPropsShots(html, tag, quality) {
