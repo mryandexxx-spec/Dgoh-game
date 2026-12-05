@@ -30,8 +30,18 @@ def ambient(asset):
 def poly(asset):
     meta=json.loads(get("https://api.polyhaven.com/files/"+asset,2_000_000))
     maps={}
-    for role, key in [("alb","diff"),("nrm","nor_gl")]:
-        info=meta[key]["1k"]["jpg"]
+    # Poly Haven API map labels differ from filename suffixes (Diffuse vs diff).
+    # Resolve only known equivalent labels; do not silently select arbitrary maps.
+    (RAW/(asset+"-files.json")).write_text(json.dumps(meta,indent=2)+"\n")
+    print("POLY_MAPS",asset,sorted(meta),flush=True)
+    for role, aliases in [("alb",("Diffuse","diff","Albedo","BaseColor")),("nrm",("nor_gl","NormalGL"))]:
+        keys=[k for k in meta if k.casefold() in {a.casefold() for a in aliases}]
+        if len(keys)!=1: raise ValueError((asset,role,"map keys",keys,sorted(meta)))
+        resolutions=meta[keys[0]]
+        formats=resolutions.get("1k",{})
+        fmt=next((f for f in ("jpg","png") if f in formats),None)
+        if fmt is None: raise ValueError((asset,role,"1k formats",sorted(formats)))
+        info=formats[fmt]
         url=info["url"]
         if not url.startswith("https://dl.polyhaven.org/"): raise ValueError(url)
         data=get(url,15_000_000)
@@ -60,5 +70,5 @@ for name,provider,asset,mean,contrast in [
             out=MAPS/("mat01-"+name+"-"+role+".jpg")
             im.save(out,quality=95,subsampling=0)
         records.append(dict(name=name,role=role,provider=provider,asset=asset,license="CC0",url=url,sourceSha256=sha(source),archiveSha256=archive,sourceBytes=len(source),sourceSize=source_size,output=out.name,outputSha256=sha(out.read_bytes()),outputBytes=out.stat().st_size,recipe="512 Lanczos; RGB JPEG q95 4:4:4; albedo grayscale mean/contrast normalization; NormalGL unmodified apart from resize/encoding",targetMean=mean if role=="alb" else None,contrast=contrast if role=="alb" else None))
+    (ROOT/"sources.json").write_text(json.dumps(records,indent=2)+"\n")
     print("SOURCE",name,provider,asset,flush=True)
-(ROOT/"sources.json").write_text(json.dumps(records,indent=2)+"\n")
