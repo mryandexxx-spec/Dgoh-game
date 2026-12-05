@@ -40,19 +40,22 @@ try{
     await page.waitForFunction(()=>!!document.querySelector('.lobby .resbox .hud-water'),{timeout:35000});
     const run=code=>page.evaluate(c=>(0,eval)(c),code);
     // Assert a genuine pointer hit, not a click on a different stacked screen.
-    const click=async selector=>{
+    const click=async (selector,scroll=false)=>{
       // Resolve and measure the CURRENT connected element in one browser
       // evaluation. Never retain a handle across a render. Wait only for
       // mounting/layout, not for a covering overlay or a disabled purchase.
-      const probe=await page.waitForFunction(sel=>{
+      const probe=await page.waitForFunction((sel,scroll)=>{
         const el=document.querySelector(sel);
         if(!el||!el.isConnected)return false;
+        // Scroll the same current element that is measured below. A separate
+        // scroll evaluation can be invalidated by a normal catalog render.
+        if(scroll)el.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
         const r=el.getBoundingClientRect();
         if(r.width<=0||r.height<=0)return false;
         const x=r.left+r.width/2,y=r.top+r.height/2;
         const top=document.elementFromPoint(x,y);
         return {ok:!!top&&el.contains(top)&&!el.disabled,x,y,top:top?.outerHTML.slice(0,320),target:el.outerHTML.slice(0,320)};
-      },{timeout:10000,polling:'raf'},selector);
+      },{timeout:10000,polling:'raf'},selector,scroll);
       const hit=await probe.jsonValue();
       await probe.dispose();
       assert.ok(hit.ok,'Pointer blocked for '+selector+': '+JSON.stringify(hit));
@@ -88,10 +91,7 @@ try{
     console.log('PASS ART-BOOT',id,width+'x'+height,JSON.stringify(startup));
     // Close any old info/detail presentation before routing, just like shoptab.
     await run('closeInfo(true);closeOverlay()');
-    const scrollTap=async selector=>{
-      await page.$eval(selector,e=>e.scrollIntoView({block:'center',inline:'center'}));
-      await click(selector);
-    };
+    const scrollTap=selector=>click(selector,true);
     console.log('START ART-SCENARIO',id,path.basename(html),width+'x'+height);
     const started=Date.now();
     await cases[id]({page,width,height,shots,run,click,scrollTap});

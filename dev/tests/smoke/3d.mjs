@@ -418,7 +418,7 @@ async function arenaMaterialEvidence() {
   try {
     for (const [quality,width,height] of profiles) {
       const ctx = await browser.createBrowserContext(), p = await ctx.newPage(), pageErrors=[];
-      let mode='normal', requests=[], held=[], witness=null, canyonWitness=null, profileFailed=false;
+      let mode='normal', requests=[], held=[], witness=null, canyonWitness=null, profileFailed=false, activeCase=null;
       const mapRequest = url => url.includes('/arena-') && /\.(?:ktx2|jpg)(?:\.txt)?$/.test(url);
       const route = request => {
         const url=request.url();
@@ -442,7 +442,22 @@ async function arenaMaterialEvidence() {
         if(/manifest/.test(message.text()+' '+url))return;
         pageErrors.push('console: '+message.text().slice(0,200));
       });
+      const phase = async (row,name,work) => {
+        const state=activeCase;
+        insist(state?.row===row&&!state.stopped,'MAT-03 case is no longer active');
+        const step={name,startedAt:new Date().toISOString()};
+        (row.phases||(row.phases=[])).push(step);row.phase=name;save();
+        console.log('STEP MAT-03 '+quality+'/'+row.key+'/'+name);
+        try {
+          const result=await work();
+          insist(!state.stopped,'MAT-03 case stopped during '+name);
+          step.status='done';return result;
+        }catch(error){step.status='failed';step.error=String(error?.message||error);throw error;}
+        finally{step.elapsedMs=Date.now()-Date.parse(step.startedAt);save();}
+      };
       const exitBattle = async () => bounded('Arena disposal',()=>p.evaluate(async()=>{
+        // Restore even if launch failed between freeze and current assignment.
+        window.__mat03?.restoreEngine();
         const a=BT?.arena;
         if(!a)return null;
         const engine=a.engine, bindings=a._arenaMaterialBindings||[];
@@ -482,19 +497,18 @@ async function arenaMaterialEvidence() {
         await bounded('Ready '+key,()=>p.evaluate(async()=>{
           const a=BT.arena, host=curHost();
           if(!host?.running||document.getElementById('splash')||document.querySelector('.ui03-calendar-overlay'))throw Error('Obscured arena');
-          await a.scene.whenReadyAsync();host.stop();
-          for(let i=0;i<4;i++){a.scene.render();a.engine._gl.finish();}
+          await a.scene.whenReadyAsync();window.__mat03.freezeEngine(host);
           const bindings=a._arenaMaterialBindings||[];
           const fields=material=>({diffuseTexture:material.diffuseTexture,bumpTexture:material.bumpTexture,
             diffuseColor:material.diffuseColor.clone(),invertNormalMapX:material.invertNormalMapX,invertNormalMapY:material.invertNormalMapY});
-          window.__mat03.current={a,host,bindings,bound:bindings.map(b=>fields(b.material)),
+          window.__mat03.current={a,host,bindings,frameId:a.scene.getFrameId(),bound:bindings.map(b=>fields(b.material)),
             lightmaps:bindings.map(b=>b.material.lightmapTexture),groundLightmap:a.ground.material.lightmapTexture,
             groundOriginal:a.ground.material.diffuseTexture};
         }));
         return state;
       };
       const variant = label => bounded('Variant '+label,()=>p.evaluate(async label=>{
-        const x=window.__mat03.current;
+        const x=window.__mat03.assertFrozen();
         for(let i=0;i<x.bindings.length;i++){
           const b=x.bindings[i], fields=label==='original'?b.original:x.bound[i], m=b.material;
           if(!fields)throw Error('Missing material snapshot');
@@ -502,16 +516,16 @@ async function arenaMaterialEvidence() {
           m.diffuseColor.copyFrom(fields.diffuseColor);
           m.invertNormalMapX=fields.invertNormalMapX;m.invertNormalMapY=fields.invertNormalMapY;
         }
-        await x.a.scene.whenReadyAsync();
+        await x.a.scene.whenReadyAsync();window.__mat03.assertFrozen();
       },label),45000);
-      const sample = (count,warm=4) => bounded('Resource sample',()=>p.evaluate(({count,warm})=>window.__mat03.sample(count,warm),{count,warm}),45000);
+      const sample = (count,warm=2) => bounded('Resource sample',()=>p.evaluate(({count,warm})=>window.__mat03.sample(count,warm),{count,warm}),quality==='high'?90000:45000);
       const cacheSignature = cache => JSON.stringify(cache);
       const stable = async row => {
         row.prewarm=[];
         let last=null;
         for(let i=0;i<4;i++){
-          const current=await sample(0);
-          row.prewarm.push({textures:current.textures,texturePixels:current.texturePixels,cache:current.cache});
+          const current=await sample(0,2); // One complete shadow-refresh period per cache witness.
+          row.prewarm.push({textures:current.textures,texturePixels:current.texturePixels,cache:current.cache,frameProof:current.frameProof});
           if(last&&cacheSignature(last.cache)===cacheSignature(current.cache))return current;
           last=current;
         }
@@ -520,8 +534,8 @@ async function arenaMaterialEvidence() {
       const capture = async (row,label) => {
         const name='smoke-arena-mat-'+quality+'-'+row.key+'-'+label;
         const frame=await bounded('Canvas capture',()=>p.evaluate(()=>{
-          const a=window.__mat03.current.a,gl=a.engine._gl;
-          a.scene.render();gl.finish();
+          const lab=window.__mat03;lab.renderFrame();
+          const a=lab.current.a,gl=a.engine._gl;
           const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,pixels=new Uint8Array(w*h*4);
           gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
           const c=document.createElement('canvas');c.width=w;c.height=h;
@@ -530,6 +544,7 @@ async function arenaMaterialEvidence() {
           g.putImageData(im,0,0);
           return c.toDataURL('image/jpeg',.90).split(',')[1];
         }),30000);
+        insist(!activeCase?.stopped,'MAT-03 case stopped before screen capture');
         fs.writeFileSync(path.join(output,name+'-canvas.jpg'),Buffer.from(frame,'base64'));
         await bounded('Screen capture',()=>p.screenshot({path:path.join(output,name+'.jpg'),type:'jpeg',quality:90}),30000);
         (row.shots||(row.shots=[])).push(name+'-canvas.jpg',name+'.jpg');
@@ -627,14 +642,15 @@ async function arenaMaterialEvidence() {
       const one = async (key,kind,work) => {
         insist(Date.now()-started<limit,'MAT-03 evidence deadline; remaining cases are incomplete');
         const row={key,kind,quality,width,height,dpr:3,startedAt:new Date().toISOString()};
-        const errorStart=pageErrors.length;let fatal=null;rows.push(row);save();
+        const errorStart=pageErrors.length;let fatal=null;activeCase={row,stopped:false};rows.push(row);save();
         try {
           const remaining=limit-(Date.now()-started);
-          await bounded(quality+'/'+key+'/'+kind,()=>work(row),Math.min(quality==='high'?180000:120000,remaining));
+          await bounded(quality+'/'+key+'/'+kind,()=>work(row),Math.min(quality==='high'?240000:120000,remaining));
           insist(pageErrors.length===errorStart,'Browser errors '+pageErrors.slice(errorStart).join('; '));
         }catch(error){row.error=String(error?.message||error);failures.push(quality+'/'+key+'/'+kind+': '+row.error);
           if(error?.mat03Timeout||error?.name==='TimeoutError')fatal=error;}
         finally{
+          activeCase.stopped=true;
           try{const disposed=await exitBattle();if(disposed)row.lifecycle=disposed;}
           catch(error){row.disposeError=String(error?.message||error);failures.push('disposal '+quality+'/'+key+': '+row.disposeError);}
           for(const request of held.splice(0))await request.abort().catch(()=>{});
@@ -675,7 +691,34 @@ async function arenaMaterialEvidence() {
         insist(requests.length===0,'Arena maps entered 3D bootstrap');
         insist(pageErrors.length===0,'Startup browser errors '+pageErrors.join('; '));
         await p.evaluate(()=>{
-          const lab=window.__mat03={ids:new WeakMap(),serial:0,current:null};
+          const lab=window.__mat03={ids:new WeakMap(),serial:0,current:null,frozen:null};
+          // Runtime hostKick runs every 400 ms. Keep this instance stopped until
+          // exitBattle restores its exact start property; do not alter runtime.
+          lab.freezeEngine=host=>{
+            if(lab.frozen)throw Error('Engine already frozen');
+            const f={host,descriptor:Object.getOwnPropertyDescriptor(host,'start'),blockedStarts:0};
+            f.start=()=>{f.blockedStarts++;};
+            host.stop();lab.frozen=f;
+            Object.defineProperty(host,'start',{value:f.start,writable:true,configurable:true});
+          };
+          lab.restoreEngine=()=>{
+            const f=lab.frozen;if(!f)return;
+            if(f.descriptor)Object.defineProperty(f.host,'start',f.descriptor);else delete f.host.start;
+            lab.frozen=null;
+          };
+          lab.assertFrozen=()=>{
+            const x=lab.current,f=lab.frozen;
+            if(!x||!f||f.host!==x.host||x.host.running||x.host.start!==f.start)throw Error('Arena host freeze lost');
+            if(x.a.scene.getFrameId()!==x.frameId)throw Error('Unowned arena frame between manual renders');
+            return x;
+          };
+          lab.renderFrame=()=>{
+            const x=lab.assertFrozen(),before=x.frameId;
+            x.a.scene.render();x.a.engine._gl.finish();
+            const after=x.a.scene.getFrameId();
+            if(after!==before+1)throw Error('Manual scene frame did not advance exactly once');
+            x.frameId=after;return {frameBefore:before,frameAfter:after};
+          };
           lab.id=object=>{if(!object)return null;if(!lab.ids.has(object))lab.ids.set(object,++lab.serial);return lab.ids.get(object);};
           lab.hash=data=>{
             if(!data)return null;
@@ -692,13 +735,14 @@ async function arenaMaterialEvidence() {
             return engine.getLoadedTexturesCache().map(t=>({id:lab.id(t),url:t.url||'',source:t.source,width:t.width,height:t.height,
               ready:t.isReady,refs:t._references,owners:(owners.get(t)||[]).sort((a,b)=>a.scene-b.scene||a.texture-b.texture)})).sort((a,b)=>a.id-b.id);
           };
-          lab.sample=(count,warm=4)=>{
-            const x=lab.current,a=x.a,s=a.scene,gl=a.engine._gl;
-            for(let i=0;i<warm;i++){s.render();gl.finish();}
+          lab.sample=(count,warm=2)=>{
+            const x=lab.assertFrozen(),a=x.a,s=a.scene,gl=a.engine._gl,frameStart=x.frameId;
+            for(let i=0;i<warm;i++)lab.renderFrame();
             const samples=[];
             for(let i=0;i<count;i++){
               window.__arenaMatStats={draws:0,passes:0,pixels:0,seg:false};
-              const start=performance.now();s.render();gl.finish();samples.push({...window.__arenaMatStats,ms:performance.now()-start});
+              const start=performance.now(),frame=lab.renderFrame();
+              samples.push({...window.__arenaMatStats,ms:performance.now()-start,...frame});
             }
             const own=[...new Set(x.bindings.flatMap(b=>[b.albedo,b.normal]).filter(Boolean))];
             if(own.some(t=>!t.isReady()||!s.textures.includes(t)))throw Error('Owned map not ready/registered');
@@ -713,7 +757,8 @@ async function arenaMaterialEvidence() {
               camera:{position:vector(a.camera.position),target:vector(a.camera.getTarget()),fov:a.camera.fov},
               image:{exposure:s.imageProcessingConfiguration.exposure,contrast:s.imageProcessingConfiguration.contrast,
                 tone:s.imageProcessingConfiguration.toneMappingType,enabled:s.imageProcessingConfiguration.toneMappingEnabled}};
-            return {samples,meshes:s.meshes.length,vertices:s.meshes.reduce((n,m)=>n+m.getTotalVertices(),0),
+            return {samples,frameProof:{start:frameStart,end:x.frameId,warm,measured:count,hostRunning:x.host.running,blockedStarts:lab.frozen.blockedStarts},
+              meshes:s.meshes.length,vertices:s.meshes.reduce((n,m)=>n+m.getTotalVertices(),0),
               indices:s.meshes.reduce((n,m)=>n+m.getTotalIndices(),0),materials:s.materials.length,rt:s.customRenderTargets.length,
               textures:s.textures.length,texturePixels:s.textures.reduce((n,t)=>n+t.getSize().width*t.getSize().height,0),
               ownedTextures:own.length,ownedIds:internals.map(lab.id).sort((a,b)=>a-b),
@@ -723,7 +768,8 @@ async function arenaMaterialEvidence() {
           };
         });
         const measured = async count => {
-          const result=await sample(count);
+          const result=await sample(count,0); // Readiness and stable baseline already cover warmup; keep all 12 measured frames.
+          insist(result.samples.length===count,'Incomplete measured frames');
           result.peak={};
           if(count)for(const k of ['draws','passes','pixels']){const values=result.samples.map(s=>s[k]);result[k]=mean(values);result.peak[k]=Math.max(...values);}
           if(count)result.syncMedianMs=result.samples.map(s=>s.ms).sort((a,b)=>a-b)[Math.floor(count/2)];
@@ -740,16 +786,22 @@ async function arenaMaterialEvidence() {
         });
         mode='normal';
         for(const key of fullKeys)await one(key,'paired-12-frame',async row=>{
-          row.state=await launchArena(key);insist(row.state==='textured','Candidate state '+row.state);
-          row.bindings=await inspect(key,row.state);
-          await variant('original');const prewarm=await stable(row);row.baseline=await measured(12);
+          row.state=await phase(row,'launch',()=>launchArena(key));insist(row.state==='textured','Candidate state '+row.state);
+          row.bindings=await phase(row,'bindings',()=>inspect(key,row.state));
+          await phase(row,'original-ready',()=>variant('original'));
+          const prewarm=await phase(row,'baseline-stable',()=>stable(row));
+          row.baseline=await phase(row,'baseline-12-frames',()=>measured(12));
           insist(same(prewarm.cache,row.baseline.cache),'Measured baseline changed stabilized cache identities');
-          await capture(row,'baseline');
-          const afterCapture=await sample(0,0);insist(same(afterCapture.cache,row.baseline.cache),'Baseline capture changed cache identities');
-          await variant('candidate');row.candidate=await measured(12);await capture(row,'candidate');
-          await variant('original');row.control=await measured(12);
+          await phase(row,'baseline-capture',()=>capture(row,'baseline'));
+          const afterCapture=await phase(row,'baseline-cache',()=>sample(0,0));
+          insist(same(afterCapture.cache,row.baseline.cache),'Baseline capture changed cache identities');
+          await phase(row,'candidate-ready',()=>variant('candidate'));
+          row.candidate=await phase(row,'candidate-12-frames',()=>measured(12));
+          await phase(row,'candidate-capture',()=>capture(row,'candidate'));
+          await phase(row,'control-ready',()=>variant('original'));
+          row.control=await phase(row,'control-12-frames',()=>measured(12));
           budget(row,row.baseline,row.candidate,row.control);
-          await variant('candidate');await inspect(key,'textured');
+          await phase(row,'candidate-rebound',async()=>{await variant('candidate');await inspect(key,'textured');});
           row.boundDisposalRequired=true;
         });
         for(const key of quickKeys)await one(key,'high-binding-frame',async row=>{
@@ -855,8 +907,9 @@ async function arenaMaterialEvidence() {
       if(profileFailed&&Date.now()-started>=limit)break;
     }
     const expected=PHONE?12:2, completed=rows.filter(r=>r.kind==='paired-12-frame'&&!r.error&&!r.disposeError).length;
-    insist(completed===expected,'Incomplete paired evidence '+completed+'/'+expected);
-    if(!PHONE)insist(rows.filter(r=>r.kind==='high-binding-frame'&&!r.error&&!r.disposeError).length===4,'Incomplete HIGH quick frames');
+    const firstFailure=failures.length?'; first failure: '+failures[0]:'';
+    insist(completed===expected,'Incomplete paired evidence '+completed+'/'+expected+firstFailure);
+    if(!PHONE)insist(rows.filter(r=>r.kind==='high-binding-frame'&&!r.error&&!r.disposeError).length===4,'Incomplete HIGH quick frames'+firstFailure);
     if(failures.length)throw Error(failures.join('; '));
   }finally{save();}
 }
