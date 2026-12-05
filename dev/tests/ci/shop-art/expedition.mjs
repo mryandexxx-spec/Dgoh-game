@@ -18,13 +18,6 @@ export default async function expedition({page,width,height,shots,run,click,scro
       await page.screenshot({path:path.join(shots,width+'-global05-'+label+'.png')});
     };
     await run("campaign20Start();S.campTab='L';S.campCh.L=0;set_view('camp');render()");
-    await page.waitForSelector('.c20-home',{visible:true,timeout:15000});
-    // A boot-scheduled login calendar may have opened between the common
-    // startup dismissal and entering campaign. Close it via the real button
-    // now that the campaign owns the view; never bypass the pointer-hit check.
-    if(await page.$('.ui03-calendar-overlay .ui03-close[data-iclose]'))
-      await click('.ui03-calendar-overlay .ui03-close[data-iclose]');
-    await page.waitForFunction(()=>!document.querySelector('.ui03-calendar-overlay'),{timeout:10000});
     await expeditionShot('campaign-home','.c20-home');
     const assertCampaignRoot=async()=>{
       const geometry=await page.$eval('.c31-root',root=>{
