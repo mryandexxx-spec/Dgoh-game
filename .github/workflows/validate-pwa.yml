@@ -635,6 +635,14 @@ jobs:
           path: dev/dist/squad-art-shots/
           if-no-files-found: ignore
           retention-days: ${{ job.status == 'failure' && 3 || 7 }}
+      - name: Upload CAMP panorama runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dune-camp-${{ github.run_number }}-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: dev/dist/pkg10-shots/
+          if-no-files-found: ignore
+          retention-days: ${{ job.status == 'failure' && 3 || 7 }}
 
   pwa:
     name: PWA update + offline + boot fallback
@@ -817,9 +825,12 @@ jobs:
           path: dev/dist/campaign20-shots/
           if-no-files-found: ignore
           retention-days: ${{ job.status == 'failure' && 3 || 7 }}
-      - name: Package 10 B1 real panorama (844/667, MED/LOW, three zones)
-        if: ${{ fromJSON(needs.plan.outputs.decision).direct_test_only != true || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/pkg10-lobby.mjs') }}
-        run: node tests/smoke/pkg10-lobby.mjs dist/pwa/index.html dist/pkg10-shots
+      # Focused camp coverage has one owner: the exact both-format shard commands.
+      - name: CAMP real panorama (844/667 MED/LOW, PWA + HTML)
+        if: ${{ needs.plan.outputs.scope != 'focused' && (fromJSON(needs.plan.outputs.decision).direct_test_only != true || contains(fromJSON(needs.plan.outputs.decision).paths, 'dev/tests/smoke/pkg10-lobby.mjs')) }}
+        run: |
+          node tests/smoke/pkg10-lobby.mjs dist/pwa/index.html
+          node tests/smoke/pkg10-lobby.mjs dist/artifact.html
       - name: Upload package 10 B1 panorama screenshots
         if: always()
         uses: actions/upload-artifact@v4

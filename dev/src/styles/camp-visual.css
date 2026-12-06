@@ -1,0 +1,283 @@
+/* CAMP-VISUAL-R1 — spatial camp presentation. The native rail, resource
+   values and action routes are owned by their existing modules. */
+/* Only the inner native panorama may scroll. The browser's default body
+   margin otherwise leaves an eight-pixel document drag on landscape HUD. */
+html:has(body.lobby-on) {overflow:hidden;overscroll-behavior:none}
+body.lobby-on {margin:0;height:100dvh;overflow:hidden;overscroll-behavior:none}
+.lobby.camp-visual,
+.lobby.camp-visual *,
+#notes.camp-notes,
+#notes.camp-notes * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.lobby.camp-visual {font-family:'Dune Inter',system-ui,sans-serif}
+
+/* A single quiet header leaves the skyline and heroes room to breathe. */
+.lobby.camp-visual .ltop {
+  top:0;
+  grid-template-columns:180px minmax(0,1fr) 174px;
+  grid-template-rows:56px;
+  gap:6px;
+  padding:max(6px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 4px max(12px,env(safe-area-inset-left,0px));
+  background:rgba(24,28,25,.95);
+  border-bottom:1px solid rgba(222,198,150,.25);
+  filter:none;
+  box-shadow:0 6px 18px rgba(21,19,14,.18);
+}
+.lobby.camp-visual .ltop .ui02-profile,
+.lobby.camp-visual .ltop .resbox,
+.lobby.camp-visual .ltop .ui02-top-actions {
+  height:56px;
+  min-height:0;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  filter:none;
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+.lobby.camp-visual .ltop .ui02-profile {
+  padding:4px 10px 4px 0;
+  gap:8px;
+  border-right:1px solid rgba(222,198,150,.17);
+}
+.lobby.camp-visual .ltop .ui02-ribbon {display:none}
+.lobby.camp-visual .ltop .ui02-avatar {width:44px;height:44px;margin:0}
+.lobby.camp-visual .ltop .ui02-avatar .pfr {
+  --sz:42px !important;
+  box-shadow:0 0 0 1px rgba(215,187,136,.44);
+}
+.lobby.camp-visual .ltop .ui02-level {
+  right:-2px;bottom:-2px;
+  padding:1px 4px;
+  border:1px solid #8a7959;
+  border-radius:2px;
+  background:#242b24;
+  box-shadow:none;
+  color:#eaddc1;
+  font-size:9px;
+}
+.lobby.camp-visual .ltop .ui02-player-copy {display:flex;gap:4px}
+.lobby.camp-visual .ltop .ui02-player-name {font-size:13px;font-weight:650;letter-spacing:0;color:#f5eddb}
+.lobby.camp-visual .ltop .ui02-power {font-size:11px;gap:4px;color:#d4c6a9;letter-spacing:0}
+.lobby.camp-visual .ltop .ui02-power svg {width:11px;height:11px;color:#c3a976}
+.lobby.camp-visual .ltop .ui02-xp {height:2px;background:#42463b;border-radius:0}
+.lobby.camp-visual .ltop .ui02-xp > i {background:#9eaf93;border-radius:0}
+.lobby.camp-visual .ltop .ui02-title {display:none}
+.lobby.camp-visual .ltop .resbox {
+  padding:2px 6px 2px 0;
+  border-right:1px solid rgba(222,198,150,.17);
+}
+.lobby.camp-visual .ltop .resbox > .hud-cell {padding:4px 5px;gap:5px;border-radius:2px}
+.lobby.camp-visual .ltop .resbox > .hud-cell::before {background:rgba(222,198,150,.11);top:14px;bottom:14px}
+.lobby.camp-visual .ltop .resbox .hud-icon,
+.lobby.camp-visual .ltop .resbox .hud-energy .hud-icon {width:20px;height:23px;filter:none}
+.lobby.camp-visual .ltop .resbox .hud-content {gap:3px}
+.lobby.camp-visual .ltop .resbox .hud-title {display:block;font-size:10px;font-weight:550;letter-spacing:.015em;color:#c3b99f}
+.lobby.camp-visual .ltop .resbox .hud-value,
+.lobby.camp-visual .ltop .resbox .hud-energy .hud-value {font-size:12px;font-weight:650;letter-spacing:-.02em;color:#f1ead8}
+.lobby.camp-visual .ltop .resbox .hud-meter {height:2px;border-radius:0;background:#454b3f}
+.lobby.camp-visual .ltop .resbox .hud-meter i {border-radius:0;background:#94b3a5}
+.lobby.camp-visual .ltop .resbox .hud-candle .hud-meter i {background:#bdab7c}
+.lobby.camp-visual .ltop .resbox .hud-timer {font-size:9px;color:#a6c5b8}
+.lobby.camp-visual .ltop .ui02-top-actions {gap:3px;padding:2px 0 2px 2px}
+.lobby.camp-visual .ltop .ui02-top-actions .ui02-action {
+  min-width:44px;
+  min-height:44px;
+  padding:4px 2px;
+  gap:4px;
+  border:1px solid transparent;
+  border-radius:2px;
+  background:transparent;
+  box-shadow:none;
+  color:#e6dbc4;
+  font-size:10px;
+  font-weight:550;
+}
+.lobby.camp-visual .ltop .ui02-action svg {width:22px;height:22px;color:#c8b083;filter:none}
+.lobby.camp-visual .ltop .ui02-action:hover {background:rgba(222,198,150,.07);border-color:rgba(222,198,150,.2)}
+.lobby.camp-visual .ltop .ui02-notif {
+  top:1px;right:5px;
+  min-width:11px;height:11px;
+  color:#fff1d9;
+  border-color:#c99564;
+  background:#85593e;
+  box-shadow:none;
+  font-size:7px;
+}
+
+/* The visible plaque is its complete touch region. No invisible rectangle
+   may extend into a neighbouring mode; model hit regions are projected. */
+.lobby.camp-visual .spot[data-zone] {
+  min-width:96px;
+  max-width:142px;
+  min-height:46px;
+  padding:6px 10px;
+  gap:3px;
+  justify-content:center;
+  border:1px solid transparent;
+  border-radius:0;
+  background:linear-gradient(90deg,rgba(29,31,26,0),rgba(29,31,26,.88) 15%,rgba(29,31,26,.88) 85%,rgba(29,31,26,0));
+  box-shadow:none;
+  color:#f1ead9;
+  touch-action:pan-x;
+  overflow:visible;
+}
+.lobby.camp-visual .spot[data-zone]::before {content:none;pointer-events:none}
+.lobby.camp-visual .camp-model-hit {
+  display:none;
+  position:absolute;
+  left:50%;top:50%;
+  pointer-events:auto;
+  background:none;
+  border:0;
+}
+.lobby.camp-visual.has3d .camp-model-hit {display:block}
+.lobby.camp-visual .spot[data-zone] .slabel {
+  display:block;
+  padding:0;
+  background:none;
+  border:0;
+  border-radius:0;
+  font:600 13px/1.2 'Dune Inter',system-ui,sans-serif;
+  letter-spacing:0;
+  color:#f4ead6;
+  text-shadow:none;
+}
+.lobby.camp-visual .spot[data-zone] .sbadge {
+  padding:0;
+  background:none;
+  border:0;
+  border-radius:0;
+  font:450 11px/1.2 'Dune Inter',system-ui,sans-serif;
+  letter-spacing:0;
+  color:#d5c7a8;
+}
+.lobby.camp-visual .spot.hot .slabel::before {
+  content:'';
+  display:inline-block;
+  width:4px;height:4px;
+  margin-right:6px;
+  border-radius:50%;
+  vertical-align:3px;
+  background:#dfb478;
+}
+.lobby.camp-visual .spot[data-mode="recycler"] {width:116px;max-width:116px}
+.lobby.camp-visual .spot[data-mode="camp"] {width:94px;min-width:94px}
+.lobby.camp-visual .spot[data-mode="recycler"] .slabel {white-space:normal}
+.lobby.camp-visual .spot[data-mode="squad"] {min-width:132px;border-bottom-color:#b4a277;background:rgba(29,31,26,.9)}
+.lobby.camp-visual .spot:hover {background:rgba(45,48,38,.96);border-color:#b2a079}
+.lobby.camp-visual .spot:focus-visible {outline:2px solid #f3dfae;outline-offset:3px}
+.lobby.camp-visual .spot:focus-visible .slabel {outline:0}
+.lobby.camp-visual .lfig {filter:none;min-width:44px;touch-action:pan-x}
+.lobby.camp-visual .lfig span {
+  font:450 11px/1.15 'Dune Inter',system-ui,sans-serif;
+  color:#f4ead6;
+  text-shadow:0 1px 3px #201d16,0 1px 5px #201d16;
+  margin-top:5px;
+}
+.lobby.camp-visual .lfig:focus-visible {outline:1px solid #f3dfae;outline-offset:3px}
+
+/* An intentional, bounded inbox replaces unsolicited cards over the world.
+   Closing it never clears NOTES or claims a reward. */
+#notes.camp-notes {
+  top:calc(76px + env(safe-area-inset-top,0px));
+  right:max(12px,env(safe-area-inset-right,0px));
+  bottom:auto;
+  display:flex;
+  flex-direction:column;
+  align-items:flex-end;
+  gap:6px;
+  width:min(340px,calc(100vw - 24px));
+  max-height:none;
+  overflow:visible;
+  font-family:'Dune Inter',system-ui,sans-serif;
+}
+#notes.camp-notes[hidden] {display:none}
+#notes.camp-notes .camp-inbox {
+  display:grid;
+  gap:6px;
+  width:100%;
+  max-height:calc(100dvh - 138px);
+  padding:6px;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  background:rgba(24,28,25,.97);
+  border:1px solid #72674e;
+  border-radius:3px;
+  pointer-events:auto;
+}
+#notes.camp-notes .camp-inbox[hidden] {display:none}
+#notes.camp-notes .camp-notes-toggle {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  min-height:44px;
+  padding:8px 12px;
+  border:1px solid rgba(211,188,144,.4);
+  border-radius:3px;
+  background:#222a23;
+  box-shadow:0 3px 8px rgba(22,18,12,.15);
+  color:#efe4cd;
+  font:550 12px/1.2 'Dune Inter',system-ui,sans-serif;
+  pointer-events:auto;
+}
+#notes.camp-notes .camp-notes-dot {width:5px;height:5px;border-radius:50%;background:#dfb478}
+#notes.camp-notes .camp-notes-chevron {font-size:17px;color:#c3b593}
+#notes.camp-notes .nt {padding:9px 46px 9px 8px;grid-template-columns:28px minmax(0,1fr) auto;gap:7px;animation:none;background:#2c3027;box-shadow:none}
+#notes.camp-notes .nt-tx b {font-size:12px;line-height:1.3}
+#notes.camp-notes .nt-tx span {font-size:11px;line-height:1.3}
+#notes.camp-notes .nt > .btn {min-height:44px;padding:5px 8px;font-size:11px}
+#notes.camp-notes .nt-x {width:44px;height:44px}
+#notes.camp-notes .nt-all {min-height:44px;padding:5px 6px;font-size:11px}
+
+@media(max-width:1100px) {
+  /* Full refill wording remains in the resource button's accessible label
+     and detail sheet. The compact header keeps its current value and bar. */
+  .lobby.camp-visual .ltop .resbox .hud-timer {display:none}
+}
+@media(max-width:700px) {
+  .lobby.camp-visual .ltop {
+    grid-template-columns:150px minmax(0,1fr) 146px;
+    grid-template-rows:52px;
+    padding:max(4px,env(safe-area-inset-top,0px)) max(8px,env(safe-area-inset-right,0px)) 4px max(8px,env(safe-area-inset-left,0px));
+    gap:4px;
+  }
+  .lobby.camp-visual .ltop .ui02-profile,
+  .lobby.camp-visual .ltop .resbox,
+  .lobby.camp-visual .ltop .ui02-top-actions {height:52px}
+  .lobby.camp-visual .ltop .ui02-profile {padding-right:7px;gap:6px}
+  .lobby.camp-visual .ltop .ui02-avatar {width:40px;height:40px}
+  .lobby.camp-visual .ltop .ui02-avatar .pfr {--sz:38px !important}
+  .lobby.camp-visual .ltop .pchip > .ui02-player-copy {display:flex}
+  .lobby.camp-visual .ltop .ui02-player-name {font-size:12px}
+  .lobby.camp-visual .ltop .ui02-power {font-size:10px;gap:2px}
+  .lobby.camp-visual .ltop .resbox {padding-right:3px}
+  .lobby.camp-visual .ltop .resbox > .hud-cell {padding:3px 3px;gap:3px}
+  .lobby.camp-visual .ltop .resbox .hud-icon,
+  .lobby.camp-visual .ltop .resbox .hud-energy .hud-icon {width:16px;height:19px}
+  .lobby.camp-visual .ltop .resbox .hud-title {font-size:9px}
+  .lobby.camp-visual .ltop .resbox .hud-value,
+  .lobby.camp-visual .ltop .resbox .hud-energy .hud-value {font-size:11px}
+  .lobby.camp-visual .ltop .ui02-top-actions {gap:1px;padding-left:1px}
+  .lobby.camp-visual .ltop .ui02-top-actions .ui02-action {font-size:9px}
+  .lobby.camp-visual .spot[data-zone] {min-width:92px;max-width:130px;padding:6px 8px}
+  .lobby.camp-visual .spot[data-zone] .slabel {font-size:13px}
+  .lobby.camp-visual .spot[data-zone] .sbadge {font-size:11px}
+  .lobby.camp-visual .lfig span {font-size:10px}
+}
+@media(max-width:520px) {
+  .lobby.camp-visual .ltop {grid-template-columns:minmax(0,1fr) 146px;grid-template-rows:52px 44px}
+  .lobby.camp-visual .ltop .ui02-profile {grid-column:1;grid-row:1}
+  .lobby.camp-visual .ltop .ui02-top-actions {grid-column:2;grid-row:1}
+  .lobby.camp-visual .ltop .resbox {grid-column:1 / -1;grid-row:2;height:44px;border-right:0}
+  #notes.camp-notes {top:calc(120px + env(safe-area-inset-top,0px))}
+  #notes.camp-notes .camp-inbox {max-height:calc(100dvh - 182px - env(safe-area-inset-top,0px))}
+}
+@media(prefers-reduced-motion:reduce) {
+  .lobby.camp-visual button,#notes.camp-notes .nt {transition:none;animation:none}
+}

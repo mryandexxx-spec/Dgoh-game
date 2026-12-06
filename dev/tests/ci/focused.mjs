@@ -362,7 +362,7 @@ console.log('PASS independent ART scenario contracts: exact owner, mixed union, 
 // mandatory build/boot and exact test owners; a version bump restores baseline.
 {
  const paths=['dev/tests/smoke/gear-e3-dom.mjs','dev/tests/smoke/memory-ix-dom.mjs','dev/tests/smoke/dom.mjs',
-  'dev/tests/smoke/battle-settings-reentry.mjs','dev/tests/smoke/pkg10-lobby.mjs','dev/tests/smoke/sw.mjs',
+  'dev/tests/smoke/battle-settings-reentry.mjs','dev/tests/smoke/sw.mjs',
   'dev/tests/sw-install-stall.mjs','dev/tests/smoke/core-model-stall.mjs','dev/tests/smoke/optional-model-boot.mjs'];
  for(const file of paths){
   const plan=classify([file],{focused:true}), owners=testGroups(file);
@@ -383,9 +383,45 @@ console.log('PASS independent ART scenario contracts: exact owner, mixed union, 
  for(const file of ['dev/version.json','dev/tools/build.mjs','dev/tests/lib/serve.mjs','dev/tests/fixtures/saves/03-late.json','dev/tests/ci/shop-art-browser.mjs','dev/src/ui/events.js'])
   assert.equal(testOnlyNoRuntime([paths[0],file]),false,file);
  assert.equal(testOnlyNoRuntime([paths[0],'dev/tests/ci/shop-art/combat.mjs']),false);
- const campaign=workflow.split('\n  ui-campaign:\n')[1].split('\n  campaign-lifecycle:\n')[0];
- assert.match(campaign,/direct_test_only != true \|\| contains\(fromJSON\(needs.plan.outputs.decision\).paths, 'dev\/tests\/smoke\/pkg10-lobby.mjs'\)/);
  for(const file of ['dev/tests/sw-install-stall.mjs','dev/tests/smoke/sw.mjs'])assert.ok(pwaJob.includes("test_only_no_runtime != true || needs.plan.outputs.mode == 'release' || contains(fromJSON(needs.plan.outputs.decision).paths, '"+file+"')"));
  assert.ok(goldenJob.includes("test_only_no_runtime != true || needs.plan.outputs.mode == 'release'"));
  console.log('PASS isolated test-only runtime baseline exclusions, exact owners, version and mixed-diff rejection');
+}
+
+// CAMP-VISUAL-R1 moves the existing mobile smoke from the campaign job to
+// its exact compiled owner. Neither the old job nor a mixed diff may omit it
+// or run a second PWA copy outside the focused command receipts.
+{
+ const file='dev/tests/smoke/pkg10-lobby.mjs';
+ const campCommands=['dist/pwa/index.html','dist/artifact.html'].map(a=>[file.slice(4),[a]]);
+ const selectCamp=plan=>commandsFor(plan).filter(([f])=>f===file.slice(4));
+ const isolated=classify([file],{focused:true});
+ assert.equal(testGroups(file),null,'camp no longer belongs to the campaign job');
+ assert.equal(isolated.direct_test_only,false);
+ assert.equal(isolated.test_only_no_runtime,true);
+ assert.deepEqual(isolated.groups,['build','golden']);
+ assert.deepEqual(selectCamp(isolated),campCommands);
+ assert.equal(commandsFor(isolated).length,4,'both boot commands and both camp formats');
+ assert.equal(checkGate(needs(isolated)).scope,'focused');
+ const skipped=needs(isolated);skipped['focused-shards'].result='skipped';
+ assert.throws(()=>checkGate(skipped),/focused-shards/);
+ for(const other of ['dev/version.json','dev/src/core/save.js','dev/src/ui/events.js',
+   'dev/tests/smoke/campaign20.mjs','dev/tests/smoke/memory-ix-dom.mjs']){
+  const before=classify([other],{focused:true}),mixed=classify([file,other],{focused:true});
+  assert.equal(mixed.test_only_no_runtime,false,other+' retains runtime baseline');
+  assert.ok(mixed.groups.includes('pwa'),other+' retains PWA');
+  for(const group of before.groups)assert.ok(mixed.groups.includes(group),'lost owner: '+other+' '+group);
+  assert.deepEqual(selectCamp(mixed),campCommands,other+' executes each format exactly once');
+ }
+ const campaign=workflow.split('\n  ui-campaign:\n')[1].split('\n  campaign-lifecycle:\n')[0];
+ const legacy=campaign.split(/\n      - /).find(step=>step.includes('name: CAMP real panorama'));
+ assert.ok(legacy,'legacy/manual full camp coverage retained');
+ assert.match(legacy,/if: \$\{\{ needs.plan.outputs.scope != 'focused' && \(/,'no duplicate camp during focused CI');
+ for(const artifact of ['dist/pwa/index.html','dist/artifact.html'])
+  assert.equal(legacy.split('node '+file.slice(4)+' '+artifact).length-1,1,'legacy both-format owner: '+artifact);
+ assert.equal((workflow.match(/node tests\/smoke\/pkg10-lobby\.mjs /g)||[]).length,2,'only the nonfocused legacy pair is invoked directly');
+ assert.ok(focusedJob.includes('Upload CAMP panorama runtime evidence'));
+ assert.ok(focusedJob.includes('dune-camp-${{ github.run_number }}-${{ github.run_attempt }}-${{ matrix.shard }}'));
+ assert.ok(focusedJob.includes('path: dev/dist/pkg10-shots/'),'camp evidence remains outside the immutable production build');
+ console.log('PASS camp exact both-format owner, mixed coverage, legacy full route and no duplicate PWA invocation');
 }

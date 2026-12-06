@@ -819,7 +819,13 @@ document.addEventListener('click', e => {
   const d = t.dataset;
   if (d.rwok) { const w = $('#rwwin'); if (w) w.remove(); setTimeout(() => { showCeleb(); renderNotes(); }, 50); return; }
   if (recyclerClick(d)) { e.stopImmediatePropagation(); return; }
-  if (d.ixenter) { closeInfo(true); closeOverlay(); recyclerClick.start(); render(); return; }
+  if (d.ixenter) {
+    closeInfo(true); closeOverlay();
+    // The camp is a separate entrance; use the existing initializer so a
+    // previous shop/FIND basket never leaks into this visit.
+    const back = d.ixenter === 'camp' ? () => { set_view('lobby'); render(); } : null;
+    recyclerClick.start(null, 1, [], back); render(); return;
+  }
   if (metaClick(d) || meta2Click(d) || celebClick(d) || cqVerifiedClaimClick(d) || cqVerifiedDiskClick(d) || cqVerifiedEconomyClick(d) || cqClick(d)) return;
   if (verifiedUpgradeClick(d)) return;
   if (verifiedRaidStartClick(d)) return;

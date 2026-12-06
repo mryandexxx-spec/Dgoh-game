@@ -99,6 +99,62 @@ assert.deepEqual(ownerEdges('dev/tests/ci/example.mjs',"await import('./find-cor
 assert.deepEqual(ownerEdges('dev/tests/ci/example.mjs',"const x='./find-core.mjs';"),[]);
 console.log('PASS exact focused owner registry, both formats, shared and mixed fallback, tracked static dependency check:',owners.length,'scripts');
 
+// CAMP-VISUAL-R1: explicit runtime consumers, not a broad ui/render3d prefix.
+// These fixtures are independent of the candidate selector's source set.
+const campTest='dev/tests/smoke/pkg10-lobby.mjs';
+const campPair=['dist/pwa/index.html','dist/artifact.html'].map(a=>[campTest.slice(4),[a]]);
+const campSources=[
+  'dev/src/data/camp-layout.js',
+  'dev/src/render3d/scenes/camp.js','dev/src/render3d/scenes/camp-landmarks.js',
+  'dev/src/ui/views/lobby.js','dev/src/ui/events.js','dev/src/ui/notifications.js',
+  'dev/src/styles/lobby.css','dev/src/styles/camp-visual.css','dev/src/styles/index.css',
+];
+const campOnly=commands=>commands.filter(([f])=>f===campTest.slice(4));
+assert.equal(focusedOwner(campTest),'both-artifacts');
+for(const file of campSources){
+  assert.deepEqual(campOnly(commandsFor(focus([file]))),campPair,file);
+  assert.deepEqual(campOnly(commandsFor(focus([file,campTest]))),campPair,'source and direct edit must deduplicate: '+file);
+}
+for(const file of ['dev/src/render3d/scenes/hero.js','dev/src/render3d/scenes/campaign-map.js',
+  'dev/src/ui/recycler-screen.js','dev/src/ui/views/camp.js','dev/src/styles/campaign20.css',
+  'dev/src/styles/camp-visual-preview.css','dev/tests/smoke/campaign20.mjs'])
+  assert.deepEqual(campOnly(commandsFor(focus([file]))),[],'unrelated path must retain its own tests: '+file);
+
+// Reviewed base 2277b99 selected these twenty commands for the nine-file
+// camp runtime diff. Keep an independent literal lower bound, including all
+// ART domains; a candidate route cannot certify itself by recomputing it.
+const campRuntime=[...campSources.filter(p=>p!=='dev/src/styles/lobby.css'),'dev/tools/split.config.mjs'];
+const campBaseCompiled=[
+  'tests/ci/arch02c-b3-b1c-b3-mandatory-boot-acceptance.mjs',
+  'tests/arch01c2a-energy.mjs','tests/arch01c2b-node-open.mjs','tests/arch01c2c-nodes-digest.mjs',
+  'tests/ci/find-mode-sources.mjs','tests/ci/find-runtime-model.mjs',
+  'tests/ci/atreides-command-browser.mjs','tests/ci/hud01-resource-acceptance.mjs',
+  'tests/ci/ui02-unified-header-acceptance.mjs',
+];
+const campBase=[...campBaseCompiled.flatMap(f=>['dist/pwa/index.html','dist/artifact.html'].map(a=>[f,[a]])),
+  ...['dist/pwa/index.html','dist/artifact.html'].map(a=>['tests/ci/shop-art-browser.mjs',[a,'--cases=shared,roster,shop,archive,expedition,combat,utility']])];
+assert.equal(campBase.length,20,'reviewed base count');
+const runtimePlan=focus(campRuntime),runtimeCommands=commandsFor(runtimePlan);
+assert.deepEqual(runtimePlan.systems,['ci','content','ui','render3d']);
+assert.deepEqual(runtimePlan.groups,['build','golden','pwa','ui','three-d','three-d-desktop']);
+for(const key of commandKeys(campBase))assert.ok(commandKeys(runtimeCommands).includes(key),'lost reviewed camp consumer: '+key);
+assert.deepEqual(commandKeys(runtimeCommands.filter(c=>!commandKeys(campBase).includes(JSON.stringify(c)))),commandKeys(campPair),'only two new camp commands for the original runtime diff');
+const candidatePaths=[...campRuntime,campTest,'dev/version.json','dev/CHANGES_STATUS.md',
+  'dev/tests/ci/ui02-unified-header-acceptance.mjs','dev/tests/ci/shop-art/archive.mjs',
+  'dev/tools/ci-focused-contracts.mjs','dev/tools/ci-focused.mjs','dev/tools/ci-policy.mjs',
+  'dev/tests/ci/focused.mjs','dev/tests/ci/focused-impact.mjs','dev/tests/ci/focused-shards.mjs',
+  '.github/workflows/validate-pwa.yml'];
+const candidate=focus(candidatePaths),candidateCommands=commandsFor(candidate);
+assert.deepEqual(candidate.groups,runtimePlan.groups,'routing does not narrow the existing runtime groups');
+const candidateKeys=commandKeys(candidateCommands);
+for(const key of commandKeys([...campBase,...campPair,...directFocusedCommands(BOOTSTRAP_DIRECT)]))
+  assert.ok(candidateKeys.includes(key),'missing base, camp or mandatory bootstrap command: '+key);
+assert.equal(candidateCommands.length,29,'20 reviewed + 2 camp + 7 mandatory registry bootstrap');
+assert.equal(atomicCommands(candidate).length,41);
+assert.equal(candidate.test_only_no_runtime,false);
+assert.equal(new Set(candidateKeys).size,candidateCommands.length,'no repeated compound command');
+console.log('PASS camp source ownership, negative paths, reviewed twenty-command subset and complete candidate bootstrap');
+
 // Positive scoped paint proof: whole CSS text must be byte-identical outside
 // existing simple paint values inside explicitly reviewed root selectors.
 const roster='dev/src/styles/roster-art.css';
