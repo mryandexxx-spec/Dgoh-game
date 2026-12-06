@@ -139,7 +139,7 @@ export const isCampaign = p => /^dev\/src\/render3d\/scenes\/campaign-[\w-]+\.js
 const TEST_GROUPS = {
   'sw-install-stall.mjs':['pwa'], 'smoke/sw.mjs':['pwa'], 'smoke/core-model-stall.mjs':['pwa'], 'smoke/optional-model-boot.mjs':['pwa'],
   'smoke/gear-e3-dom.mjs':['ui'], 'smoke/memory-ix-dom.mjs':['ui'], 'smoke/dom.mjs':['ui','ui-arena'], 'smoke/battle-settings-reentry.mjs':['ui'],
-  'smoke/campaign20.mjs':['ui-campaign'], 'campaign-gestures.mjs':['ui-campaign'], 'smoke/pkg10-lobby.mjs':['ui-campaign'], 'smoke/campaign-lifecycle.mjs':['campaign-lifecycle'],
+  'smoke/campaign20.mjs':['ui-campaign'], 'campaign-gestures.mjs':['ui-campaign'], 'smoke/campaign-lifecycle.mjs':['campaign-lifecycle'],
   'smoke/duncan-meshy-webgl.mjs':['ui-heroes'], 'smoke/duncan-meshy-arena.mjs':['ui-heroes'], 'smoke/muad-dib.mjs':['ui-heroes'], 'smoke/young-baron.mjs':['ui-heroes'],
   'smoke/pkg8-layout.mjs':['ui-arena'], 'smoke/arena-framing-preview.mjs':['ui-arena'], 'smoke/pkg9-hud.mjs':['ui-arena'],
   'smoke/3d.mjs':['three-d','three-d-desktop'], 'smoke/perf.mjs':['perf'], 'smoke/ab.mjs':['arena-ab'],

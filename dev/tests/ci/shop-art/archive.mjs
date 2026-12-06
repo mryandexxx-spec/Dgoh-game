@@ -107,6 +107,11 @@ export default async function archive({page,width,height,shots,run,click,scrollT
     const noteCount=await run('NOTES.length');
     await run("set_view('lobby');render();renderNotes()");
     assert.equal(await run('NOTES.length'),noteCount);
+    assert.equal(await page.$eval('#notes [data-camp-notes]',e=>e.getAttribute('aria-expanded')),'false');
+    assert.equal(await page.$eval('#camp-inbox',e=>e.hidden),true);
+    await click('#notes [data-camp-notes]');
+    assert.equal(await page.$eval('#notes [data-camp-notes]',e=>e.getAttribute('aria-expanded')),'true');
+    assert.equal(await run('NOTES.length'),noteCount,'opening the inbox preserves the existing queue');
     await page.evaluate(async()=>{await Promise.all(document.querySelectorAll('#notes .nt').length?[...document.querySelectorAll('#notes .nt')].flatMap(e=>e.getAnimations().map(a=>a.finished.catch(()=>{}))):[])});
     await archiveShot('inbox','#notes');
     const inboxLayout=await page.$eval('#notes',e=>{

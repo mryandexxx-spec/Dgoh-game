@@ -2,7 +2,7 @@
 import './shop.js'; // порядок исполнения
 import { cqHot } from '../../logic/conquest.js';
 import { profileChip } from '../overlays/profile.js';
-import { featMax, featRank, featsReady } from './feats.js';
+import { featsReady } from './feats.js';
 import { raidPct } from './raid.js';
 import { loginCan } from '../overlays/calendar.js';
 import { nextShards } from './squad.js';
@@ -10,16 +10,16 @@ import { renderRes } from '../common.js';
 const APP_VER = '__APP_VER__';   // подставляет tools/build.mjs: «v<номер> · <хеш сборки>» (dev/version.json + кэш SW)
 // v54: номер — в футере на всех экранах (#appver в index.html, левый нижний угол), а не только в лобби
 try { const e = document.getElementById('appver'); if (e && 'textContent' in e) e.textContent = APP_VER; } catch (e) {}
-import { prog, squadPower, unlockedIds } from '../../logic/progress.js';
+import { prog, unlockedIds } from '../../logic/progress.js';
 import { S } from '../../core/state.js';
-import { JOURNEYS, JP, JR, jReady } from '../../data/journeys.js';
+import { JOURNEYS, jReady } from '../../data/journeys.js';
 import { NODES, campNodes } from '../../data/campaigns.js';
+import { CAMP_LAYOUT } from '../../data/camp-layout.js';
 import { mountCampStage } from '../../render3d/scenes/camp.js';
 import { SceneBG } from '../../render2d/scene-bg.js';
 import { figureSVG } from '../../render2d/figures.js';
 import { CH } from '../../data/chars.js';
 import { TRIALS, trialBest3, trialLeft, trialOpen } from '../../logic/trials.js';
-import { amt, fmt } from '../../core/format.js';
 import { $ } from '../../core/dom.js';
 import { dailyReady } from '../../logic/daily.js';
 import { cqBadge } from './conq.js';
@@ -51,29 +51,26 @@ const ui02Actions = () => {
 };
 
 function renderLobby() {
-  const sp = squadPower();
   const lN = campNodes('L'), campNext = lN.findIndex(i => !S.cleared[i]);
-  const jNext = JR().tiers.findIndex((t, i) => !JP()[i]);
   const jOpen = Object.keys(JOURNEYS).some(k => { const J = JOURNEYS[k], P = S.journeys[k] || {}, n = J.tiers.findIndex((t, i) => !P[i]); return n >= 0 && jReady(k, n) && (n === 0 || P[n - 1]); });
   const promo = unlockedIds().filter(id => { const p = prog(id), n = nextShards(p); return n && p.shards >= n; }).length;
-  // B2: approved left / centre / right composition, shared with the world-space totems.
+  // CAMP-VISUAL-R1: every caption belongs to one object in the same world.
+  // At most one factual status is shown; the squad power remains in the HUD.
   const spots = [
-    { v: 'legend', n: 'Легенды', i: 'star', x: 18, y: 36, mx: 22, my: 38, b: jOpen ? 'есть бой' : `${Object.keys(JOURNEYS).filter(k => prog(k).stars).length}/${Object.keys(JOURNEYS).length} открыто`, hot: jOpen },
-    { v: 'trials', n: 'Испытания', i: 'trial', x: 49, y: 38, mx: 51, my: 40, b: (n => n ? `открыто ${n}` : '')(TRIALS.filter(T => trialOpen(T) && trialLeft(T) > 0).length), hot: TRIALS.some(T => trialOpen(T) && trialLeft(T) > 0 && trialBest3(T) >= 0) },
-    { v: 'raid', n: 'Рейд «Шаи-Хулуд»', i: 'worm', x: 80, y: 39, mx: 79, my: 43, b: S.raid ? `${(raidPct() * 100).toFixed(0)}% снято` : 'готов', hot: !!S.raid },
-    { v: 'squad', n: 'Персонажи', i: 'helm', x: 36, y: 70, mx: 34, my: 70, b: promo ? `${promo} к повышению` : '', hot: promo > 0 },
-    { v: 'camp', n: 'Кампания', i: 'map', x: 70, y: 66, mx: 72, my: 67, b: campNext < 0 ? 'пройдена' : `светлые ${NODES[lN[campNext]].c + 1}-${NODES[lN[campNext]].m + 1}` },
-    { v: 'conq', n: 'Джихад', i: 'conq', x: 30, y: 46, mx: 30, my: 47, b: typeof cqBadge === 'function' ? cqBadge() : '', hot: typeof cqHot === 'function' && cqHot() },
-    { v: 'shop', n: 'Лавки', i: 'tent', x: 74, y: 49, mx: 73, my: 50, b: S.teeth >= 50 ? amt('teeth', S.teeth) : '' },
+    { v: 'legend', n: 'Легенды', b: jOpen ? 'Доступен бой' : `${Object.keys(JOURNEYS).filter(k => prog(k).stars).length} / ${Object.keys(JOURNEYS).length} открыто`, hot: jOpen },
+    { v: 'trials', n: 'Испытания', b: (n => n ? `Доступно ${n}` : '')(TRIALS.filter(T => trialOpen(T) && trialLeft(T) > 0).length), hot: TRIALS.some(T => trialOpen(T) && trialLeft(T) > 0 && trialBest3(T) >= 0) },
+    { v: 'raid', n: 'Рейд', b: S.raid ? `Урон ${(raidPct() * 100).toFixed(0)}%` : 'Шаи-Хулуд', hot: !!S.raid },
+    { v: 'squad', n: 'Персонажи', b: promo ? `${promo} к повышению` : '', hot: promo > 0 },
+    { v: 'camp', n: 'Кампания', b: campNext < 0 ? 'Пройдена' : `Светлые ${NODES[lN[campNext]].c + 1}-${NODES[lN[campNext]].m + 1}` },
+    { v: 'conq', n: 'Джихад', b: typeof cqBadge === 'function' ? cqBadge() : '', hot: typeof cqHot === 'function' && cqHot() },
+    { v: 'shop', n: 'Лавки' },
+    { v: 'recycler', n: 'Утилизатор Икса' },
   ];
-  const ANCHORS = { legend: [-10.4, -1.7], trials: [-7.5, -1.9], raid: [-4.8, -1.7],
-    squad: [-2.4, -2.7], camp: [2.8, -2.7], conq: [7.3, -1.9], shop: [10.5, -2.2] };
-  const LF = [[50, 90, 1.2], [39, 82, .95], [61, 82, .95], [29, 92, 1], [71, 92, 1]];
-  $('#view').innerHTML = `<div class="lobby" data-lrail="${lobbyPan}">
+  const LF = [[50, 78, 1.2], [39, 73, .95], [61, 73, .95], [29, 68, 1], [71, 68, 1]];
+  $('#view').innerHTML = `<div class="lobby camp-visual" data-lrail="${lobbyPan}">
     <div class="ltop">${profileChip()}<div class="res resbox"></div>${ui02Actions()}</div>
-    <div class="lhouse"><span>Ваш Малый Дом</span><b class="mono">Мощь отряда ${fmt(sp)}</b></div>
     <div class="lobby-scroll2d" tabindex="0" role="region" aria-label="Лагерь — горизонтальная панорама"><div class="lobby-scrollworld"><canvas class="bgc" id="lobbybg" aria-hidden="true"></canvas><div class="lobby-pan-markers">
-    ${spots.filter(s => s.v !== "rules" && s.v !== "feats").map(s => { const zone = ["legend", "trials", "raid"].includes(s.v) ? 0 : ["squad", "camp"].includes(s.v) ? 1 : 2; return `<button class="spot ${s.hot ? 'hot' : ''}" data-zone="${zone}" data-wx="${ANCHORS[s.v][0]}" data-wz="${ANCHORS[s.v][1]}" data-v="${s.v}" style="--world-x:${(zone * 100 + (zone === 1 ? s.x : s.mx)) / 3}%;--y:${zone === 1 ? s.y : s.my}%"><span class="slabel">${s.n}</span>${s.b ? `<span class="sbadge">${s.b}</span>` : ''}</button>`; }).join('')}
+    ${spots.map(s => { const a = CAMP_LAYOUT[s.v]; return `<button type="button" class="spot ${s.hot ? 'hot' : ''}" data-mode="${s.v}" data-zone="${a.zone}" data-wx="${a.x}" data-wz="${a.labelZ}" data-wy="${a.labelY ?? -.12}" ${s.v === 'recycler' ? 'data-ixenter="camp"' : `data-v="${s.v}"`} aria-label="${s.n}${s.b ? ', ' + s.b : ''}" style="--world-x:${(a.zone * 100 + a.fx) / 3}%;--y:${a.fy}%">${s.v === 'squad' ? '' : '<span class="camp-model-hit" aria-hidden="true"></span>'}<span class="slabel">${s.n}</span>${s.b ? `<span class="sbadge">${s.b}</span>` : ''}</button>`; }).join('')}
     ${S.squad.map((id, k) => { const f = LF[k]; return `<button class="lfig" data-v="squad" data-hid="${id}" style="--world-x:${(100 + f[0]) / 3}%;top:${f[1]}%;--s:${f[2]};z-index:${f[1]}" aria-label="${CH[id].n}">${figureSVG(CH[id], true)}<span>${CH[id].sn}</span></button>`; }).join('')}
     </div></div></div>
   </div>`;

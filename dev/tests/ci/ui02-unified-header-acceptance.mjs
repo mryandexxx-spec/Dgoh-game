@@ -33,6 +33,12 @@ try{
       const resources=root.querySelector('.resbox');
       const actions=root.querySelector('.ui02-top-actions');
       const rect=e=>{const b=e.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom,width:b.width,height:b.height};};
+      const visible=e=>{
+        const b=e.getBoundingClientRect();
+        if(b.width<=0||b.height<=0)return false;
+        for(let n=e;n;n=n.parentElement){const s=getComputedStyle(n);if(s.display==='none'||s.visibility==='hidden'||+s.opacity===0)return false;}
+        return b.left>=0&&b.right<=innerWidth+1&&b.top>=0&&b.bottom<=innerHeight+1;
+      };
       const layout=[profile,resources,actions].map(rect);
       const expectedProfile=(0,eval)('S.profile.nick');
       const expectedLevel=(0,eval)('S.acc.lvl');
@@ -40,9 +46,14 @@ try{
       const rootKeys=[...resources.querySelectorAll(':scope > .hud-cell')].map(n=>n.dataset.info);
       return {
         layout,rootRect:rect(root),width:innerWidth,height:innerHeight,
+        profileColumn:parseFloat(getComputedStyle(root).gridTemplateColumns.split(/\s+/)[0]),
         profileName:profile.querySelector('.ui02-player-name').textContent,
         profileLevel:profile.querySelector('.ui02-level').textContent,
         power:profile.querySelector('.ui02-power').textContent,
+        profileCopyVisible:visible(profile.querySelector('.ui02-player-name'))&&visible(profile.querySelector('.ui02-power')),
+        powerCount:lobby.querySelectorAll('.ui02-power').length,
+        duplicatePower:lobby.querySelectorAll('.lhouse').length,
+        selectable:[profile,resources,actions].some(e=>getComputedStyle(e).userSelect!=='none'),
         expectedProfile,expectedLevel,expectedPower,
         keys:rootKeys,
         actions:[...actions.querySelectorAll('button')].map(b=>({label:b.querySelector('.ui02-action-label')?.textContent,view:b.dataset.v||'',cal:b.dataset.cal||''})),
@@ -55,26 +66,45 @@ try{
     assert.ok(measured.power.includes(new Intl.NumberFormat('ru-RU').format(measured.expectedPower).replace(/\u00a0/g,' ')) ||
       measured.power.replace(/[^0-9]/g,'').includes(String(measured.expectedPower)),
       'actual squad power');
+    assert.ok(measured.profileCopyVisible,'nickname and power must actually be visible, including 667px');
+    assert.equal(measured.powerCount,1,'one squad-power display in the camp');
+    assert.equal(measured.duplicatePower,0,'no duplicate power below the HUD');
+    assert.equal(measured.selectable,false,'camp HUD does not select text');
     assert.deepEqual(measured.keys,['water','candle','sol','cry'],'four visible core resource IDs');
     assert.equal(measured.visibleResources,4,'all four resources visible');
     assert.deepEqual(measured.actions,[{label:'Подвиги',view:'feats',cal:''},{label:'Задания',view:'daily',cal:''},{label:'Календарь',view:'',cal:'1'}]);
     assert.ok(measured.font.includes('Dune Inter'),'Inter locally available');
     for(const b of measured.layout){
-      assert.ok(b.width>35&&b.height>=45,'responsive touch geometry: '+JSON.stringify({width,b}));
+      assert.ok(b.width>35&&b.height>=44,'responsive touch geometry (including 44px portrait resources): '+JSON.stringify({width,b}));
       assert.ok(b.left>=-1 && b.right<=width+1 && b.top>=-1,'header fits viewport: '+JSON.stringify({width,b}));
     }
     const maxBar = width===390 ? 60 : width<=770 ? 72 : width<=1100 ? 76 : 82;
     assert.ok(measured.layout[1].height<=maxBar,'compact resource strip: '+JSON.stringify({width,layout:measured.layout}));
     // The profile must fill its allocated HUD column: the previous chip
     // inherited justify-self:start, leaving a large empty gap at 667px.
-    assert.ok(measured.layout[0].width >= (width<=510?150:width<=770?150:width<=1100?195:250),
-      'profile card fills the approved layout: '+JSON.stringify({width,layout:measured.layout}));
+    assert.ok(Number.isFinite(measured.profileColumn)&&Math.abs(measured.layout[0].width-measured.profileColumn)<=1,
+      'profile card fills its current grid column: '+JSON.stringify({width,column:measured.profileColumn,layout:measured.layout}));
     // In landscape the three groups share one line, portrait is the approved two-row layout.
     if(width>510){
       assert.ok(Math.abs(measured.layout[0].top-measured.layout[1].top)<=2,'one unified HUD row: '+width);
       assert.ok(Math.abs(measured.layout[0].height-measured.layout[1].height)<=2,'profile and resources have equal height');
     }
     else assert.ok(measured.layout[1].top>measured.layout[0].bottom,'portrait resources below profile');
+    if(width<height){
+      // Observe the fixture's real compact inbox without opening it or
+      // bypassing the game's portrait orientation presentation.
+      await page.waitForFunction(()=>{
+        const r=document.querySelector('#notes.camp-notes [data-camp-notes]')?.getBoundingClientRect();
+        return r&&r.width>0&&r.height>0;
+      },{timeout:20000});
+      const notes=await page.evaluate(()=>{
+        const h=document.querySelector('.lobby .ltop').getBoundingClientRect(),n=document.querySelector('#notes [data-camp-notes]').getBoundingClientRect();
+        return {hudBottom:h.bottom,top:n.top,bottom:n.bottom,left:n.left,right:n.right};
+      });
+      assert.ok(notes.top>=notes.hudBottom&&notes.left>=0&&notes.right<=width+1&&notes.bottom<=height+1,
+        'portrait notes toggle stays below the complete two-row HUD: '+JSON.stringify(notes));
+      console.log('PASS portrait camp notes below HUD '+JSON.stringify(notes));
+    }
 
     // UI-06: in-memory fixture only, no purchase/persistence; exercise both transition directions.
     if(width>height){
@@ -229,7 +259,7 @@ try{
           horizontal:root.scrollWidth-root.clientWidth,area:area.clientHeight,areaScroll:area.scrollHeight,
           tab:root.querySelector('.ui04-tabs button.active').dataset.ui04Tab,
           power:root.querySelector('.ui04-power strong').textContent,
-          bodyScroll:document.scrollingElement.scrollHeight-innerHeight};
+          bodyScroll:Math.max(document.documentElement.scrollHeight,document.body.scrollHeight)-innerHeight};
       });
       const overview=await measureProfile();
       assert.ok(Math.abs(overview.w-width)<2 && Math.abs(overview.h-height)<2,'profile fills viewport: '+JSON.stringify({width,height,overview}));

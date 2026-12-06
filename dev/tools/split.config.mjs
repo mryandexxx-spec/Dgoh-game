@@ -151,6 +151,10 @@ export const SPLIT = [
 
   [2427, 'render3d/scenes/hero.js'],
 
+  // CAMP-VISUAL-R1: two presentation modules; every existing module keeps order.
+  [2504, 'data/camp-layout.js'],
+  [2504, 'render3d/scenes/camp-landmarks.js'],
+
   [2504, 'render3d/scenes/camp.js'],
 
   [2586, 'render3d/scenes/baker.js'],

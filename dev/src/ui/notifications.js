@@ -41,16 +41,35 @@ function noteHtml(n) {
   if (n.kind === 'feat') return `<div class="nt-ic f">★</div><div class="nt-tx"><b>Подвиг: ${n.F.n} ${ROMAN[n.s + 1]}</b><span>Ступень выполнена — награда ждёт</span><div class="nt-rw">${rewardsHtml(featRw(n.F, n.s))}</div></div><button class="btn mini go" data-ntgo="feats" data-ntid="${n.id}">Забрать</button>`;
   return `<div class="nt-ic p">${Math.round(n.pct * 100)}%</div><div class="nt-tx"><b>Подвиг: ${n.F.n} ${ROMAN[n.s + 1]}</b><span>Прогресс ${fv(n.v)} / ${fv(n.goal)}</span><div class="fbar"><i style="width:${n.pct * 100}%"></i></div></div><button class="btn mini" data-ntgo="feats" data-ntid="${n.id}">Открыть</button>`;
 }
+// Transient presentation state only. The durable note snapshots, queue and
+// existing claim/navigation handlers retain their original semantics.
+let campNotesOpen = false;
 function renderNotes() {
   let box = $('#notes'); if (!box) { box = document.createElement('div'); box.id = 'notes'; box.className = 'notes'; box.setAttribute('aria-live', 'polite'); document.body.appendChild(box); }
+  const inCamp = !!document.querySelector('.lobby.camp-visual');
+  box.classList.toggle('camp-notes', inCamp);
+  if (!inCamp || !NOTES.length) campNotesOpen = false;
   const hide = !!(BT && BT.B) || !!$('#lvlup') || !!$('#celeb') || !!$('#rwwin') || !!$('#overlay').innerHTML.trim() || !!$('#overlay2').innerHTML.trim(); box.hidden = hide || !NOTES.length; if (box.hidden) return;
   // Two complete cards fit the compact landscape inbox; older entries
   // remain queued and are exposed as newer cards are dismissed.
   const limit = matchMedia('(orientation: landscape) and (max-height: 520px)').matches ? 2 : 3;
   const vis = NOTES.slice(-limit).reverse(), more = NOTES.length - vis.length;
-  box.innerHTML = `${NOTES.length > 1 ? `<div class="nt-head"><span>${NOTES.length} уведомл.</span><button class="nt-all" data-ntall="1">Закрыть все</button></div>` : ''}
+  const cards = `${NOTES.length > 1 ? `<div class="nt-head"><span>${NOTES.length} уведомл.</span><button class="nt-all" data-ntall="1">Закрыть все</button></div>` : ''}
     ${vis.map(n => `<div class="nt ${n.kind}" data-nt="${n.id}">${noteHtml(n)}<button class="nt-x" data-ntx="${n.id}" aria-label="Закрыть">×</button></div>`).join('')}${more > 0 ? `<div class="nt-more">ещё ${more}</div>` : ''}`;
+  box.innerHTML = inCamp
+    ? `<button type="button" class="camp-notes-toggle" data-camp-notes="1" aria-controls="camp-inbox" aria-expanded="${campNotesOpen}"><span class="camp-notes-dot" aria-hidden="true"></span><span>${campNotesOpen ? 'Свернуть' : 'События'} · ${NOTES.length}</span><span class="camp-notes-chevron" aria-hidden="true">${campNotesOpen ? '⌄' : '⌃'}</span></button><div id="camp-inbox" class="camp-inbox" role="region" aria-label="События лагеря" ${campNotesOpen ? '' : 'hidden'}>${cards}</div>`
+    : cards;
 }
+document.addEventListener('click', e => {
+  if (!e.target.closest('#notes.camp-notes [data-camp-notes]')) return;
+  campNotesOpen = !campNotesOpen; renderNotes();
+  document.querySelector('#notes [data-camp-notes]')?.focus({ preventScroll: true });
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !campNotesOpen || !e.target.closest('#notes.camp-notes')) return;
+  campNotesOpen = false; renderNotes();
+  document.querySelector('#notes [data-camp-notes]')?.focus({ preventScroll: true });
+});
 const noteDrop = id => { const i = NOTES.findIndex(n => n.id === id); if (i >= 0) NOTES.splice(i, 1); renderNotes(); };
 // swipe to dismiss
 (() => {

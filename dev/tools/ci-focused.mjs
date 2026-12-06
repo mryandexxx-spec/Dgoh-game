@@ -125,6 +125,16 @@ export function commandsFor(plan) {
   ].includes(p)))
     for (const artifact of ARTIFACTS)
       add('tests/ci/ui02-unified-header-acceptance.mjs',[artifact]);
+  // CAMP-VISUAL-R1: native panorama, eight entries and fractional return
+  // belong to the camp's exact scene/presentation consumers, in both formats.
+  // Shared UI edits keep every existing owner; this adds camp coverage only.
+  if(plan.paths.some(p=>[
+    'dev/src/data/camp-layout.js',
+    'dev/src/render3d/scenes/camp.js','dev/src/render3d/scenes/camp-landmarks.js',
+    'dev/src/ui/views/lobby.js','dev/src/ui/events.js','dev/src/ui/notifications.js',
+    'dev/src/styles/lobby.css','dev/src/styles/camp-visual.css','dev/src/styles/index.css',
+  ].includes(p)))
+    for(const artifact of ARTIFACTS)add('tests/smoke/pkg10-lobby.mjs',[artifact]);
   // UI-03e: mandatory real raster + fallback check only when daily art or its
   // two source files are touched. No broad 3D test suite for 2D props.
   if (plan.paths.some(p => [

@@ -52,7 +52,8 @@ const sourceOnly=[
   'tests/atreides-core.mjs','tests/atreides-preview.mjs',
   ...['baron-legend-contract','baron-legend-progress','baron-bh9-event','baron-bh9-encounters','baron-bh9-battle','baron-bh99-public-journey'].map(id=>'tests/'+id+'.mjs'),
 ];
-const compiled=[...Object.values(CASES).flat().map(id=>'tests/ci/'+id+'.mjs'),...CONTENT_CASES,...extraCompiled];
+const compiled=[...Object.values(CASES).flat().map(id=>'tests/ci/'+id+'.mjs'),...CONTENT_CASES,...extraCompiled,
+  'tests/smoke/pkg10-lobby.mjs'];
 if(new Set([...compiled,...sourceOnly]).size!==compiled.length+sourceOnly.length)throw Error('Duplicate focused owner');
 export const FOCUSED_OWNERS=Object.freeze(Object.fromEntries([
   ...compiled.map(file=>['dev/'+file,'both-artifacts']),

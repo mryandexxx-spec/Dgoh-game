@@ -139,10 +139,51 @@ const raid=focus([
 ]);
 assert.deepEqual(raid.systems,['ci','storage','clock','economy','daily','battle','progression','content','ui']);
 assert.deepEqual(raid.groups,['build','golden','pwa','ui']);
-assert.equal(commandsFor(raid).length,72,'original selected command count from actual RAID log');
-assert.equal(atomicCommands(raid).length,84,'only two composite ART invocations expand to fourteen atomic pairs');
+// The original RAID run selected 72 logical / 84 atomic commands. Preserve
+// its literal reviewed 2277b99 contract as a lower bound: CAMP-VISUAL-R1 adds
+// two camp formats because this real diff includes events.js and index.css.
+// Counting the candidate alone would hide replacement of an old consumer.
+const raidBaseFormats=['dist/pwa/index.html','dist/artifact.html'];
+const raidBaseCompiled=[
+  ...[
+    'arch02c-b3-b1c-b3-mandatory-boot-acceptance','arch02b1-storage-acceptance',
+    'arch02c-b1-checkpoint-acceptance','arch02c-b2-transfer-acceptance',
+    'arch02d-b2-gameclock-daily-acceptance','arch02d-b3-regen-clock-acceptance',
+    'arch02d-b4-offline-clock-characterization',
+    'econ01-energy-acceptance','econ01-daily-acceptance',
+    'arch02c-b5a-daily-claims-acceptance','arch02c-b5b-login-calendar-acceptance',
+    'arch02c-b4-b1-battle-commit-acceptance','arch02c-b4-b2-entry-checkpoint-acceptance',
+    'arch02c-b4-b3-reward-checkpoint-acceptance','arch02c-b6a-market-recycler-acceptance',
+    'arch02c-b6b-upgrade-crafting-acceptance','arch02c-b6c-feat-raid-acceptance',
+    'legend-rules-acceptance','raid2-acceptance','find-live-sources','find-mode-sources',
+    'find-runtime-model','battle-reentry-acceptance','atreides-command-browser',
+    'battle-result-art-browser','squad-art-browser','hud01-resource-acceptance',
+    'ui02-unified-header-acceptance','ui05-soostone-asset-acceptance',
+  ].map(id=>'tests/ci/'+id+'.mjs'),
+  'tests/arch01c2a-energy.mjs','tests/arch01c2b-node-open.mjs','tests/arch01c2c-nodes-digest.mjs',
+];
+const raidBaseArt=['shared','roster','shop','archive','expedition','combat','utility'];
+const raidBase=[
+  ...raidBaseCompiled.flatMap(f=>raidBaseFormats.map(a=>[f,[a]])),
+  ...['baron-legend-contract','baron-legend-progress','baron-bh9-event',
+    'baron-bh9-encounters','baron-bh9-battle','baron-bh99-public-journey'].map(id=>['tests/'+id+'.mjs',[]]),
+  ...raidBaseFormats.map(a=>[art,[a,'--cases='+raidBaseArt.join(',')]]),
+];
+const raidBaseAtomic=raidBase.flatMap(([f,args])=>f===art?
+  raidBaseArt.map(id=>[f,[args[0],'--cases='+id]]):[[f,args]]);
+assert.equal(raidBase.length,72,'original selected command count from actual RAID log');
+assert.equal(raidBaseAtomic.length,84,'original fourteen independent ART format/case pairs');
+const commandKeys=commands=>commands.map(JSON.stringify).sort();
+const campAddition=raidBaseFormats.map(a=>['tests/smoke/pkg10-lobby.mjs',[a]]);
+for(const [before,after] of [[raidBase,commandsFor(raid)],[raidBaseAtomic,atomicCommands(raid)]]){
+  const prior=new Set(commandKeys(before)),actual=new Set(commandKeys(after));
+  for(const key of prior)assert.ok(actual.has(key),'lost original RAID consumer: '+key);
+  assert.deepEqual([...actual].filter(key=>!prior.has(key)).sort(),commandKeys(campAddition),'only new camp coverage may augment this historical contract');
+}
+assert.equal(commandsFor(raid).length,74,'original 72 plus two camp formats');
+assert.equal(atomicCommands(raid).length,86,'original 84 plus two camp formats');
 const raidShards=shardPlan(raid);
-assert.equal(raidShards.shards.flatMap(s=>commandsForShard(raid,raidShards,s.id)).length,84);
+assert.equal(raidShards.shards.flatMap(s=>commandsForShard(raid,raidShards,s.id)).length,86);
 console.log('RAID historical replay:',JSON.stringify(raidShards.shards.map(({id,estimate_seconds,indices})=>({id,estimate_seconds,commands:indices.length}))));
 
 // Older real diffs: report selector drift explicitly rather than assuming old
