@@ -186,8 +186,16 @@ for (const key of ['decoder', 'wasm'])
 // A fresh realm has no decoder/cache from the success case. Fail only the
 // decoder preload; the existing production fallback must still decode JPEG.
 const fallbackContext = await browser.createBrowserContext();
+// The primary desktop HIGH scene can saturate software WebGL while a second
+// tab boots. Pause its host for this isolated failure injection, then restore
+// it before the unchanged lifecycle/resource measurements.
+await page.evaluate(() => {
+  const host = curHost(); host.stop();
+  window.__textureProofHost = { host, start: host.start }; host.start = () => {};
+});
 try {
   const fallback = await fallbackContext.newPage();
+  await fallback.setViewport({ width: 667, height: 375, deviceScaleFactor: 1 });
   await fallback.setRequestInterception(true);
   fallback.on('request', r => {
     if (/\/ktx2\/decoder\.[^/]+\.js$/.test(r.url()))
@@ -196,14 +204,22 @@ try {
   });
   await fallback.evaluateOnNewDocument(save => {
     localStorage.setItem('dune-goh-v1', save); localStorage.setItem('dune-cine-off', 'true');
+    localStorage.setItem('dune-gfx', JSON.stringify({ p: 'low', auto: 0 }));
+    window.__DGOH_PERF_NO_BAKE__ = true;
     Object.defineProperty(navigator, 'serviceWorker', { value: undefined });
   }, LATE);
-  await fallback.goto(SRV.url(path.basename(html)), { waitUntil: 'load' });
+  await fallback.goto(SRV.url(path.basename(html)), { waitUntil: 'load', timeout: 60000 });
   await fallback.waitForFunction(() => window.__B3?.EngineStore.Instances.some(e => !e.isDisposed), { timeout: 30000 });
   textureProof.jpegFallback = await texturePipeline(fallback);
   assert.equal(textureProof.jpegFallback.bytesBefore, 0, 'Failed decoder disables KTX2 input');
   assert.ok(textureProof.jpegFallback.decoded.every(t => /\.jpg$/.test(t.name)), 'JPEG fallback is actually decoded');
-} finally { await fallbackContext.close(); }
+} finally {
+  await fallbackContext.close();
+  await page.evaluate(() => {
+    const { host, start } = window.__textureProofHost; host.start = start; host.start();
+    delete window.__textureProofHost;
+  });
+}
 console.log('Engine/KTX2/JPEG pipeline:', JSON.stringify(textureProof));
 const LOBBY = `closeInfo(true); closeOverlay(); view = 'lobby'; render();`;
 const BATTLE = `{ const i = 0, n = NODES[i]; S.skipDlg = true; launch({ mode: 'camp', dlg: false, scene: ${JSON.stringify(opt('--scene', '') || null)} || NODE_SCENES[i], i, title: nodeTitle(i), desert: n.desert, squad: campSquad(i).filter(id => sideOk(n.camp, id) && prog(id).stars), enemy: n.enemy.map(id => enemyProg(id, n.lvl, n.m === 9)) }); BT.auto = true; BT.speed = 4; }`;
