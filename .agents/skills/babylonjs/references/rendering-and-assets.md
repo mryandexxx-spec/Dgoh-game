@@ -40,4 +40,4 @@ Adapted from [TerminalSkills Babylon.js 9](https://github.com/TerminalSkills/ski
 4. Is frame time, texture budget and user-visible improvement measured with a comparable baseline?
 5. Can visual effects run without changing gameplay timers, battle tick ordering, RNG or player progress?
 
-For concrete Babylon API signature differences, consult the installed `@babylonjs/core@9.30.0` source and official [Babylon.js docs](https://doc.babylonjs.com/) rather than silently copying v8 or unrelated Vite examples.
+For concrete Babylon API signature differences, consult the installed `@babylonjs/core@9.38.1` source and official [Babylon.js docs](https://doc.babylonjs.com/) rather than silently copying v8 or unrelated Vite examples.
