@@ -7,6 +7,7 @@
 // линковки шейдеров в бою после «пробуждения» арены, время входа в бой / возврата в лагерь (до первого кадра),
 // ошибки консоли. Критерии фазы 3b печатаются как PASS/FAIL; --strict → код выхода 1 при FAIL.
 import fs from 'node:fs';
+import assert from 'node:assert/strict';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -121,6 +122,89 @@ const SRV = await serve(path.dirname(path.resolve(html)));   // фаза 5: HTTP
 await page.goto(SRV.url(path.basename(html)), { waitUntil: 'load' });
 await sleep(3000);
 if (!await has3d()) { console.error('HAS3D = false — WebGL недоступен в Chrome'); await browser.close(); process.exit(2); }
+// Dependency changes belong to this existing phone/desktop owner. Verify the
+// running bundle, not just package.json, and exercise the production tex3 path.
+const coreVersion = require('@babylonjs/core/package.json').version;
+const decoderVersion = require('@babylonjs/ktx2decoder/package.json').version;
+const packages = JSON.parse(fs.readFileSync(path.join(HERE, '../../package.json'), 'utf8'));
+const lock = JSON.parse(fs.readFileSync(path.join(HERE, '../../package-lock.json'), 'utf8'));
+for (const name of ['@babylonjs/core', '@babylonjs/ktx2decoder']) {
+  assert.equal(packages.devDependencies[name], coreVersion, name + ' must be pinned exactly');
+  assert.equal(lock.packages['node_modules/' + name].version, coreVersion, name + ' lock version');
+}
+assert.equal(decoderVersion, coreVersion, 'Core/decoder versions must match');
+assert.equal(await page.evaluate(() => __B3.Engine.Version), coreVersion, 'Actual Engine version');
+
+async function texturePipeline(target) {
+  return target.evaluate(async () => {
+    await loadB3(); await loadAssets3();
+    const engine = __B3.EngineStore.Instances.find(e => !e.isDisposed);
+    if (!engine) throw Error('Missing shared Engine');
+    const scene = new __B3.Scene(engine), url = assetUrl('tex/duncan-cloth-alb.jpg');
+    const retained = ktx2For(url), bytesBefore = retained?.byteLength || 0;
+    const decoded = [];
+    try {
+      const camera = new __B3.UniversalCamera('decoder-proof', new __B3.Vector3(0, 0, -2), scene);
+      camera.setTarget(__B3.Vector3.Zero()); scene.activeCamera = camera;
+      const plane = __B3.MeshBuilder.CreatePlane('decoder-proof', { size: 2 }, scene);
+      const material = new __B3.StandardMaterial('decoder-proof', scene);
+      material.disableLighting = true; material.backFaceCulling = false; plane.material = material;
+      const target = new __B3.RenderTargetTexture('decoder-proof', 8, scene, false);
+      target.renderList = [plane]; target.activeCamera = camera;
+      // Re-create after disposal to catch detached retained KTX2 buffers/cache
+      // regressions introduced by upstream worker-transfer optimizations.
+      for (let pass = 0; pass < 2; pass++) {
+        let texture;
+        tex3(url, scene, value => { texture = value; });
+        const deadline = performance.now() + 35000;
+        while (!texture?.isReady() && performance.now() < deadline)
+          await new Promise(resolve => setTimeout(resolve, 25));
+        if (!texture?.isReady()) throw Error('Production texture not ready');
+        // Compressed textures are not framebuffer-renderable. Sample through
+        // the material into an RGBA target, rather than readPixels on KTX2.
+        material.emissiveTexture = texture;
+        await material.forceCompilationAsync(plane); target.render();
+        const size = texture.getSize(), pixels = await target.readPixels();
+        if (!size.width || !size.height || !pixels?.some((v, i) => i % 4 !== 3 && v !== 0)) throw Error('Empty decoded texture');
+        decoded.push({ name: texture.name, width: size.width, height: size.height, bytes: pixels.byteLength });
+        texture.dispose();
+      }
+      const gl = engine._gl, ext = gl.getExtension('WEBGL_debug_renderer_info');
+      return { version: __B3.Engine.Version, decoded, bytesBefore, bytesAfter: retained?.byteLength || 0,
+        decoder: __B3.KhronosTextureContainer2.URLConfig.jsDecoderModule,
+        wasm: __B3.KhronosTextureContainer2.URLConfig.wasmMSCTranscoder,
+        renderer: gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) };
+    } finally { scene.dispose(); }
+  });
+}
+const textureProof = { normal: await texturePipeline(page) };
+assert.ok(textureProof.normal.bytesBefore > 0, 'Actual KTX2 input loaded');
+assert.equal(textureProof.normal.bytesAfter, textureProof.normal.bytesBefore, 'Retained KTX2 buffer survives re-entry');
+assert.ok(textureProof.normal.decoded.every(t => t.name.endsWith('#ktx2')), 'Actual KTX2 decode, no silent JPEG fallback');
+for (const key of ['decoder', 'wasm'])
+  assert.match(textureProof.normal[key], /^assets\/ktx2\//, 'Local offline decoder pipeline');
+// A fresh realm has no decoder/cache from the success case. Fail only the
+// decoder preload; the existing production fallback must still decode JPEG.
+const fallbackContext = await browser.createBrowserContext();
+try {
+  const fallback = await fallbackContext.newPage();
+  await fallback.setRequestInterception(true);
+  fallback.on('request', r => {
+    if (/\/ktx2\/decoder\.[^/]+\.js$/.test(r.url()))
+      return r.respond({ status: 503, body: 'decoder unavailable' });
+    return /^(data|blob):|^http:\/\/127\.0\.0\.1:/.test(r.url()) ? r.continue() : r.abort();
+  });
+  await fallback.evaluateOnNewDocument(save => {
+    localStorage.setItem('dune-goh-v1', save); localStorage.setItem('dune-cine-off', 'true');
+    Object.defineProperty(navigator, 'serviceWorker', { value: undefined });
+  }, LATE);
+  await fallback.goto(SRV.url(path.basename(html)), { waitUntil: 'load' });
+  await fallback.waitForFunction(() => window.__B3?.EngineStore.Instances.some(e => !e.isDisposed), { timeout: 30000 });
+  textureProof.jpegFallback = await texturePipeline(fallback);
+  assert.equal(textureProof.jpegFallback.bytesBefore, 0, 'Failed decoder disables KTX2 input');
+  assert.ok(textureProof.jpegFallback.decoded.every(t => /\.jpg$/.test(t.name)), 'JPEG fallback is actually decoded');
+} finally { await fallbackContext.close(); }
+console.log('Engine/KTX2/JPEG pipeline:', JSON.stringify(textureProof));
 const LOBBY = `closeInfo(true); closeOverlay(); view = 'lobby'; render();`;
 const BATTLE = `{ const i = 0, n = NODES[i]; S.skipDlg = true; launch({ mode: 'camp', dlg: false, scene: ${JSON.stringify(opt('--scene', '') || null)} || NODE_SCENES[i], i, title: nodeTitle(i), desert: n.desert, squad: campSquad(i).filter(id => sideOk(n.camp, id) && prog(id).stars), enemy: n.enemy.map(id => enemyProg(id, n.lvl, n.m === 9)) }); BT.auto = true; BT.speed = 4; }`;
 
@@ -973,7 +1057,7 @@ const crit = {
   'нет роста meshes/textures': growth.ok,
   'нет ошибок консоли': errors.length === 0,
 };
-const res = { html: path.basename(html), mode: PHONE ? 'phone' : 'desktop', cycles: CYCLES, start, maxCtx, growth, crit, errors: errors.slice(0, 20), cycleData: cycles };
+const res = { html: path.basename(html), mode: PHONE ? 'phone' : 'desktop', engineVersion: coreVersion, decoderVersion, textureProof, cycles: CYCLES, start, maxCtx, growth, crit, errors: errors.slice(0, 20), cycleData: cycles };
 console.log(`\n${res.mode}: контекстов макс ${maxCtx}; meshes ${first.after.meshes}→${last.after.meshes}, textures ${first.after.textures}→${last.after.textures}, materials ${first.after.materials}→${last.after.materials}; ошибок ${errors.length}`);
 console.log('Resource samples after warm-up:', JSON.stringify(growth));
 for (const [k, v] of Object.entries(crit)) console.log(`${v ? 'PASS' : 'FAIL'} ${k}`);

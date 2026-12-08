@@ -1,6 +1,6 @@
 ---
 name: babylonjs
-description: Dune GoH Babylon.js 9.30 WebGL rendering, 3D scenes, PBR/lighting, DGM/GLB/KTX2 assets, mobile profiles, animation, VFX and screenshot-based visual validation. Use for any 3D or graphical development task in this repository.
+description: Dune GoH Babylon.js 9.38.1 WebGL rendering, 3D scenes, PBR/lighting, DGM/GLB/KTX2 assets, mobile profiles, animation, VFX and screenshot-based visual validation. Use for any 3D or graphical development task in this repository.
 ---
 
 # Babylon.js — Dune GoH rendering skill
@@ -15,7 +15,7 @@ description: Dune GoH Babylon.js 9.30 WebGL rendering, 3D scenes, PBR/lighting, 
 
 ## Project rules — authoritative over upstream examples
 
-1. Inspect current `main`, `dev/docs/PROJECT_INSTRUCTIONS.md`, approved graphics documents, relevant code and tests before proposing a change. `dev/package.json` pins `@babylonjs/core` to **9.30.0**; the project builds ES modules with its own bundler, **not Vite**, and deliberately targets **WebGL**, not WebGPU.
+1. Inspect current `main`, `dev/docs/PROJECT_INSTRUCTIONS.md`, approved graphics documents, relevant code and tests before proposing a change. `dev/package.json` pins `@babylonjs/core` to **9.38.1**; the project builds ES modules with its own bundler, **not Vite**, and deliberately targets **WebGL**, not WebGPU.
 2. The shared engine entry is `dev/src/render3d/babylon.js`. It exposes the curated `B3` set with deep ES imports and necessary side-effect imports. Add new Babylon symbols **there**, not ad hoc through global `BABYLON`, a second engine, loaders, UMD/CDN scripts, or alternative rendering libraries. Confirm available symbols with the pinned package first.
 3. `dev/src/render3d/engine-host.js` owns **one canvas/one Engine** and moves it among camp, hero and arena hosts, handling scene owners, sleep, context loss and frame pacing. Do not create competing render loops, resize listeners or canvases.
 4. `dev/src/render3d/ctx.js` implements a **synchronous** `withCtx` boundary. Do not introduce an `await` inside its callback.

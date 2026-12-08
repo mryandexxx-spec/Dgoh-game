@@ -1,5 +1,5 @@
 // render3d/babylon.js — точка входа чанка Babylon (фаза 4, REFACTOR_PLAN §7). Собирается tools/build.mjs отдельно от app.js
-// (@babylonjs/core 9.30.0, tree-shaking, без WGSL-шейдеров — движок только WebGL). Набор имён B3 — тот же, что брали из UMD
+// (@babylonjs/core 9.38.1, tree-shaking, без WGSL-шейдеров — движок только WebGL). Набор имён B3 — тот же, что брали из UMD
 // глобала BABYLON (аудит — PHASE4_STATUS.md, шаг 1), чтобы код сцен не менялся. Новое имя Babylon → добавить импорт сюда.
 // Side-effect-импорты (компоненты сцены, пикинг) — без них соответствующие возможности молча не работают.
 import { Engine } from '@babylonjs/core/Engines/engine.js';
