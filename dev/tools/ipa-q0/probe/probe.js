@@ -12,7 +12,13 @@ async function bounded(promise, ms = 5000) {
     })]);
   } finally { clearTimeout(timer); }
 }
+function phase(name) {
+  try { window.webkit.messageHandlers.duneProbePhase.postMessage({phase:name}); }
+  catch (_) { /* diagnostic transport is independent of test assertions */ }
+}
+phase('javascript-started');
 async function test(name, fn) {
+  phase('testing:' + name);
   try {
     const value = await fn();
     report.tests[name] = value === true;
@@ -21,6 +27,7 @@ async function test(name, fn) {
     report.tests[name] = false;
     report.errors[name] = String(e && e.name) + ': ' + String(e && e.message);
   }
+  phase('tested:' + name + ':' + report.tests[name]);
 }
 async function locks() {
   if (!navigator.locks || typeof navigator.locks.request !== 'function')
@@ -120,6 +127,7 @@ async function run() {
     } finally { gl.getExtension('WEBGL_lose_context')?.loseContext(); }
   });
   document.getElementById('result').textContent = JSON.stringify(report,null,2);
+  phase('javascript-tests-completed');
   // A real native handler writes this report into the simulator app sandbox.
   window.webkit.messageHandlers.duneProbe.postMessage(report);
 }

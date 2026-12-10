@@ -11,3 +11,5 @@ npm run qualify
 ```
 
 The simulator must provide an actual iPhone device profile. Each of the secure context, SHA-256, localStorage, bundled fetch, native same-origin exclusive lock contention and release, WASM, blob Worker and WebGL2 readback is checked twice. The second launch is a new process and must retain the synthetic storage value. A failure is a HOLD, not permission to bypass the save gate. No simulator pass proves physical iPhone performance or the game's full asset pipeline. The npm lock is experimental and generated locally; reproducible integration requires a reviewed committed lockfile in the later package. The isolated CI does not replace any mandatory PWA PR or publication checks.
+
+The pinned Capacitor SceneDelegate is patched to instantiate a single research controller programmatically; redundant storyboard entry declarations are removed. A separate native/JavaScript stage file is diagnostic only and never satisfies the final report gate. The compiled bundle's scene configuration and probe files are checked before launch.

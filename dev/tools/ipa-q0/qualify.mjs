@@ -55,6 +55,17 @@ execFileSync('xcodebuild',['-project','ios/App/App.xcodeproj','-scheme','App','-
   'CODE_SIGNING_ALLOWED=NO','build'],{stdio:'inherit',timeout:480000});
 const app = path.join(derived,'Build/Products/Debug-iphonesimulator/App.app');
 assert.ok(fs.existsSync(path.join(app,'Info.plist')),'missing compiled simulator app');
+const appInfo = JSON.parse(execFileSync('/usr/bin/plutil',['-convert','json','-o','-',path.join(app,'Info.plist')],{encoding:'utf8'}));
+const sceneConfig = appInfo.UIApplicationSceneManifest?.UISceneConfigurations?.UIWindowSceneSessionRoleApplication;
+assert.equal(sceneConfig?.length,1,'unexpected compiled scene manifest');
+assert.equal(sceneConfig[0].UISceneStoryboardFile,undefined,'compiled app still loads duplicate storyboard root');
+assert.equal(appInfo.UIMainStoryboardFile,undefined,'compiled app still loads main storyboard');
+assert.equal(appInfo.CFBundleIdentifier,appId,'unexpected compiled bundle id');
+for (const name of ['index.html','probe.js','contender.html','contender.js','payload.json']) {
+  assert.deepEqual(fs.readFileSync(path.join(app,'public',name)),fs.readFileSync(path.join('probe',name)),
+    'bundled probe asset mismatch: ' + name);
+}
+console.log('Verified compiled scene manifest and exact bundled probe resources');
 const list = JSON.parse(sim(['list','devices','available','-j']));
 const inventory = Object.entries(list.devices).map(([runtime, devices]) => ({
   runtime, devices: devices.filter(d=>d.name.startsWith('iPhone')).map(({name,udid,state,isAvailable})=>({name,udid,state,isAvailable}))
@@ -80,22 +91,37 @@ try {
   sim(['install',device.udid,app],{stdio:'inherit'}); installed = true;
   const data = sim(['get_app_container',device.udid,appId,'data']).trim();
   const resultPath = path.join(data,'Documents','dune-q0-report.json');
-  assert.ok(!fs.existsSync(resultPath),'expected fresh probe installation');
+  const stagePath = path.join(data,'Documents','dune-q0-stage.json');
+  assert.ok(!fs.existsSync(resultPath) && !fs.existsSync(stagePath),'expected fresh probe installation');
   async function launchAndRead(label) {
     sim(['launch',device.udid,appId],{stdio:'inherit'});
-    for (let i=0;i<60;i++) {
+    const deadline = Date.now() + 150000;
+    let lastStage = '';
+    do {
+      if (fs.existsSync(stagePath)) {
+        const stage = fs.readFileSync(stagePath,'utf8');
+        if (stage !== lastStage) { console.log(label,'NATIVE_STAGE',stage); lastStage = stage; }
+      }
       if (fs.existsSync(resultPath)) {
         const result = JSON.parse(fs.readFileSync(resultPath,'utf8'));
         console.log(label,JSON.stringify(result,null,2));
         return result;
       }
+      if (Date.now() >= deadline) break;
       await sleep(1000);
-    }
-    throw Error(label + ': missing native report after 60s');
+    } while (true);
+    console.error(label,'last native/JS stage:',lastStage || 'no native marker');
+    try {
+      console.error(sim(['spawn',device.udid,'log','show','--last','3m','--style','compact',
+        '--predicate','process == "App" AND (eventMessage CONTAINS[c] "Dune Q0" OR eventMessage CONTAINS[c] "WebView" OR eventMessage CONTAINS[c] "Capacitor")'],
+        {timeout:20000,maxBuffer:2*1024*1024}));
+    } catch (e) { console.error('Bounded simulator log unavailable:',e.code || e.message); }
+    throw Error(label + ': missing native report after 150s');
   }
   const first = await launchAndRead('Q0_FIRST');
   sim(['terminate',device.udid,appId],{stdio:'inherit'});
   fs.unlinkSync(resultPath);
+  if (fs.existsSync(stagePath)) fs.unlinkSync(stagePath);
   const second = await launchAndRead('Q0_RESTART');
   const errors = [];
   for (const [label, report] of [['first',first],['restart',second]]) {
