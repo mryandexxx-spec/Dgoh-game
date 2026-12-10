@@ -50,7 +50,10 @@ function selectorSelfTest() {
 }
 selectorSelfTest();
 
-execFileSync('xcodebuild',['-project','ios/App/App.xcodeproj','-scheme','App','-configuration','Debug','-sdk','iphonesimulator','-destination','generic/platform=iOS Simulator','-derivedDataPath',derived,'CODE_SIGNING_ALLOWED=NO','build'],{stdio:'inherit',timeout:480000});
+const hostArch=execFileSync('/usr/bin/uname',['-m'],{encoding:'utf8'}).trim();
+assert.ok(['arm64','x86_64'].includes(hostArch),'unsupported simulator host architecture');
+console.log('Native simulator build architecture:',hostArch);
+execFileSync('xcodebuild',['-project','ios/App/App.xcodeproj','-scheme','App','-configuration','Debug','-sdk','iphonesimulator','-destination','generic/platform=iOS Simulator','-arch',hostArch,'-derivedDataPath',derived,'CODE_SIGNING_ALLOWED=NO','build'],{stdio:'inherit',timeout:480000});
 const app=path.join(derived,'Build/Products/Debug-iphonesimulator/App.app');
 const receipt=JSON.parse(fs.readFileSync('evidence/web-receipt.json','utf8'));
 assert.equal(receipt.appId,appId);
@@ -68,9 +71,31 @@ let booted=false,installed=false;
 try{
   booted=device.state!=='Booted';
   sim(['bootstatus',device.udid,...(booted?['-b']:[])],{stdio:'inherit',timeout:360000,killSignal:'SIGKILL'});
-  sim(['install',device.udid,app],{stdio:'inherit'});installed=true;
+  // Boot completion alone did not guarantee the installation service was ready.
+  // Require a successful real application inventory before the single install.
+  try {
+    console.log('Checking application installation service readiness');
+    sim(['listapps',device.udid],{timeout:120000,maxBuffer:8*1024*1024});
+    console.log('Installing host-architecture app (one bounded 420s attempt)');
+    sim(['install',device.udid,app],{stdio:'inherit',timeout:420000,killSignal:'SIGKILL'});
+    installed=true;
+  } catch (e) {
+    console.error('Simulator installation/readiness failed:',e.code||e.message);
+    for(const args of [['list','devices','available','-j'],['get_app_container',device.udid,appId,'app']]){
+      try { console.error(sim(args,{timeout:15000,maxBuffer:1024*1024})); } catch (_) {}
+    }
+    throw e;
+  }
+  const installedApp=sim(['get_app_container',device.udid,appId,'app'],{timeout:60000}).trim();
+  assert.ok(path.isAbsolute(installedApp),'missing installed application container');
+  const installedInfo=JSON.parse(execFileSync('/usr/bin/plutil',['-convert','json','-o','-',path.join(installedApp,'Info.plist')],{encoding:'utf8'}));
+  assert.equal(installedInfo.CFBundleIdentifier,appId);
+  for(const [name,hash] of Object.entries(receipt.files))assert.equal(createHash('sha256').update(fs.readFileSync(path.join(installedApp,'public',name))).digest('hex'),hash,'installed resource mismatch '+name);
+  assert.ok(!fs.existsSync(path.join(installedApp,'public','sw.js')));
+  console.log('Installed application identity and exact resource receipt PASS');
   const data=sim(['get_app_container',device.udid,appId,'data']).trim();
   const docs=path.join(data,'Documents');
+  for(const phase of ['first','restart','resume'])assert.ok(!fs.existsSync(path.join(docs,'report-'+phase+'.json')),'stale qualification report: '+phase);
   async function readReport(phase){
     const reportPath=path.join(docs,'report-'+phase+'.json');
     const stagePath=path.join(docs,'stage.json');
