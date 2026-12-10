@@ -10,24 +10,73 @@ const appId = 'org.dunegoh.qualification';
 const derived = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP || '/tmp','dune-ipa-q0-'));
 const sim = (args, opts = {}) => execFileSync('xcrun',['simctl',...args],{encoding:'utf8',timeout:180000,...opts});
 const checked = ['localOrigin','secureContext','crypto','localStorage','bundledFetch','webLocks','wasm','blobWorker','webgl2'];
+// Pick by conventional device profile across all runtimes, not the newest
+// runtime's first entry (which previously selected a special iPhone Duo).
+function choosePhone(devices) {
+  const conventional = /^iPhone \d+(?:[a-z])?(?: (?:Pro Max|Pro|Plus|mini))?$/;
+  const standard = /^com\.apple\.CoreSimulator\.SimRuntime\.iOS-\d+-\d+(?:-\d+)?$/;
+  const candidates = Object.entries(devices)
+    .filter(([runtime]) => runtime.includes('.iOS-'))
+    .flatMap(([runtime, entries]) => entries
+      .filter(d => d.isAvailable && conventional.test(d.name) && ['Booted','Shutdown'].includes(d.state))
+      .map(d => ({...d, runtime})));
+  const rank = d => [
+    Number(d.state === 'Booted'),
+    Number(standard.test(d.runtime)),
+    Number(d.name === 'iPhone 17 Pro Max'),
+    Number(d.name.startsWith('iPhone 17'))
+  ];
+  candidates.sort((a,b) => {
+    const ar = rank(a), br = rank(b);
+    for (let i=0;i<ar.length;i++) if (ar[i] !== br[i]) return br[i]-ar[i];
+    return b.runtime.localeCompare(a.runtime,undefined,{numeric:true}) ||
+      b.name.localeCompare(a.name,undefined,{numeric:true}) ||
+      a.udid.localeCompare(b.udid);
+  });
+  return candidates[0];
+}
+function selectorSelfTest() {
+  const ordinary = 'com.apple.CoreSimulator.SimRuntime.iOS-27-1';
+  const special = 'com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4';
+  const older = 'com.apple.CoreSimulator.SimRuntime.iOS-26-0';
+  const d = (name,udid,state='Shutdown',isAvailable=true) => ({name,udid,state,isAvailable});
+  assert.equal(choosePhone({[special]:[d('iPhone Duo','duo')],
+    [ordinary]:[d('iPhone 17','base'),d('iPhone 17 Pro Max','target')]}).udid,'target');
+  assert.equal(choosePhone({[ordinary]:[d('iPhone 17 Pro Max','target')],
+    [older]:[d('iPhone 16','ready','Booted')]}).udid,'ready');
+  assert.equal(choosePhone({[ordinary]:[d('iPhone 17 Pro Max','disabled','Shutdown',false),
+    d('iPhone 16 Pro','fallback')]}).udid,'fallback');
+  assert.equal(choosePhone({[special]:[d('iPhone Duo','duo')]}),undefined);
+  console.log('Simulator selection fixtures PASS');
+}
+selectorSelfTest();
 execFileSync('xcodebuild',['-project','ios/App/App.xcodeproj','-scheme','App','-configuration','Debug',
   '-sdk','iphonesimulator','-destination','generic/platform=iOS Simulator','-derivedDataPath',derived,
   'CODE_SIGNING_ALLOWED=NO','build'],{stdio:'inherit',timeout:480000});
 const app = path.join(derived,'Build/Products/Debug-iphonesimulator/App.app');
 assert.ok(fs.existsSync(path.join(app,'Info.plist')),'missing compiled simulator app');
 const list = JSON.parse(sim(['list','devices','available','-j']));
-const runtimes = Object.keys(list.devices).filter(x=>x.includes('.iOS-')).sort((a,b)=>b.localeCompare(a,undefined,{numeric:true}));
-let device;
-for (const runtime of runtimes) {
-  const phones = list.devices[runtime].filter(d=>d.isAvailable && d.name.startsWith('iPhone'));
-  if (phones.length) { device = {...(phones.find(d=>d.name==='iPhone 17 Pro Max') || phones[0]),runtime}; break; }
-}
-assert.ok(device,'no available iPhone simulator');
+const inventory = Object.entries(list.devices).map(([runtime, devices]) => ({
+  runtime, devices: devices.filter(d=>d.name.startsWith('iPhone')).map(({name,udid,state,isAvailable})=>({name,udid,state,isAvailable}))
+}));
+console.log('Available iPhone simulator inventory:',JSON.stringify(inventory));
+const device = choosePhone(list.devices);
+assert.ok(device,'no available conventional iPhone simulator; special profiles are not qualified');
 console.log('Selected simulator:',JSON.stringify(device));
 let started = false, installed = false;
 try {
-  if (device.state !== 'Booted') { sim(['boot',device.udid],{stdio:'inherit'}); started = true; }
-  sim(['bootstatus',device.udid,'-b'],{stdio:'inherit'});
+  // bootstatus -b itself boots a shutdown device. Avoid a second boot request
+  // and give the ordinary profile a single bounded readiness window.
+  started = device.state !== 'Booted';
+  const bootArgs = ['bootstatus',device.udid,...(started ? ['-b'] : [])];
+  console.log('Waiting for simulator boot readiness (max 360s):',JSON.stringify(bootArgs));
+  try {
+    sim(bootArgs,{stdio:'inherit',timeout:360000,killSignal:'SIGKILL'});
+  } catch (e) {
+    console.error('Simulator boot readiness failed:',e.code || e.message);
+    try { console.error('Device state at failure:',sim(['list','devices','available','-j'],{timeout:20000})); } catch {}
+    throw e;
+  }
   sim(['install',device.udid,app],{stdio:'inherit'}); installed = true;
   const data = sim(['get_app_container',device.udid,appId,'data']).trim();
   const resultPath = path.join(data,'Documents','dune-q0-report.json');
@@ -64,5 +113,5 @@ try {
     try { sim(['terminate',device.udid,appId]); } catch {}
     try { sim(['uninstall',device.udid,appId]); } catch {}
   }
-  if (started) { try { sim(['shutdown',device.udid]); } catch {} }
+  if (started) { try { sim(['shutdown',device.udid],{timeout:30000}); } catch {} }
 }
