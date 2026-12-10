@@ -1,0 +1,52 @@
+name: DUNE-IPA-01 Q1 complete game simulator qualification
+on:
+  push:
+    branches: [research/dune-ipa-01-q1]
+    paths:
+      - 'dev/tools/ipa/**'
+      - '.github/workflows/ipa-q1-research.yml'
+permissions:
+  contents: read
+jobs:
+  native-game:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Record actual runner and install canonical locked game dependencies
+        working-directory: dev
+        run: |
+          git rev-parse HEAD
+          xcodebuild -version
+          node --version
+          npm ci --no-audit --no-fund
+      - name: Install pinned native dependencies and retain lockfile
+        working-directory: dev/tools/ipa
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          npm ls @capacitor/core @capacitor/cli @capacitor/ios
+          shasum -a 256 package-lock.json
+          node -e "const fs=require('fs');const b=fs.readFileSync('package-lock.json').toString('base64');for(const [i,s] of b.match(/.{1,1200}/g).entries())console.log('IPA_LOCK '+i+' '+s)"
+      - name: Syntax and generate native full game from canonical PWA
+        working-directory: dev/tools/ipa
+        run: |
+          node --check prepare.mjs
+          node --check native-shell.js
+          node --check qualification.js
+          node --check qualify.mjs
+          npm run prepare:ios -- --qualification
+      - name: Build and verify real game on simulator
+        working-directory: dev/tools/ipa
+        run: npm run qualify
+      - name: Retain small proof (no game bundle or player data)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dune-ipa-q1-proof
+          path: |
+            dev/tools/ipa/evidence/
+            dev/tools/ipa/package-lock.json
+          if-no-files-found: error
+          retention-days: 7
