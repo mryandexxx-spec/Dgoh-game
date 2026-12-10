@@ -52,9 +52,14 @@ selectorSelfTest();
 
 const hostArch=execFileSync('/usr/bin/uname',['-m'],{encoding:'utf8'}).trim();
 assert.ok(['arm64','x86_64'].includes(hostArch),'unsupported simulator host architecture');
-console.log('Native simulator build architecture:',hostArch);
-execFileSync('xcodebuild',['-project','ios/App/App.xcodeproj','-scheme','App','-configuration','Debug','-sdk','iphonesimulator','-destination','generic/platform=iOS Simulator','-arch',hostArch,'-derivedDataPath',derived,'CODE_SIGNING_ALLOWED=NO','build'],{stdio:'inherit',timeout:480000});
+console.log('Simulator runner architecture:',hostArch);
+execFileSync('xcodebuild',['-project','ios/App/App.xcodeproj','-scheme','App','-configuration','Debug','-sdk','iphonesimulator','-destination','generic/platform=iOS Simulator','-derivedDataPath',derived,'CODE_SIGNING_ALLOWED=NO','build'],{stdio:'inherit',timeout:480000});
 const app=path.join(derived,'Build/Products/Debug-iphonesimulator/App.app');
+// Preserve the known-working generic destination. Inspect the built binary
+// rather than passing a conflicting architecture flag to xcodebuild.
+const architectures=execFileSync('/usr/bin/lipo',['-archs',path.join(app,'App')],{encoding:'utf8'}).trim().split(/\s+/);
+assert.ok(architectures.includes(hostArch),'compiled simulator app lacks runner architecture');
+console.log('Compiled simulator architectures:',architectures.join(' '));
 const receipt=JSON.parse(fs.readFileSync('evidence/web-receipt.json','utf8'));
 assert.equal(receipt.appId,appId);
 const info=JSON.parse(execFileSync('/usr/bin/plutil',['-convert','json','-o','-',path.join(app,'Info.plist')],{encoding:'utf8'}));
@@ -76,7 +81,7 @@ try{
   try {
     console.log('Checking application installation service readiness');
     sim(['listapps',device.udid],{timeout:120000,maxBuffer:8*1024*1024});
-    console.log('Installing host-architecture app (one bounded 420s attempt)');
+    console.log('Installing verified simulator app (one bounded 420s attempt)');
     sim(['install',device.udid,app],{stdio:'inherit',timeout:420000,killSignal:'SIGKILL'});
     installed=true;
   } catch (e) {
