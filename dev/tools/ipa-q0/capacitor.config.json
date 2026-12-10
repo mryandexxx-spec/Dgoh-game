@@ -1,0 +1,9 @@
+{
+  "appId": "org.dunegoh.qualification",
+  "appName": "Dune IPA Qualification",
+  "webDir": "probe",
+  "server": {
+    "hostname": "localhost",
+    "iosScheme": "capacitor"
+  }
+}

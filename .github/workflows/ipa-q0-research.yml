@@ -1,0 +1,42 @@
+name: DUNE-IPA-01 Q0 native capability research
+# This branch-only experiment must not be merged into main.
+on:
+  push:
+    branches: [research/dune-ipa-01]
+    paths:
+      - 'dev/tools/ipa-q0/**'
+      - '.github/workflows/ipa-q0-research.yml'
+permissions:
+  contents: read
+jobs:
+  native-probe:
+    runs-on: xcode-27
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: dev/tools/ipa-q0
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Record actual runner and source identity
+        run: |
+          git rev-parse HEAD
+          xcodebuild -version
+          node --version
+          npm --version
+          node -e "if (+process.versions.node.split('.')[0] < 22) process.exit(1)"
+      - name: Install isolated pinned Capacitor dependencies
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          npm ls @capacitor/core @capacitor/cli @capacitor/ios
+          shasum -a 256 package-lock.json
+      - name: Syntax and generate unsigned SPM project
+        run: |
+          node --check probe/probe.js
+          node --check probe/contender.js
+          node --check prepare.mjs
+          node --check qualify.mjs
+          npm run prepare:ios
+      - name: Build and verify actual simulator WebView across restart
+        run: npm run qualify

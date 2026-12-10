@@ -1,0 +1,16 @@
+{
+  "name": "dune-ipa-q0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare:ios": "node prepare.mjs",
+    "qualify": "node qualify.mjs"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.6.2",
+    "@capacitor/ios": "8.6.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.2"
+  }
+}
